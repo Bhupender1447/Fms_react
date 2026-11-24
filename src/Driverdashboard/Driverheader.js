@@ -8,7 +8,7 @@ import './driver-portal.css';
 
 const titles = {
   '/driverdashboard': 'Overview', '/drivertrip': 'Assigned trips', '/driverincome': 'My income',
-  '/driver/eld': 'ELD & HOS', '/logs': 'Daily logbook', '/expense': 'Expenses', '/livelocation': 'Location',
+  '/driver/eld': 'ELD & HOS', '/driver/eld-device': 'Phone recorder', '/logs': 'Daily logbook', '/expense': 'Expenses', '/livelocation': 'Location',
   '/drivercustompaper': 'Documents', '/startduty': 'Start duty', '/stopduty': 'End duty', '/dutylist': 'Duty history',
 };
 

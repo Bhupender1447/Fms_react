@@ -1,3 +1,4 @@
+import ShipmentDocuments from './ShipmentDocuments';
 /* eslint-disable jsx-a11y/no-redundant-roles */
 import axios from "axios";
 import { Alert } from "../../design-system/components";
@@ -17,6 +18,9 @@ const Createorder = () => {
   const [data, setdata] = useState([]);
   const [referenceError, seterror] = useState(null);
   const [getdataid, setgetdataid] = useState(0);
+  const [accountOptions,setAccountOptions]=useState([]);const [orderAccount,setOrderAccount]=useState('');
+  useEffect(()=>{const controller=new AbortController();axios.get(`${BASE_URL}api/account-contexts`,{withCredentials:true,signal:controller.signal}).then(({data:r})=>{if(!controller.signal.aborted&&r.status===true&&Array.isArray(r.accounts)){setAccountOptions(r.accounts);if(r.accounts.length===1)setOrderAccount(String(r.accounts[0].account_id));}}).catch(()=>{});return()=>controller.abort();},[]);
+
   let userdata = JSON.parse(localStorage.getItem("logindetail"));
   const initialState = {
     company: "",
@@ -510,7 +514,7 @@ const Createorder = () => {
 
   let handleonSubmit = async (e) => {
     e.preventDefault();
-    if (isSubmitting || (ocrResult && getdataid)) return;
+    if (isSubmitting || getdataid) return;
 
     if (!formData.company || !formData.customer_id || !formData.pickup_from || !formData.delivery) {
       const message = "Please fill in required fields: Company, Customer, Pickup, and Delivery.";
@@ -543,6 +547,7 @@ const Createorder = () => {
     form.append("package[]", formData.package);
     form.append("trailortype", formData.trailortype);
     form.append("hazmat", formData.hazmat);
+    if(orderAccount)form.append("account_id",orderAccount);
     form.append("refer", formData.refer);
     form.append("temprature", formData.temprature);
     form.append("pip", formData.pip);
@@ -579,9 +584,16 @@ const Createorder = () => {
         `${BASE_URL}api/create`,
         form
       );
+      if(response.data.status!==true||!response.data.id)throw new Error(response.data.message||'Order save was not confirmed.');
       setmessage(response.data.message);
 
       setgetdataid(response.data.id);
+      let confirmationArchived=true;
+      if(ocrFile&&response.data.id){
+        const original=new FormData();original.append('document',ocrFile);
+        try{const saved=await axios.post(`${BASE_URL}api/orders/${response.data.id}/documents/confirmation`,original,{withCredentials:true});if(saved.data.status!==true)throw new Error('Confirmation archive failed');}
+        catch{confirmationArchived=false;toast.error('Order saved, but its original confirmation was not archived. Open source documents below to retry without creating another order.');}
+      }
       setpopup(false);
       toast.success("Successfully created", {
         position: "top-right",
@@ -696,6 +708,7 @@ const Createorder = () => {
 
   return (
     <div className="content-wrapper iso-ui iso-form-workspace iso-entry-page" data-iso-theme="light">
+      {accountOptions.length>1&&<label className="billing-email-section">Order company account<select value={orderAccount} onChange={e=>setOrderAccount(e.target.value)} required disabled={isSubmitting||!!getdataid}><option value="">Choose a company account</option>{accountOptions.map(a=><option key={a.account_id} value={a.account_id}>{a.account_name}</option>)}</select></label>}
       <section className="content-header">
         <h1>
           Create order
@@ -780,7 +793,8 @@ const Createorder = () => {
                 </div>
               </div>
               {/* /.box-header */}
-              <form
+              {!!getdataid&&<ShipmentDocuments orderId={getdataid} initialFile={ocrFile}/>}
+      <form
                 role="form"
                 action=""
                 method="post"
@@ -2043,7 +2057,7 @@ const Createorder = () => {
                   type="button"
                   className="btn btn-primary"
                   onClick={handleonSubmit}
-                  disabled={isSubmitting || Boolean(ocrResult && getdataid)}
+                  disabled={isSubmitting || Boolean(getdataid)}
                 >
                   {isSubmitting ? "Saving..." : "Save Order"}
                 </button>

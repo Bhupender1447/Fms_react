@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { FiGrid, FiTruck, FiClock, FiFileText, FiMapPin, FiCreditCard, FiLogOut, FiArrowUpRight, FiX } from 'react-icons/fi';
+import { FiGrid, FiTruck, FiClock, FiCpu, FiFileText, FiMapPin, FiCreditCard, FiLogOut, FiArrowUpRight, FiX } from 'react-icons/fi';
 import { BASE_URL } from '../config';
 
 const groups = [
   { label: 'Workspace', items: [
     ['/driverdashboard', 'Overview', FiGrid], ['/drivertrip', 'Assigned trips', FiTruck],
-    ['/driver/eld', 'ELD & HOS', FiClock], ['/drivercustompaper', 'Documents', FiFileText],
+    ['/driver/eld', 'ELD & HOS', FiClock], ['/driver/eld-device', 'Phone recorder', FiCpu],
+    ['/drivercustompaper', 'Documents', FiFileText],
     ['/livelocation', 'Location', FiMapPin],
   ] },
   { label: 'Money', items: [['/driverincome', 'My income', FiCreditCard], ['/expense', 'Expenses', FiArrowUpRight]] },

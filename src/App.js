@@ -85,6 +85,7 @@ import TripDetails from "./Driverdashboard/trips/TripDetails";
 import Income from "./Driverdashboard/income/DriverEarnings";
 import TruckNavigation from "./Driverdashboard/trips/TruckNavigation.jsx";
 import DailyLogbook from "./Driverdashboard/dutystatus/DailyLogbook";
+import NativeDriverRecorder from "./Driverdashboard/eld/NativeDriverRecorder";
 import Updatetrailors from "./admindashboard/trailors/Update";
 import Updatetrucks from "./admindashboard/trucks/Updatetrucks";
 import Updateowners from "./admindashboard/owners/Update";
@@ -474,6 +475,7 @@ function App() {
         <Route path="/tripdetails" element={<div className="skin-blue sidebar-mini"><Driverheader /><TripDetails /></div>} />
         <Route path="/driver/navigation/:tripId" element={<div className="skin-blue sidebar-mini"><Driverheader /><TruckNavigation /></div>} />
         <Route path="/driver/eld" element={<div className="skin-blue sidebar-mini"><Driverheader /><DailyLogbook /></div>} />
+        <Route path="/driver/eld-device" element={<div className="skin-blue sidebar-mini"><Driverheader /><NativeDriverRecorder /></div>} />
         <Route path="/logs" element={<div className="skin-blue sidebar-mini"><Driverheader /><DailyLogbook /></div>} />
         <Route path="/daily-log-detail" element={<div className="skin-blue sidebar-mini"><Driverheader /><DailyLogDetail /></div>} />
         <Route path="/livelocation" element={<div className="skin-blue sidebar-mini"><Driverheader /><LiveLocationMap /></div>} />

@@ -1,3 +1,4 @@
+import ShipmentDocuments from './ShipmentDocuments';
 import axios from 'axios'
 import React, { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
@@ -451,6 +452,7 @@ const Update = () => {
         </ol>
       </section>
 
+      <ShipmentDocuments orderId={id}/>
       <form onSubmit={handleonSubmit}>
         <section className="content">
           <div className="row">

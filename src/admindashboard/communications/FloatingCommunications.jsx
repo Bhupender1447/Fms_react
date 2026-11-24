@@ -14,10 +14,10 @@ export default function FloatingCommunications() {
     }}>
       <header><div><strong>Communications</strong><small>Stay with your current work</small></div><button ref={closeButton} type="button" aria-label="Close communications panel" onClick={close}><FiX /></button></header>
       <FiMessageSquare className="ifm-comms-panel-icon" aria-hidden="true" />
-      <h2>No authorized mailbox connected</h2>
-      <p>Unread conversations, replies and attachments are unavailable until secure provider integration is connected.</p>
+      <h2>Company email connections</h2>
+      <p>Connect and test the company Gmail mailbox in Email & Messaging. Review and send invoice document packets from Invoices.</p>
       <p role="status">Opening this panel does not navigate or submit your current form.</p>
-      <button type="button" disabled>Reply unavailable</button>
+      <a href="/workspace/email/accounts" target="_blank" rel="noreferrer">Open email connections in a new tab</a>
     </section>}
     <button ref={trigger} type="button" className="ifm-comms-launcher" aria-label="Toggle communications panel" aria-expanded={open} aria-controls={open ? 'ifm-communications-panel' : undefined} onClick={() => open ? close() : setOpen(true)}><FiMessageSquare aria-hidden="true" /><span>Communications</span></button>
   </div>;

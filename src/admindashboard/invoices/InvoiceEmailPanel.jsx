@@ -1,18 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { BASE_URL } from '../../config';
+import { Link } from 'react-router-dom';
 import { Alert, Button, Input, Select } from '../../design-system/components';
 const errorOf = error => error.response?.data?.message || error.message || 'Email action failed.';
 const key = () => `invoice-mail-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const addresses = text => text.split(/[;,\n]/).map(value=>value.trim()).filter(Boolean);
-const labels = {POD:'Signed proof of delivery (POD)',BOL:'Bill of lading (BOL)',RATE_CONFIRMATION:'Load / rate confirmation',OTHER:'Other required document'};
+const labels = {CUSTOMS_INVOICE:'Customs / commercial invoice',POD:'Signed proof of delivery (POD)',BOL:'Bill of lading (BOL)',RATE_CONFIRMATION:'Load / rate confirmation',OTHER:'Other required document'};
 export default function InvoiceEmailPanel({ invoiceId }) {
   return <EmailPacket key={invoiceId} invoiceId={invoiceId}/>;
 }
 function EmailPacket({ invoiceId }) {
   const [open,setOpen]=useState(false),[data,setData]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
   const [dirty,setDirty]=useState(false),[draft,setDraft]=useState(null),[form,setForm]=useState(null),[profile,setProfile]=useState(null),[checks,setChecks]=useState(null),[approved,setApproved]=useState(false);
-  const [file,setFile]=useState(null),[type,setType]=useState('RATE_CONFIRMATION'),[reviewNotes,setReviewNotes]=useState({});
   const inFlight=useRef(false),mounted=useRef(true),sendKey=useRef(key());
   const base=`${BASE_URL}api/invoices/${encodeURIComponent(invoiceId)}/communications`;
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
@@ -44,16 +44,11 @@ function EmailPacket({ invoiceId }) {
         <label>Company email signature<textarea value={profile.signature} onChange={e=>setProfile({...profile,signature:e.target.value})}/></label>
         <Button type="submit" disabled={busy||!data.can_send}>Save billing email details</Button>
       </form></details>
-      <div className="billing-email-section"><h5>Required invoice packet</h5><p>Invoice PDF is generated automatically. POD and BOL come from the driver's trip uploads after dispatch approval. Missing or unapproved paperwork blocks sending.</p>
+      <div className="billing-email-section"><h5>Required invoice packet</h5><p>Invoice PDF is generated automatically. POD, BOL and customs/commercial invoices come from the driver's stored trip uploads after dispatch approval. Missing or unapproved paperwork blocks sending.</p>
         <ul>{data.profile.invoice_documents.map(t=><li key={t}>{labels[t]||t}: {data.attachments.some(a=>a.document_type===t&&a.review_status==='APPROVED')?'Approved document available':'Missing / awaiting review'}</li>)}</ul>
-        <form className="billing-action-form" onSubmit={event=>{event.preventDefault();const body=new FormData();body.append('document',file);body.append('document_type',type);action('upload',body,'Supporting document uploaded for review.',()=>setFile(null));}}>
-          <Select label="Billing attachment type" value={type} onChange={e=>setType(e.target.value)}>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</Select>
-          <Input label="Supporting document file" type="file" accept="application/pdf,image/jpeg,image/png,image/gif" required onChange={e=>setFile(e.target.files[0]||null)}/><Button type="submit" disabled={busy||!file}>Upload billing document</Button>
-        </form>
-        {data.trip_documents.length>0&&<><h5>Driver trip uploads</h5><p>Review driver documents in the trip workflow before importing them. BOL, POD and load confirmations are included automatically when preparing a packet.</p><ul>{data.trip_documents.map(doc=><li key={doc.id}>{doc.imagetype} / {doc.review_status}{['POD','BOL','RATE_CONFIRMATION','PICKUP_DOCS'].includes(doc.imagetype)&&<Button variant="secondary" disabled={busy||doc.review_status!=='APPROVED'} onClick={()=>action('import',{document_id:doc.id,document_type:doc.imagetype==='PICKUP_DOCS'?'BOL':doc.imagetype},'Driver document linked to the invoice packet.')}>Link document {doc.id}</Button>}</li>)}</ul></>}
-        {data.attachments.length>0&&<ul className="billing-document-list">{data.attachments.map(a=><li key={a.id}><a href={`${BASE_URL}${a.download_url}`} target="_blank" rel="noreferrer">{a.original_name}</a> / {a.document_type} / {a.review_status}
-          {data.can_send&&!a.source_document_id&&a.document_type!=='INVOICE_PDF'&&<><Input label={`Review note for ${a.original_name}`} value={reviewNotes[a.id]||''} onChange={e=>setReviewNotes({...reviewNotes,[a.id]:e.target.value})}/><Button variant="secondary" disabled={busy||!reviewNotes[a.id]?.trim()} onClick={()=>action('review',{attachment_id:a.id,decision:'APPROVED',note:reviewNotes[a.id]},'Document approved for the email packet.')}>Approve document {a.id}</Button><Button variant="secondary" disabled={busy||!reviewNotes[a.id]?.trim()} onClick={()=>action('review',{attachment_id:a.id,decision:'REJECTED',note:reviewNotes[a.id]},'Document rejected; sending will require corrected paperwork.')}>Reject document {a.id}</Button></>}
-        </li>)}</ul>}
+        <p>All attachments are picked from backend records. Upload BOL, POD and customs/commercial invoice in the driver trip workflow. Dispatch stores and reviews the original confirmation on the order for OCR.</p>
+        <Link to={`/update/${data.order_id}`}>Open order confirmation & OCR</Link>
+        {data.attachments.length>0&&<ul>{data.attachments.map(a=><li key={a.id}><a href={`${BASE_URL}${a.download_url}`} target="_blank" rel="noreferrer">{a.original_name}</a> / {labels[a.document_type]||a.document_type} / {a.review_status}</li>)}</ul>}
       </div>
       <Button disabled={busy} onClick={()=>action('prepare',{connection_id:data.connections.find(c=>c.status==='CONNECTED'&&c.provider==='GMAIL')?.id||null},'Email draft prepared with the invoice PDF and approved supporting paperwork.',reply=>edit(reply.message))}>Prepare complete invoice email</Button>
       {draft&&form&&<div className="billing-email-section"><h5>Email draft / revision {draft.version}</h5><p>Status: {draft.status}. Save changes before checking readiness.</p>{dirty&&<p role="status">Unsaved changes. Save this draft before checking or sending it.</p>}
@@ -62,7 +57,7 @@ function EmailPacket({ invoiceId }) {
           {['to','cc','bcc'].map(field=><Input key={field} label={field.toUpperCase()} required={field==='to'} value={form[field]} onChange={e=>change(field,e.target.value)}/>)}
           <Input label="Invoice email subject" required value={form.subject} onChange={e=>change('subject',e.target.value)}/>
           <label>Invoice email body<textarea required rows={10} value={form.body} onChange={e=>change('body',e.target.value)}/></label><label>Email signature<textarea value={form.signature} onChange={e=>change('signature',e.target.value)}/></label>
-          <fieldset><legend>Supporting attachments</legend><p>Current invoice PDF is always attached.</p>{data.attachments.filter(a=>a.document_type!=='INVOICE_PDF'&&a.document_type!=='PAYMENT_EVIDENCE').map(a=><label key={a.id}><input type="checkbox" checked={form.attachment_ids.includes(String(a.id))} onChange={e=>change('attachment_ids',e.target.checked?[...form.attachment_ids,String(a.id)]:form.attachment_ids.filter(id=>id!==String(a.id)))}/>{a.original_name} / {a.document_type} / {a.review_status}</label>)}</fieldset>
+          <section aria-label="Backend email attachments"><h6>Backend attachment packet</h6><p>The invoice PDF and approved source documents are selected by the server. A changed source requires a fresh saved packet.</p><ul>{draft.attachments.map(a=><li key={a.id}>{a.original_name} / {labels[a.document_type]||a.document_type}</li>)}</ul></section>
           <Button type="submit" disabled={busy}>Save email draft</Button></form>
           <Button variant="secondary" disabled={busy||dirty} onClick={()=>action('preflight',{message_id:draft.id},'Saved draft checked.',reply=>{setChecks(reply);setApproved(false);})}>Check saved email & attachments</Button>
           {checks&&<div role="status">{checks.ready?'Saved packet is ready for dispatch review.':<ul>{checks.blockers.map(reason=><li key={reason}>{reason}</li>)}</ul>}</div>}

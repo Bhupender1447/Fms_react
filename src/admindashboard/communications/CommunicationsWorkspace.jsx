@@ -27,7 +27,7 @@ export function ConnectionOptions({ onClose }) {
   </section>;
 }
 
-export default function CommunicationsWorkspace({ accounts = null, messages = null, accountId = null, loading = false, error = '' }) {
+export function CommunicationsPreview({ accounts = null, messages = null, accountId = null, loading = false, error = '' }) {
   const { pathname } = useLocation();
   const view = pathname.replace(/^\/workspace\/email\/?/, '') || 'inbox';
   const title = mailViews.find(([id]) => id === view)?.[1];
@@ -109,3 +109,5 @@ export default function CommunicationsWorkspace({ accounts = null, messages = nu
     </div>
   </main>;
 }
+
+export {default} from './ConnectedMailWorkspace';

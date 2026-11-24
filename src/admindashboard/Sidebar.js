@@ -68,7 +68,8 @@ const sections = [
     { label: 'SIS Safety', icon: 'shield', to: '/sis/safety' },
     { label: 'SIS Driver Onboarding', icon: 'user-plus', to: '/sis/driver-onboarding' },
     { label: 'ELD', icon: 'clock-o', links: [
-      ['Driver & Truck HOS Links', '/hos-fleet'], ['Driver Duty Notification', '/driverdutynotification'],
+      ['ELD Fleet Workspace', '/hos-fleet'], ['Driver Daily Logbook', '/eldDailyLogs'],
+      ['Driver Duty Notification', '/driverdutynotification'],
       ['Company HOS Settings', '/hos/company-settings'],
       ['Go Motive Data', '/gomotive/vehicletable'], ['Samsara Data', '/samsara/samsarausers'],
     ] },
