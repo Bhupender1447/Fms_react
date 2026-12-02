@@ -14,6 +14,23 @@ const Driverpaylist = () => {
   const [searchDate, setSearchDate] = useState('');
   const [sortField, setSortField] = useState(null);
   const [sortOrder, setSortOrder] = useState('asc');
+  const [settlements, setSettlements] = useState([]);
+  const [settlementCaps, setSettlementCaps] = useState({});
+  const [settlementFilter, setSettlementFilter] = useState('ALL');
+  const [settlementBusyId, setSettlementBusyId] = useState(null);
+  const [settlementMessage, setSettlementMessage] = useState('');
+
+  const loadSettlements = async () => {
+    try {
+      const res = await axios.get(`${BASE_URL}api/settlements`, { withCredentials: true });
+      if (res.data?.status && Array.isArray(res.data.settlements)) {
+        setSettlements(res.data.settlements);
+        setSettlementCaps(res.data.capabilities || {});
+      }
+    } catch (err) {
+      console.error('Error loading settlements:', err);
+    }
+  };
 
   useEffect(() => {
     const fetchData = async () => {
@@ -30,7 +47,27 @@ const Driverpaylist = () => {
       }
     };
     fetchData();
+    loadSettlements();
   }, []);
+
+  const handleSettlementAction = async (id, action) => {
+    setSettlementBusyId(id);
+    setSettlementMessage('');
+    try {
+      const body = action === 'pay' ? { payment_reference: `PAY-${Date.now()}` } : {};
+      const res = await axios.post(`${BASE_URL}api/settlements/${id}/${action}`, body, { withCredentials: true });
+      if (res.data?.status) {
+        setSettlementMessage(res.data.message || `Settlement ${action}d.`);
+        await loadSettlements();
+      } else {
+        setSettlementMessage(res.data?.message || `Unable to ${action} settlement.`);
+      }
+    } catch (err) {
+      setSettlementMessage(err.response?.data?.message || `Error during settlement ${action}.`);
+    } finally {
+      setSettlementBusyId(null);
+    }
+  };
 
   const handleFilter = () => {
     let filtered = Array.isArray(payrollData) ? payrollData : [];
@@ -110,6 +147,92 @@ const Driverpaylist = () => {
   return (
     <div className="content-wrapper p-4" style={{ minHeight: 440 }}>
       <h2 className="mb-4">Driver Payroll Management</h2>
+
+      <div className="card mb-4">
+        <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <strong>Driver Settlements Queue (Triggered by Completed Trips)</strong>
+            <div className="small text-muted">Completed trips automatically enter Ready status and require Payroll Approval before payment release.</div>
+          </div>
+          <div className="btn-group btn-group-sm" role="group" aria-label="Settlement status filter">
+            {['ALL', 'READY', 'APPROVED', 'PAID'].map((st) => (
+              <button
+                key={st}
+                type="button"
+                className={`btn ${settlementFilter === st ? 'btn-primary' : 'btn-outline-secondary'}`}
+                onClick={() => setSettlementFilter(st)}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+        </div>
+        {settlementMessage && <div className="alert alert-info m-2 mb-0 py-2 small" role="status">{settlementMessage}</div>}
+        <div className="table-responsive">
+          <table className="table table-sm table-striped align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Trip ID</th>
+                <th>Load #</th>
+                <th>Driver</th>
+                <th>Pay Basis</th>
+                <th>Gross</th>
+                <th>Deductions</th>
+                <th>Net Pay</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {settlements
+                .filter((s) => settlementFilter === 'ALL' || s.settlement_status === settlementFilter)
+                .map((s) => (
+                  <tr key={s.id}>
+                    <td><strong>{s.tms_trip_id}</strong></td>
+                    <td>{s.loadno || '—'}</td>
+                    <td>{s.driver_name || `Driver #${s.driver_user_id || ''}`}</td>
+                    <td>{s.pay_type} @ {s.pay_rate}</td>
+                    <td>{s.currency} {Number(s.gross_amount || 0).toFixed(2)}</td>
+                    <td>{s.currency} {Number(s.deductions || 0).toFixed(2)}</td>
+                    <td className="fw-bold">{s.currency} {Number(s.net_pay || 0).toFixed(2)}</td>
+                    <td>
+                      <span className={`badge ${s.settlement_status === 'PAID' ? 'bg-success' : s.settlement_status === 'APPROVED' ? 'bg-info text-dark' : 'bg-warning text-dark'}`}>
+                        {s.settlement_status}
+                      </span>
+                    </td>
+                    <td>
+                      {s.settlement_status === 'READY' && settlementCaps.canIssue !== false && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-primary me-1"
+                          disabled={settlementBusyId === s.id}
+                          onClick={() => handleSettlementAction(s.id, 'approve')}
+                        >
+                          Approve
+                        </button>
+                      )}
+                      {s.settlement_status === 'APPROVED' && settlementCaps.canRecordPayment !== false && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-success"
+                          disabled={settlementBusyId === s.id}
+                          onClick={() => handleSettlementAction(s.id, 'pay')}
+                        >
+                          Mark Paid
+                        </button>
+                      )}
+                      {s.settlement_status === 'PAID' && <small className="text-muted">{s.payment_reference || 'Paid'}</small>}
+                    </td>
+                  </tr>
+                ))}
+              {settlements.filter((s) => settlementFilter === 'ALL' || s.settlement_status === settlementFilter).length === 0 && (
+                <tr><td colSpan="9" className="text-center text-muted py-3">No settlements in {settlementFilter} queue.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div className="row g-3 mb-3">
         <div className="col-md-4">
           <input

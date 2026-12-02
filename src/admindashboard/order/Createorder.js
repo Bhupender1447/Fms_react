@@ -13,6 +13,14 @@ import AddressAutocomplete from "../../components/Map/AddressAutocomplete";
 import OcrDocumentIntake from "../../components/OcrDocumentIntake";
 import OcrExtractionReview, { flattenOcrFields } from "../../components/OcrExtractionReview";
 
+import { getOcrErrorMessage, getOcrResponseErrorMessage } from "../../services/ocrErrors";
+import {
+  getCustomerDisplayName,
+  mapOcrResponseToTripState,
+  resolveAuthenticatedCompany,
+  validateTripForSave,
+} from "../../services/ocrTripMapper";
+
 const Createorder = () => {
   const navigate = useNavigate();
   const [data, setdata] = useState([]);
@@ -21,15 +29,26 @@ const Createorder = () => {
   const [accountOptions,setAccountOptions]=useState([]);const [orderAccount,setOrderAccount]=useState('');
   useEffect(()=>{const controller=new AbortController();axios.get(`${BASE_URL}api/account-contexts`,{withCredentials:true,signal:controller.signal}).then(({data:r})=>{if(!controller.signal.aborted&&r.status===true&&Array.isArray(r.accounts)){setAccountOptions(r.accounts);if(r.accounts.length===1)setOrderAccount(String(r.accounts[0].account_id));}}).catch(()=>{});return()=>controller.abort();},[]);
 
-  let userdata = JSON.parse(localStorage.getItem("logindetail"));
+  let userdata = null;
+  try {
+    userdata = JSON.parse(localStorage.getItem("logindetail"));
+  } catch {
+    userdata = null;
+  }
   const initialState = {
     company: "",
+    account_id: "",
     customerorderno: "",
     shipmenttype: "Regular",
     loadtype: "",
     loadno: "",
     pickupnote: "",
     customer_id: "",
+    broker_name: "",
+    customer_name: "",
+    carrier_name: "",
+    carrier: "",
+    carriers: "",
     salesman: "",
     commodity: [""],
     weight: [""],
@@ -42,6 +61,7 @@ const Createorder = () => {
     pip: "",
     ctpat: "",
     pickup_from: "",
+    pickup_location_name: "",
     pickup_address: "",
     pickupdate: "",
     pickuptime: "",
@@ -50,6 +70,7 @@ const Createorder = () => {
     pickup_desc: "",
     manageTablestops_length: "",
     delivery: "",
+    delivery_location_name: "",
     delivery_address: "",
     deliverydate: "",
     deliverytime: "",
@@ -60,6 +81,7 @@ const Createorder = () => {
     ratemethod: [],
     rate: "",
     ratevalue: "",
+    currency: "CAD",
     gross_amount: "",
     hst: "",
     hstamount: "",
@@ -71,6 +93,7 @@ const Createorder = () => {
   const [formData, setFormData] = useState(initialState);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const submittingRef = useRef(false);
   // OCR Logic
   const [ocrFile, setOcrFile] = useState(null);
   const [isOcrLoading, setIsOcrLoading] = useState(false);
@@ -79,25 +102,15 @@ const Createorder = () => {
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [isEditingOcr, setIsEditingOcr] = useState(false);
   const [ocrCustomerName, setOcrCustomerName] = useState("");
+  const [ocrBrokerInfo, setOcrBrokerInfo] = useState(null);
+  const [ocrCarrierInfo, setOcrCarrierInfo] = useState(null);
+  const [ocrVerification, setOcrVerification] = useState({});
+  const [ocrHasCurrency, setOcrHasCurrency] = useState(false);
   const [ocrCustomerCandidates, setOcrCustomerCandidates] = useState([]);
   const [selectedOcrCustomerId, setSelectedOcrCustomerId] = useState("");
   const [manualFields, setManualFields] = useState(() => new Set());
   const ocrBaselineRef = useRef(null);
   const reviewHeadingRef = useRef(null);
-
-  const flattenObject = (obj, prefix = "", res = {}) => {
-    for (let key in obj) {
-      const value = obj[key];
-      const newKey = prefix ? `${prefix}_${key}` : key;
-
-      if (typeof value === "object" && value !== null) {
-        flattenObject(value, newKey, res);
-      } else {
-        res[newKey.toLowerCase()] = String(value);
-      }
-    }
-    return res;
-  };
 
   const handleOcrFileChange = (file) => {
     if ((manualFields.size > 0 || isEditingOcr) && !window.confirm("Replace the source document? Your manual edits will be retained where possible.")) {
@@ -117,6 +130,10 @@ const Createorder = () => {
     setOcrResult(null);
     setOcrScanError("");
     setOcrCustomerName("");
+    setOcrBrokerInfo(null);
+    setOcrCarrierInfo(null);
+    setOcrVerification({});
+    setOcrHasCurrency(false);
     setOcrCustomerCandidates([]);
     setSelectedOcrCustomerId("");
     return true;
@@ -187,7 +204,38 @@ const Createorder = () => {
     const ocrData = new FormData();
     ocrData.append("file", ocrFile);
     ocrData.append("module_type", "order");
-    ocrData.append("prompt", `Extract only information visible on the document into strict JSON. Use empty strings or empty arrays for missing values; do not infer amounts, dates, addresses, or identities. Include: company, loadno, salesman, customer_id, pickup_from, pickup_address, delivery, delivery_address, pickupdate (YYYY-MM-DD), pickuptime, deliverydate (YYYY-MM-DD), deliverytime, rate, currency, gross_amount, accessorials, payment_terms, trailortype, commodity, weight, unit, package, seal_numbers, temprature, pickup_refno, delivery_refno, pickup_desc, delivery_desc, and stops. stops must be an array in exact document sequence; each stop has stoptype, name, address, date, time, timezone, appointment_window, contact_name, contact_phone, reference, and instructions. Return ONLY valid JSON.`);
+    ocrData.append("prompt", `Extract logistics document information into strict JSON using exact business role separation. Use empty strings "" or empty arrays [] if absent; never guess contact names or MC numbers without evidence on the page.
+Return ONLY valid JSON:
+{
+  "loadno": "Load / Reference number",
+  "customerorderno": "Customer PO / order number",
+  "salesman": "Salesperson name",
+  "broker_name": "Freight broker / issuer company name (do NOT put trucking carrier here)",
+  "broker_contact": "Broker contact person name only if shown with broker",
+  "broker_mc_number": "Broker MC/DOT number only if printed in broker section",
+  "broker_phone": "Broker phone number",
+  "broker_email": "Broker email",
+  "carrier_name": "Assigned trucking carrier / hauler company name",
+  "carrier_mc_number": "Carrier MC/DOT number if present",
+  "customer_name": "Bill-to / shipper customer company if distinct from broker and carrier",
+  "pickup_from": "Pickup shipper facility name",
+  "pickup_address": "Full pickup facility address",
+  "pickupdate": "Pickup date in YYYY-MM-DD format",
+  "pickuptime": "Pickup time",
+  "delivery": "Delivery consignee facility name",
+  "delivery_address": "Full delivery facility address",
+  "deliverydate": "Delivery date in YYYY-MM-DD format",
+  "deliverytime": "Delivery time",
+  "rate": "Pure numeric freight rate (no currency symbols)",
+  "currency": "CAD or USD if explicitly stated",
+  "gross_amount": "Pure numeric total amount",
+  "commodity": "Commodity description",
+  "weight": "Weight numeric value",
+  "unit": "Weight unit (LBS/KGS/TON)",
+  "package": "Package / piece count",
+  "trailortype": "Equipment / trailer type",
+  "stops": [{"stoptype":"Pickup or Delivery","name":"Facility Name","address":"Full Street/City/Province/Postal","date":"YYYY-MM-DD","time":"HH:MM","reference":"","instructions":""}]
+}`);
 
     try {
       const response = await axios.post(
@@ -196,166 +244,73 @@ const Createorder = () => {
         { withCredentials: true }
       );
 
-      if (response.data && response.data.success) {
+      if (response.data && (response.data.success || response.data.status === true)) {
         setOcrResult(response.data);
         setShowManualEntry(false);
         setIsEditingOcr(false);
-        const extractedStops = normalizeOcrStops(response.data);
-        if (extractedStops.length && !manualFields.has("stops")) setStops(extractedStops);
-        else if (!manualFields.has("stops")) {
-          const extracted = response.data.gpt_response?.structured_json || response.data.data || {};
-          const getExtracted = (key, fallback = "") => {
-            const value = extracted[key];
-            return value === null || value === undefined || value === "" ? fallback || formData[key] || "" : value;
-          };
-          const pickupLocation = (data.locations || []).find((location) => String(location.id) === String(formData.pickup_from));
-          const deliveryLocation = (data.locations || []).find((location) => String(location.id) === String(formData.delivery));
-          const fallbackStops = [
-            (getExtracted("pickup_address", formData.pickup_address) || getExtracted("pickup_from") || pickupLocation) && {
-              stoptype: "Pickup",
-              name: getExtracted("pickup_from", pickupLocation?.name),
-              location: getExtracted("pickup_address", pickupLocation?.address1),
-              address: getExtracted("pickup_address", pickupLocation?.address1),
-              date: getExtracted("pickupdate", ""),
-              time: getExtracted("pickuptime", ""),
-              reference: getExtracted("pickup_refno", ""),
-              instructions: getExtracted("pickup_desc", ""),
-            },
-            (getExtracted("delivery_address", formData.delivery_address) || getExtracted("delivery") || deliveryLocation) && {
-              stoptype: "Delivery",
-              name: getExtracted("delivery", deliveryLocation?.name),
-              location: getExtracted("delivery_address", deliveryLocation?.address1),
-              address: getExtracted("delivery_address", deliveryLocation?.address1),
-              date: getExtracted("deliverydate", ""),
-              time: getExtracted("deliverytime", ""),
-              reference: getExtracted("delivery_refno", ""),
-              instructions: getExtracted("delivery_desc", ""),
-            },
-          ].filter(Boolean);
-          setStops(fallbackStops);
-        }
-        let matchCount = 0;
-        const gptData = response.data.gpt_response?.structured_json || {};
-        const ocrDataRaw = response.data.data || {};
-        const flatOCR = flattenObject(ocrDataRaw);
 
-        // --- UNIVERSAL MAPPING SOURCE GENERATION ---
-        const combinedSource = { ...flatOCR };
-
-        if (gptData.names) gptData.names.forEach((n, i) => combinedSource[`gpt_name_${i}`] = n);
-        if (gptData.addresses) gptData.addresses.forEach((a, i) => combinedSource[`gpt_address_${i}`] = a);
-        if (gptData.dates) Object.entries(gptData.dates).forEach(([k, v]) => combinedSource[`gpt_date_${k}`] = v);
-        if (gptData.numbers) Object.entries(gptData.numbers).forEach(([k, v]) => combinedSource[`gpt_number_${k}`] = v);
-        if (gptData.records?.[0]) {
-          Object.entries(gptData.records[0]).forEach(([k, v]) => {
-            combinedSource[`rec_${k}`] = String(v);
-          });
-        }
-
-        const flatGPT = flattenObject(gptData);
-        Object.entries(flatGPT).forEach(([k, v]) => {
-          combinedSource[`gpt_${k}`] = String(v);
+        const mapped = mapOcrResponseToTripState({
+          ocrResponse: response.data,
+          referenceData: data,
+          currentFormData: formData,
+          currentShipments: [],
+          manualFields,
+          preserveExistingManual: showManualEntry,
         });
 
-        const extractedCustomer = gptData.customer_id || gptData.customer || gptData.client ||
-          ocrDataRaw.customer_id || ocrDataRaw.customer || ocrDataRaw.client || "";
-        if (extractedCustomer) {
-          const normalize = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-          const normalizedValue = normalize(extractedCustomer);
-          const candidates = (data.customers || []).filter((customer) => {
-            const name = customer.name || customer.legal || customer.company_name || customer.customer_name;
-            const normalizedName = normalize(name);
-            return normalizedValue && normalizedName &&
-              (normalizedName.includes(normalizedValue) || normalizedValue.includes(normalizedName));
-          });
-          setOcrCustomerName(String(extractedCustomer).trim());
-          setOcrCustomerCandidates(candidates);
-          setSelectedOcrCustomerId(candidates.length === 1 ? String(candidates[0].id) : "");
+        setOcrCustomerName(mapped.brokerInfo?.name || "");
+        const visibleBroker = Object.fromEntries(
+          Object.entries(mapped.brokerInfo || {})
+            .filter(([k, v]) => k !== "needsVerification" && v !== null && v !== undefined && String(v).trim() !== "")
+            .map(([k, v]) => [k, String(v).trim()])
+        );
+        setOcrBrokerInfo(Object.keys(visibleBroker).length ? visibleBroker : null);
+        const visibleCarrier = Object.fromEntries(
+          Object.entries(mapped.carrierInfo || {})
+            .filter(([k, v]) => k !== "needsVerification" && v !== null && v !== undefined && String(v).trim() !== "")
+            .map(([k, v]) => [k, String(v).trim()])
+        );
+        setOcrCarrierInfo(Object.keys(visibleCarrier).length ? visibleCarrier : null);
+        setOcrVerification(mapped.verification);
+        setOcrHasCurrency(mapped.hasExtractedCurrency);
+        setOcrCustomerCandidates(mapped.brokerCandidates.map((c) => c.record));
+        setSelectedOcrCustomerId(mapped.selectedBrokerId);
+
+        if (Array.isArray(mapped.stops) && mapped.stops.length > 0 && !manualFields.has("stops")) {
+          setStops(mapped.stops);
         } else {
-          setOcrCustomerName("");
-          setOcrCustomerCandidates([]);
-          setSelectedOcrCustomerId("");
+          const fallbackStops = normalizeOcrStops(response.data);
+          if (fallbackStops.length && !manualFields.has("stops")) setStops(fallbackStops);
         }
 
         setFormData((prev) => {
-          const updated = { ...prev };
-          const sourceKeys = Object.keys(combinedSource);
-
-          const isFieldEmpty = (val) => {
-            if (val === null || val === undefined) return true;
-            const s = String(val).trim();
-            if (s === "") return true;
-            if (Array.isArray(val)) return val.length === 0 || (val.length === 1 && String(val[0]).trim() === "");
-            return false;
-          };
-
-          const getMatch = (synonyms) => {
-            const key = sourceKeys.find(k => synonyms.some(s => {
-              const kLower = k.toLowerCase();
-              const sLower = s.toLowerCase();
-              return kLower === sLower || kLower === `gpt_${sLower}` || kLower.includes(sLower);
-            }));
-            return key ? combinedSource[key] : null;
-          };
-
-          // 1. Map existing pickup/delivery locations; customer matches require confirmation.
-          const pickupLoc = getMatch(['pickup_from', 'shipper', 'origin']);
-          if (pickupLoc && !manualFields.has("pickup_from") && isFieldEmpty(updated.pickup_from)) {
-            const loc = data.locations?.find(l => l.name?.toLowerCase().includes(String(pickupLoc).toLowerCase()));
-            if (loc) { updated.pickup_from = loc.id; matchCount++; }
-          }
-
-          const deliveryLoc = getMatch(['delivery', 'consignee', 'destination']);
-          if (deliveryLoc && !manualFields.has("delivery") && isFieldEmpty(updated.delivery)) {
-            const loc = data.locations?.find(l => l.name?.toLowerCase().includes(String(deliveryLoc).toLowerCase()));
-            if (loc) { updated.delivery = loc.id; matchCount++; }
-          }
-
-          // Format specific units
-          const unitVal = getMatch(['unit']);
-          if (unitVal && !manualFields.has("unit") && isFieldEmpty(updated.unit)) {
-            let uStr = String(unitVal).toUpperCase();
-            if (uStr.includes("LBS") || uStr.includes("POUND")) uStr = "Pounds";
-            else if (uStr.includes("KGS") || uStr.includes("KILOS")) uStr = "KGs";
-            else if (uStr.includes("TON")) uStr = "Tons";
-            updated.unit = [uStr];
-            matchCount++;
-          }
-
-          // 4. Final catch-all & Logic for Arrays/Numbers
-          Object.keys(updated).forEach(field => {
-            const isDefault = ["No", "Regular", "LTL", "Hazmat", "13", "0"].includes(String(updated[field]));
-            if (manualFields.has(field) || (!isFieldEmpty(updated[field]) && !isDefault && field !== 'loadno')) return;
-            if (field === "customer_id") return;
-
-            const val = getMatch([field]);
-            if (val) {
-              if (Array.isArray(updated[field])) {
-                updated[field] = [String(val)];
-              } else if (!isNaN(prev[field]) && typeof prev[field] === 'number') {
-                updated[field] = String(val).replace(/[^\d.]/g, "");
-              } else {
-                updated[field] = String(val).substring(0, 300);
-              }
-              matchCount++;
-            }
-          });
-
-          if (matchCount > 0) {
-            toast.success(`OCR processed successfully. Mapped ${matchCount} details.`);
-          } else {
-            toast.warning("OCR processed but no matching fields found.");
-          }
-
+          const updated = { ...prev, ...mapped.formData };
+          manualFields.forEach((field) => { updated[field] = prev[field]; });
           return updated;
         });
 
+        const matchCount = [
+          mapped.formData.loadno,
+          mapped.formData.broker_name,
+          mapped.formData.carrier_name,
+          mapped.formData.pickup_location_name || mapped.formData.pickup_from,
+          mapped.formData.pickup_address,
+          mapped.formData.delivery_location_name || mapped.formData.delivery,
+          mapped.formData.delivery_address,
+          mapped.formData.rate,
+        ].filter((v) => String(v || "").trim() !== "").length;
+
+        if (matchCount > 0) {
+          toast.success(`OCR processed successfully. Mapped ${matchCount} details.`, { toastId: "order-ocr-status" });
+        } else {
+          toast.warning("OCR processed but no matching fields found.", { toastId: "order-ocr-status" });
+        }
       } else {
-        setOcrScanError("The document could not be read. Retry the scan or enter the details manually.");
+        setOcrScanError(getOcrResponseErrorMessage(response));
       }
     } catch (err) {
       console.error(err);
-      setOcrScanError("The document could not be scanned. Check your connection and retry, or enter the details manually.");
+      setOcrScanError(getOcrErrorMessage(err, "The document could not be scanned."));
     } finally {
       setIsOcrLoading(false);
     }
@@ -408,30 +363,43 @@ const Createorder = () => {
     setManualFields((previous) => new Set(previous).add(name));
 
     if (name === "delivery") {
-      // Find the selected location based on the value (id)
-      const selectedLocation = data.locations.find((item) => item.id === value);
-
-      // Update formData with the new delivery address and delivery id
-      setFormData({
-        ...formData,
+      const selectedLocation = (data.locations || []).find((item) => String(item.id) === String(value));
+      setFormData((prev) => ({
+        ...prev,
         [name]: value,
-        delivery_address: selectedLocation ? selectedLocation.address1 : "",
-      });
+        delivery_location_name: selectedLocation ? selectedLocation.name : (value ? prev.delivery_location_name : ""),
+        delivery_address: selectedLocation ? selectedLocation.address1 : (value ? prev.delivery_address : ""),
+      }));
     } else if (name === "pickup_from") {
-      const selectedLocation = data.locations.find((item) => item.id === value);
-
-      // Update formData with the new delivery address and delivery id
-      setFormData({
-        ...formData,
+      const selectedLocation = (data.locations || []).find((item) => String(item.id) === String(value));
+      setFormData((prev) => ({
+        ...prev,
         [name]: value,
-        pickup_address: selectedLocation ? selectedLocation.address1 : "",
-      });
+        pickup_location_name: selectedLocation ? selectedLocation.name : (value ? prev.pickup_location_name : ""),
+        pickup_address: selectedLocation ? selectedLocation.address1 : (value ? prev.pickup_address : ""),
+      }));
+    } else if (name === "customer_id") {
+      const selectedCustomer = (data.customers || []).find((item) => String(item.id) === String(value));
+      setFormData((prev) => ({
+        ...prev,
+        customer_id: value,
+        broker_name: selectedCustomer ? getCustomerDisplayName(selectedCustomer) : prev.broker_name,
+      }));
+    } else if (name === "carriers") {
+      const selectedCarrier = (data.carriers || []).find((item) => String(item.id) === String(value));
+      setFormData((prev) => ({
+        ...prev,
+        carriers: value,
+        carrier: selectedCarrier ? selectedCarrier.name : prev.carrier,
+        carrier_name: selectedCarrier ? selectedCarrier.name : prev.carrier_name,
+      }));
+    } else if (name === "carrier_name") {
+      setFormData((prev) => ({ ...prev, carrier_name: value, carrier: value }));
     } else {
-      // For other input fields
-      setFormData({
-        ...formData,
+      setFormData((prev) => ({
+        ...prev,
         [name]: value,
-      });
+      }));
     }
     // Perform calculations if relevant fields change
     if (["gross_amount", "hst", "cst", "rate", "ratevalue"].includes(name)) {
@@ -488,9 +456,16 @@ const Createorder = () => {
     axios
       .get(`${BASE_URL}api/getOrderData`)
       .then((res) => {
-        setdata(res.data);
-        setFormData(prev => ({ ...prev, customerorderno: res && res.data.orderno }));
-        console.log(res.data);
+        const orderData = res?.data || {};
+        const tenant = resolveAuthenticatedCompany(orderData);
+        setdata(orderData);
+        setFormData((prev) => ({
+          ...prev,
+          customerorderno: prev.customerorderno || orderData.orderno || "",
+          loadno: prev.loadno || orderData.loadno || "",
+          company: prev.company || tenant.company || "",
+          account_id: prev.account_id || tenant.accountId || "",
+        }));
       })
       .catch((error) => seterror(error));
     // eslint-disable-next-line
@@ -514,116 +489,101 @@ const Createorder = () => {
 
   let handleonSubmit = async (e) => {
     e.preventDefault();
-    if (isSubmitting || getdataid) return;
+    if (submittingRef.current || isSubmitting || getdataid) return;
 
-    if (!formData.company || !formData.customer_id || !formData.pickup_from || !formData.delivery) {
-      const message = "Please fill in required fields: Company, Customer, Pickup, and Delivery.";
-      setSaveError(message);
-      toast.error(message);
+    const tenantFallback = resolveAuthenticatedCompany(data || {});
+    const canonicalForm = {
+      ...formData,
+      company: formData.company || tenantFallback.company || "",
+      account_id: orderAccount || formData.account_id || tenantFallback.accountId || "",
+      loadno: formData.loadno || data?.loadno || "",
+      customerorderno: formData.customerorderno || data?.orderno || "",
+    };
+
+    const validation = validateTripForSave(canonicalForm);
+    if (!validation.valid) {
+      setSaveError(validation.summaryMessage);
+      toast.error(validation.summaryMessage, { toastId: "order-save-error" });
       return;
     }
-    if (ocrCustomerName && !customerRecord) {
-      setSaveError("Confirm the OCR customer against an existing IFM record or choose the correct customer manually before saving.");
-      toast.error("Confirm the customer record before saving.");
-      return;
-    }
 
+    submittingRef.current = true;
     setSaveError("");
     setIsSubmitting(true);
 
     const form = new FormData();
-    form.append("userid", userdata.id);
-    form.append("company", formData.company);
-    form.append("customerorderno", formData.customerorderno);
-    form.append("shipmenttype", formData.shipmenttype);
-    form.append("loadtype", formData.loadtype);
-    form.append("pickupnote", formData.pickupnote);
-    form.append("customer_id", formData.customer_id);
-    form.append("salesman", formData.salesman);
-    form.append("loadno", formData.loadno);
-    form.append("commodity[]", formData.commodity);
-    form.append("weight[]", formData.weight);
-    form.append("unit[]", formData.unit);
-    form.append("package[]", formData.package);
-    form.append("trailortype", formData.trailortype);
-    form.append("hazmat", formData.hazmat);
-    if(orderAccount)form.append("account_id",orderAccount);
-    form.append("refer", formData.refer);
-    form.append("temprature", formData.temprature);
-    form.append("pip", formData.pip);
-    form.append("ctpat", formData.ctpat);
-    form.append("pickup_from", formData.pickup_from);
-    form.append("pickup_address", formData.pickup_address);
-    form.append("pickupdate", formData.pickupdate);
-    form.append("pickuptime", formData.pickuptime);
-    form.append("pickup_refno", formData.pickup_refno);
-    form.append("appt", formData.appt);
-    form.append("pickup_desc", formData.pickup_desc);
+    Object.keys(canonicalForm).forEach((key) => {
+      const value = canonicalForm[key];
+      if (Array.isArray(value)) {
+        value.forEach((item) => form.append(`${key}[]`, item ?? ""));
+      } else {
+        form.append(key, value ?? "");
+      }
+    });
+    form.append("userid", userdata?.id || "");
+    form.append("mode", "ORDERS");
+    form.append("client_request_id", `order-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     form.append("Location12", JSON.stringify(stops));
-    form.append("manageTablestops_length", formData.manageTablestops_length);
-    form.append("delivery", formData.delivery);
-    form.append("delivery_address", formData.delivery_address);
-    form.append("deliverydate", formData.deliverydate);
-    form.append("deliverytime", formData.deliverytime);
-    form.append("delivery_refno", formData.delivery_refno);
-    form.append("dappointment", formData.dappointment);
-    form.append("delivery_desc", formData.delivery_desc);
-    form.append("revitem[]", formData.revitem);
-    form.append("ratemethod[]", formData.ratemethod);
-    form.append("rate[]", formData.rate);
-    form.append("ratevalue[]", formData.ratevalue);
-    form.append("gross_amount", formData.gross_amount);
-    form.append("hst", formData.hst);
-    form.append("hstamount", formData.hstamount);
-    form.append("cst", formData.cst);
-    form.append("cstamount", formData.cstamount);
-    form.append("net_amount", formData.net_amount);
 
     try {
       const response = await axios.post(
         `${BASE_URL}api/create`,
-        form
+        form,
+        { withCredentials: true }
       );
-      if(response.data.status!==true||!response.data.id)throw new Error(response.data.message||'Order save was not confirmed.');
-      setmessage(response.data.message);
+      const payload = response?.data || {};
+      if (payload.status !== true || !payload.id) {
+        const msg = payload.message || Object.values(payload.errors || {}).filter(Boolean).join(" ") || "Order save was not confirmed.";
+        setSaveError(msg);
+        toast.error(msg, { toastId: "order-save-error" });
+        return;
+      }
 
-      setgetdataid(response.data.id);
-      let confirmationArchived=true;
-      if(ocrFile&&response.data.id){
-        const original=new FormData();original.append('document',ocrFile);
-        try{const saved=await axios.post(`${BASE_URL}api/orders/${response.data.id}/documents/confirmation`,original,{withCredentials:true});if(saved.data.status!==true)throw new Error('Confirmation archive failed');}
-        catch{confirmationArchived=false;toast.error('Order saved, but its original confirmation was not archived. Open source documents below to retry without creating another order.');}
+      setFormData((prev) => ({
+        ...prev,
+        company: canonicalForm.company,
+        account_id: payload.account_id ? String(payload.account_id) : canonicalForm.account_id,
+        customer_id: payload.customer_id ? String(payload.customer_id) : prev.customer_id,
+        pickup_from: payload.pickup_id ? String(payload.pickup_id) : prev.pickup_from,
+        delivery: payload.delivery_id ? String(payload.delivery_id) : prev.delivery,
+      }));
+      setmessage(payload.message);
+      setgetdataid(payload.id);
+
+      if (ocrFile && payload.id) {
+        const original = new FormData();
+        original.append("document", ocrFile);
+        try {
+          const saved = await axios.post(`${BASE_URL}api/orders/${payload.id}/documents/confirmation`, original, { withCredentials: true });
+          if (saved.data?.status !== true) throw new Error("Confirmation archive failed");
+        } catch {
+          toast.error("Order saved, but its original confirmation was not archived.", { toastId: "order-archive-error" });
+        }
       }
       setpopup(false);
-      toast.success("Successfully created", {
+      toast.success(payload.message || "Successfully created", {
+        toastId: "order-save-success",
         position: "top-right",
         autoClose: 3000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-        progress: undefined,
         theme: "colored",
       });
       if (!ocrResult) {
         setFormData(initialState);
         navigate(-1);
       }
-
     } catch (error) {
-      setSaveError("The order could not be saved. Your entries are preserved. Check your connection before retrying.");
-      toast.error("The order could not be saved. Check your connection and try again.", {
+      const errData = error?.response?.data || {};
+      const errMsg = errData.message || Object.values(errData.errors || {}).filter(Boolean).join(" ") ||
+        "The order could not be saved. Your entries are preserved. Check your connection before retrying.";
+      setSaveError(errMsg);
+      toast.error(errMsg, {
+        toastId: "order-save-error",
         position: "top-right",
-        autoClose: 3000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-        progress: undefined,
+        autoClose: 4000,
         theme: "colored",
       });
-
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -631,14 +591,26 @@ const Createorder = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
 
   const customerRecord = (data.customers || []).find((customer) => String(customer.id) === String(formData.customer_id));
-  const customerDisplayName = (customer) => customer?.name || customer?.legal || customer?.company_name || customer?.customer_name || "";
+  const selectedCompanyRecord = (data.company_data || []).find((c) => c.company_name === formData.company);
+  const selectedPickupRecord = (data.locations || []).find((l) => String(l.id) === String(formData.pickup_from));
+  const selectedDeliveryRecord = (data.locations || []).find((l) => String(l.id) === String(formData.delivery));
+  const customerDisplayName = (customer) => getCustomerDisplayName(customer);
+  const resolvedBrokerDisplay = formData.broker_name || customerDisplayName(customerRecord);
+  const resolvedCarrierDisplay = formData.carrier_name || formData.carrier || "";
+  const resolvedPickupFacility = selectedPickupRecord?.name || formData.pickup_location_name || "";
+  const resolvedDeliveryFacility = selectedDeliveryRecord?.name || formData.delivery_location_name || "";
+  const resolvedCurrencyDisplay = manualFields.has("currency") || ocrHasCurrency ? formData.currency : "";
+
   const orderSourceFields = {
-    "Order reference": ["customerorderno"], "Load ID": ["loadno"], Company: ["company"],
+    "Order reference": ["customerorderno"], "Load ID": ["loadno"], "IFM Company": ["company"],
+    Broker: ["broker_name", "customer_id"], Carrier: ["carrier_name", "carrier"],
+    "Pickup facility": ["pickup_location_name", "pickup_from"], "Pickup address": ["pickup_address"],
+    "Delivery facility": ["delivery_location_name", "delivery"], "Delivery address": ["delivery_address"],
     "Shipment type": ["shipmenttype"], "Load type": ["loadtype"], Service: ["trailortype"],
     Salesperson: ["salesman"], Commodity: ["commodity"], Weight: ["weight"],
     "Weight unit": ["unit"], "Quantity / packages": ["package"], "Equipment type": ["trailortype"],
     Hazmat: ["hazmat"], "Temperature requirements": ["temprature"], "Seal / reference": ["refer"],
-    Rate: ["rate"], "Rate value": ["ratevalue"], "Gross amount": ["gross_amount"],
+    Rate: ["rate"], Currency: ["currency"], "Rate value": ["ratevalue"], "Gross amount": ["gross_amount"],
     HST: ["hst", "hstamount"], CST: ["cst", "cstamount"], "Net amount": ["net_amount"],
     "Pickup instructions": ["pickup_desc", "pickupnote"], "Delivery instructions": ["delivery_desc"],
     "Special instructions": ["pip"], CTPAT: ["ctpat"],
@@ -647,7 +619,13 @@ const Createorder = () => {
     { title: "Order Overview", fields: [
       { label: "Order reference", value: formData.customerorderno },
       { label: "Load ID", value: formData.loadno },
-      { label: "Company", value: formData.company },
+      { label: "IFM Company", value: formData.company },
+      { label: "Broker", value: resolvedBrokerDisplay },
+      { label: "Carrier", value: resolvedCarrierDisplay },
+      { label: "Pickup facility", value: resolvedPickupFacility },
+      { label: "Pickup address", value: formData.pickup_address },
+      { label: "Delivery facility", value: resolvedDeliveryFacility },
+      { label: "Delivery address", value: formData.delivery_address },
       { label: "Shipment type", value: formData.shipmenttype },
       { label: "Load type", value: formData.loadtype },
       { label: "Service", value: formData.trailortype },
@@ -665,6 +643,7 @@ const Createorder = () => {
     ] },
     { title: "Rates & Charges", fields: [
       { label: "Rate", value: formData.rate },
+      { label: "Currency", value: resolvedCurrencyDisplay },
       { label: "Rate value", value: formData.ratevalue },
       { label: "Gross amount", value: formData.gross_amount },
       { label: "HST", value: formData.hstamount },
@@ -682,7 +661,7 @@ const Createorder = () => {
     fields: group.fields.map((field) => ({
       ...field,
       source: (orderSourceFields[field.label] || []).some((key) => manualFields.has(key))
-        ? "Manual" : ocrResult ? "Unverified" : "Manual",
+        ? "Manual" : ocrResult && String(field.value || "").trim() ? "PDF Extracted" : ocrResult ? "Unverified" : "Manual",
     })),
   }));
   const orderReviewStops = stops.map((stop) => ({
@@ -697,13 +676,23 @@ const Createorder = () => {
     contactPhone: stop.contactPhone,
     reference: stop.reference || stop.refno,
     instructions: stop.instructions || stop.notes,
-    source: manualFields.has("stops") ? "Manual" : "Unverified",
-    needsReview: !(stop.address || stop.location) || stop.stoptype === "Type not identified",
+    source: manualFields.has("stops") ? "Manual" : stop.name && (stop.address || stop.location) ? "PDF Extracted" : "Unverified",
+    needsReview: !(stop.address || stop.location) || !stop.name || stop.stoptype === "Type not identified",
   }));
   const confirmOrderCustomer = () => {
     if (!selectedOcrCustomerId) return;
-    setManualFields((previous) => new Set(previous).add("customer_id"));
-    setFormData((previous) => ({ ...previous, customer_id: selectedOcrCustomerId }));
+    const selected = (data.customers || []).find((c) => String(c.id) === String(selectedOcrCustomerId));
+    setManualFields((previous) => {
+      const next = new Set(previous);
+      next.add("customer_id");
+      if (selected) next.add("broker_name");
+      return next;
+    });
+    setFormData((previous) => ({
+      ...previous,
+      customer_id: String(selectedOcrCustomerId),
+      broker_name: selected ? customerDisplayName(selected) : previous.broker_name,
+    }));
   };
 
   return (
@@ -739,26 +728,98 @@ const Createorder = () => {
             id="order-review"
             title="Order Review"
             sourceFile={ocrFile}
+            companySection={{
+              title: "IFM Company (Authenticated Tenant)",
+              status: formData.company ? "Authenticated" : "Needs Selection",
+              fields: [
+                { label: "IFM Company", value: formData.company, source: selectedCompanyRecord ? "IFM Record" : "Manual", needsReview: !formData.company },
+                { label: "Account ID", value: orderAccount || formData.account_id, source: "IFM Record", needsReview: false },
+              ],
+              options: data.company_data || [],
+              selectedValue: formData.company,
+              onSelect: (value) => {
+                const matched = (data.company_data || []).find((c) => c.company_name === value);
+                setManualFields((previous) => new Set(previous).add("company"));
+                setFormData((prev) => ({
+                  ...prev,
+                  company: value,
+                  account_id: matched?.account_id ? String(matched.account_id) : prev.account_id,
+                }));
+              },
+              notice: "Resolved from your authenticated IFM tenant account. External Brokers and Carriers never overwrite IFM Company.",
+            }}
             groups={orderReviewGroups}
             stops={orderReviewStops}
-            extraFields={flattenOcrFields(ocrResult?.gpt_response?.structured_json || ocrResult?.data || {})}
+            extraFields={flattenOcrFields(ocrResult?.normalized || ocrResult?.gpt_response?.structured_json || ocrResult?.data || {})}
             broker={{
-              title: "Customer Information",
-              status: customerRecord ? "Matched" : ocrCustomerName ? (ocrCustomerCandidates.length > 1 ? "Multiple Matches / Confirm" : ocrCustomerCandidates.length === 1 ? "Match Requires Confirmation" : "No Match") : "No Match",
-              ocrFields: [{ label: "Customer from PDF", value: ocrCustomerName, source: "PDF Extracted" }],
+              title: "Broker / Customer Information",
+              status: ocrVerification.broker || (customerRecord ? "Matched" : resolvedBrokerDisplay ? "New Broker (Created on Save)" : "Missing"),
+              ocrFields: Object.entries(ocrBrokerInfo || {}).map(([key, value]) => ({
+                label: key === "mcNumber" ? "MC Number" : key.replace(/([A-Z])/g, " $1").replace(/^./, (l) => l.toUpperCase()),
+                value,
+                source: "PDF Extracted",
+                needsReview: key === "name" && ocrVerification.broker === "Needs Verification",
+              })),
               candidates: ocrCustomerCandidates.map((customer) => ({ id: customer.id, name: customerDisplayName(customer) })),
               selectedId: selectedOcrCustomerId,
-              profileLabel: "View Customer Profile",
+              profileLabel: "View Broker / Customer Profile",
               onSelect: setSelectedOcrCustomerId,
               onConfirm: confirmOrderCustomer,
+              allowManualSelect: true,
+              allOptions: (data.customers || []).map((c) => ({ id: c.id, name: customerDisplayName(c) })).filter((o) => o.name),
+              currentCustomerId: formData.customer_id,
+              onChangeCustomerId: (val) => {
+                const selected = (data.customers || []).find((c) => String(c.id) === String(val));
+                setManualFields((previous) => {
+                  const next = new Set(previous);
+                  next.add("customer_id");
+                  if (selected) next.add("broker_name");
+                  return next;
+                });
+                setFormData((prev) => ({
+                  ...prev,
+                  customer_id: val,
+                  broker_name: selected ? customerDisplayName(selected) : prev.broker_name,
+                }));
+              },
               record: customerRecord,
               recordFields: Object.entries(customerRecord || {}).filter(([key, value]) =>
                 /name|legal|address|city|state|postal|zip|country|phone|email|\bmc\b/i.test(key) &&
                 key.toLowerCase() !== "id" && value !== null && value !== undefined && String(value).trim()
               ).map(([label, value]) => ({ label, value, source: "IFM Record" })),
-              notice: customerRecord ? "Customer selected from the IFM record. PDF values do not modify the customer profile." : "Confirm a single IFM customer record or edit the customer manually. No customer profile is created or changed.",
+              notice: customerRecord
+                ? "Matched IFM broker/customer record. Carrier remains separate."
+                : resolvedBrokerDisplay
+                ? `Broker "${resolvedBrokerDisplay}" is ready to be created/linked automatically on save.`
+                : "Select an existing IFM customer or enter the Broker name in Edit Information.",
             }}
-            persistenceNotice="The current create API stores stop type and location/address, but does not persist OCR stop appointments, contacts, references, time zones, or instructions."
+            carrier={{
+              title: "Carrier Information",
+              status: ocrVerification.carrier || (resolvedCarrierDisplay ? "PDF Extracted" : "Not specified"),
+              fields: [
+                {
+                  label: "Carrier Name",
+                  value: resolvedCarrierDisplay,
+                  source: manualFields.has("carrier_name") ? "Manual" : resolvedCarrierDisplay ? "PDF Extracted" : "Manual",
+                  needsReview: ocrVerification.carrier === "Needs Verification",
+                },
+                ...(ocrCarrierInfo?.mcNumber ? [{ label: "Carrier MC Number", value: ocrCarrierInfo.mcNumber, source: "PDF Extracted", needsReview: false }] : []),
+              ],
+              notice: "Carrier is tracked separately from Order Customer/Broker.",
+            }}
+            customerSection={{
+              title: "Customer",
+              status: formData.customer_name && formData.customer_name !== resolvedBrokerDisplay ? "PDF Extracted" : resolvedBrokerDisplay ? "Same as Broker" : "Not specified",
+              fields: [
+                {
+                  label: "Customer Name",
+                  value: formData.customer_name || resolvedBrokerDisplay,
+                  source: manualFields.has("customer_name") ? "Manual" : customerRecord ? "IFM Record" : "PDF Extracted",
+                  needsReview: !formData.customer_name && !resolvedBrokerDisplay,
+                },
+              ],
+            }}
+            persistenceNotice="IFM Company, Broker/Customer, Carrier, Pickup & Delivery Facilities/Addresses, Load #, Rate, and Stops are persisted cleanly."
             savedRecordId={getdataid || undefined}
             savedLink={getdataid ? `/assign/${getdataid}` : undefined}
             savedLinkLabel="Assign order"
@@ -775,7 +836,18 @@ const Createorder = () => {
             </button>
           </div>
         )}
-        {showManualEntry && <EntryFormGuide kind="order" values={formData} onReview={() => setpopup(true)} />}
+        {showManualEntry && (
+          <EntryFormGuide
+            kind="order"
+            values={{
+              ...formData,
+              customer_id: formData.customer_id || formData.broker_name || formData.customer_name,
+              pickup_from: formData.pickup_from || (formData.pickup_location_name && formData.pickup_address ? formData.pickup_location_name : ""),
+              delivery: formData.delivery || (formData.delivery_location_name && formData.delivery_address ? formData.delivery_location_name : ""),
+            }}
+            onReview={() => setpopup(true)}
+          />
+        )}
         {referenceError && <Alert tone="danger" title="Order reference data could not be loaded">Company and customer options may be unavailable. Check your connection and reload this page before saving.</Alert>}
         {/* Small boxes (Stat box) */}
         <div className="row" hidden={!showManualEntry} style={!showManualEntry ? { display: "none" } : undefined}>
@@ -863,7 +935,7 @@ const Createorder = () => {
                   <div className="col-md-6 col-xs-12 pull pull-right">
                     <div className="col-md-12 col-xs-12 pull pull-left">
                       <div className="form-group">
-                        <label htmlFor="customer_id">Brokers</label>
+                        <label htmlFor="customer_id">Brokers / Customers</label>
                         <select
                           className="form-control"
                           id="customer_id"
@@ -871,16 +943,47 @@ const Createorder = () => {
                           value={formData.customer_id}
                           onChange={handleInputChange}
                         >
-                          <option value={23}>
-                            RELIANCE LOGISTICS GROUP INC.
-                          </option>
-                          <option value={19}>LOYAL EXPRESS TRANSPORT</option>
-                          <option value={18}>META FACEBOOK</option>
-                          <option value={17}>BAKERS FIELD</option>
-                          <option value={15}>
-                            NATIONAL PRODUCE MARKETING INC
-                          </option>
+                          <option value="">Select customer/broker</option>
+                          {data.customers?.map((customer) => (
+                            <option key={customer.id} value={customer.id}>{getCustomerDisplayName(customer)}</option>
+                          ))}
                         </select>
+                        <div style={{ marginTop: 8 }}>
+                          <label htmlFor="broker_name">Broker Name (Extracted / New Broker)</label>
+                          <input
+                            type="text"
+                            className="form-control"
+                            id="broker_name"
+                            name="broker_name"
+                            placeholder="Enter Broker Name"
+                            value={formData.broker_name || ""}
+                            onChange={handleInputChange}
+                          />
+                        </div>
+                        <div style={{ marginTop: 8 }}>
+                          <label htmlFor="carrier_name">Carrier Name (if assigned/extracted)</label>
+                          <input
+                            type="text"
+                            className="form-control"
+                            id="carrier_name"
+                            name="carrier_name"
+                            placeholder="Enter Carrier Name"
+                            value={formData.carrier_name || formData.carrier || ""}
+                            onChange={handleInputChange}
+                          />
+                        </div>
+                        <div style={{ marginTop: 8 }}>
+                          <label htmlFor="customer_name">Customer Name (if different from Broker)</label>
+                          <input
+                            type="text"
+                            className="form-control"
+                            id="customer_name"
+                            name="customer_name"
+                            placeholder="Optional Customer Name"
+                            value={formData.customer_name || ""}
+                            onChange={handleInputChange}
+                          />
+                        </div>
                       </div>
                     </div>
                     <div className="col-md-3 col-xs-12 pull pull-left">
@@ -950,16 +1053,16 @@ const Createorder = () => {
                     </div>
                     <div className="col-md-3 col-xs-12 pull pull-left">
                       <div className="form-group">
-                        <label htmlFor="scaleticketno">Load no #</label>
+                        <label htmlFor="loadno">Load no #</label>
                         <input
                           type="text"
                           className="form-control"
-                          id="scaleticketno"
-                          name="scaleticketno"
+                          id="loadno"
+                          name="loadno"
                           value={
                             formData.loadno
                               ? formData.loadno
-                              : data && data.loadno
+                              : (data && data.loadno) || ""
                           }
                           onChange={handleInputChange}
                         />
@@ -1157,11 +1260,25 @@ const Createorder = () => {
                     onChange={handleInputChange}
                     name="pickup_from"
                   >
-                    <option>Select Pickup Location</option>
+                    <option value="">Select Pickup Location</option>
                     {data.locations?.map((item) => (
-                      <option value={item.id}>{item.name}</option>
+                      <option key={item.id} value={item.id}>{item.name}</option>
                     ))}
                   </select>
+                </div>
+              </div>
+              <div className="col-md-12 col-xs-12 pull pull-left">
+                <div className="form-group">
+                  <label htmlFor="pickup_location_name">Pickup Facility Name</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    id="pickup_location_name"
+                    name="pickup_location_name"
+                    placeholder="Enter Pickup Facility Name"
+                    value={formData.pickup_location_name || ""}
+                    onChange={handleInputChange}
+                  />
                 </div>
               </div>
               <div className="col-md-12 col-xs-12 pull pull-left">
@@ -1255,11 +1372,25 @@ const Createorder = () => {
                     value={formData.delivery}
                     onChange={handleInputChange}
                   >
-                    <option>Select Drop Location</option>
+                    <option value="">Select Drop Location</option>
                     {data.locations?.map((item) => (
-                      <option value={item.id}>{item.name}</option>
+                      <option key={item.id} value={item.id}>{item.name}</option>
                     ))}
                   </select>
+                </div>
+              </div>
+              <div className="col-md-12 col-xs-12 pull pull-left">
+                <div className="form-group">
+                  <label htmlFor="delivery_location_name">Delivery Facility Name</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    id="delivery_location_name"
+                    name="delivery_location_name"
+                    placeholder="Enter Delivery Facility Name"
+                    value={formData.delivery_location_name || ""}
+                    onChange={handleInputChange}
+                  />
                 </div>
               </div>
               <div className="col-md-12 col-xs-12 pull pull-left">
@@ -2044,7 +2175,27 @@ const Createorder = () => {
                 className="modal-body"
                 style={{ height: "500px", overflow: "auto" }}
               >
+                <div className="well well-sm" aria-label="Order save summary" style={{ marginBottom: 12 }}>
+                  <strong>Summary before saving</strong>
+                  <dl className="row" style={{ margin: "6px 0 0" }}>
+                    <dt className="col-sm-3">IFM Company</dt>
+                    <dd className="col-sm-9">{formData.company || "Not selected"}</dd>
+                    <dt className="col-sm-3">Load #</dt>
+                    <dd className="col-sm-9">{formData.loadno || "Not specified"}</dd>
+                    <dt className="col-sm-3">Broker / Customer</dt>
+                    <dd className="col-sm-9">{resolvedBrokerDisplay || "Not specified"}</dd>
+                    <dt className="col-sm-3">Carrier</dt>
+                    <dd className="col-sm-9">{resolvedCarrierDisplay || "Not specified"}</dd>
+                    <dt className="col-sm-3">Pickup</dt>
+                    <dd className="col-sm-9">{[resolvedPickupFacility, formData.pickup_address].filter(Boolean).join(" — ") || "Not specified"}</dd>
+                    <dt className="col-sm-3">Delivery</dt>
+                    <dd className="col-sm-9">{[resolvedDeliveryFacility, formData.delivery_address].filter(Boolean).join(" — ") || "Not specified"}</dd>
+                    <dt className="col-sm-3">Rate</dt>
+                    <dd className="col-sm-9">{formData.rate ? `${formData.rate} ${resolvedCurrencyDisplay || ""}`.trim() : "Not specified"}</dd>
+                  </dl>
+                </div>
                 <Distancepopup
+                  key={`${formData.pickup_address}|${formData.delivery_address}|${stops.length}`}
                   closePopup={() => setpopup(false)}
                   places1={formData.pickup_address}
                   places2={formData.delivery_address}

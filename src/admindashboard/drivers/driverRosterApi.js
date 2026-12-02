@@ -21,7 +21,13 @@ export async function loadDriverRoster(signal, requestedAccountId) {
     if (data?.status !== 'success' || data.contract !== 'driver-command-center.v1' || !/^\d+$/.test(String(data.account_id || '')) || !Array.isArray(data.drivers)) throw withheld();
     if (accountId && accountId !== String(data.account_id)) throw withheld();
     accountId = String(data.account_id);
-    permissions = { edit_profile: data.permissions?.edit_profile === true, view_compliance: false, view_licence_number: false };
+    permissions = {
+      edit_profile: data.permissions?.edit_profile === true,
+      create_driver: data.permissions?.create_driver === true,
+      manage_status: data.permissions?.manage_status === true,
+      view_compliance: false,
+      view_licence_number: false,
+    };
     accounts = Array.isArray(data.authorized_accounts) ? data.authorized_accounts : [];
     const page = data.page;
     if (!page || !Number.isInteger(page.total) || page.total < 0 || page.total > 10000 || page.offset !== offset || page.limit !== 100 || page.returned !== data.drivers.length || data.drivers.length > 100 || (total !== undefined && total !== page.total)) throw withheld();
@@ -42,5 +48,25 @@ export async function driverProfileRequest(id, accountId, { signal, fields, vers
   const url = BASE_URL + 'api/driver-command/driver/' + encodeURIComponent(id);
   const { data } = fields ? await axios.post(url + '/update', { ...fields, expected_version: version }, config) : await axios.get(url, config);
   if (signal?.aborted || data?.status !== 'success' || data.contract !== 'driver-command-center.v1' || String(data.account_id) !== String(accountId) || String(data.driver?.account_id) !== String(accountId) || String(data.driver?.id) !== String(id)) throw withheld();
+  return Object.fromEntries(profileFields.map(field => [field, data.driver[field]]));
+}
+
+export async function createDriverRequest(accountId, fields) {
+  const config = { withCredentials: true, params: { account_id: accountId } };
+  const url = `${BASE_URL}api/driver-command/driver/create`;
+  const { data } = await axios.post(url, { ...fields, account_id: accountId }, config);
+  if (data?.status !== 'success' || data.contract !== 'driver-command-center.v1' || String(data.account_id) !== String(accountId) || !data.driver?.id) {
+    throw new Error(data?.message || 'Driver could not be created.');
+  }
+  return Object.fromEntries(profileFields.map(field => [field, data.driver[field]]));
+}
+
+export async function updateDriverStatusRequest(id, accountId, { active, version }) {
+  const config = { withCredentials: true, params: { account_id: accountId } };
+  const url = `${BASE_URL}api/driver-command/driver/${encodeURIComponent(id)}/status`;
+  const { data } = await axios.post(url, { active, expected_version: version }, config);
+  if (data?.status !== 'success' || data.contract !== 'driver-command-center.v1' || String(data.account_id) !== String(accountId) || String(data.driver?.id) !== String(id)) {
+    throw new Error(data?.message || 'Driver status could not be updated.');
+  }
   return Object.fromEntries(profileFields.map(field => [field, data.driver[field]]));
 }

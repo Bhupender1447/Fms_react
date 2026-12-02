@@ -101,14 +101,14 @@ const Updatetrip = () => {
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     if (name === "delivery") {
-      const selectedLocation = data.locations.find((item) => item.id === value);
+      const selectedLocation = (data.locations || []).find((item) => String(item.id) === String(value));
       setFormData({
         ...formData,
         [name]: value,
         delivery_address: selectedLocation ? selectedLocation.address1 : ""
       });
     } else if (name === "pickup_from") {
-      const selectedLocation = data.locations.find((item) => item.id === value);
+      const selectedLocation = (data.locations || []).find((item) => String(item.id) === String(value));
       setFormData({
         ...formData,
         [name]: value,
@@ -155,46 +155,71 @@ const Updatetrip = () => {
   };
 
   useEffect(() => {
+    const toArrayField = (val, fallback = []) => {
+      if (Array.isArray(val)) return val.length ? val : fallback;
+      if (val !== null && val !== undefined && String(val).trim() !== "" && String(val).trim().toUpperCase() !== "NA") {
+        return [String(val)];
+      }
+      return fallback;
+    };
+
     axios.get(`${BASE_URL}api/updateorder/${id}`)
       .then(res => {
-        const fetchedData = res.data.data.product_data;
+        const fetchedData = res.data?.data?.product_data || {};
+        const commRows = Array.isArray(res.data?.data?.order_commodity_data) ? res.data.data.order_commodity_data : [];
+        const commList = commRows.length
+          ? commRows.map((c) => c.commodity || "")
+          : toArrayField(fetchedData.commodity);
+        const weightList = commRows.length
+          ? commRows.map((c) => c.weight || "")
+          : toArrayField(fetchedData.weight);
+        const unitList = commRows.length
+          ? commRows.map((c) => c.unit || "na")
+          : toArrayField(fetchedData.unit);
+        const pkgList = commRows.length
+          ? commRows.map((c) => c.package || c.packages || "")
+          : toArrayField(fetchedData.package);
+        const rateArr = toArrayField(fetchedData.rate);
+        const revItemArr = toArrayField(fetchedData.revitem, rateArr.length ? ["Frieght Charge"] : []);
+
         setFormData({
           company: fetchedData.company || "",
+          carrier: fetchedData.carrier && fetchedData.carrier !== "NA" ? fetchedData.carrier : "",
           customerorderno: fetchedData.customer_orderno || "",
           shipmenttype: fetchedData.shipment_type || "",
           loadtype: fetchedData.load_type || "",
           pickupnote: fetchedData.pickup_desc || "",
-          customer_id: fetchedData.customer_id || "",
+          customer_id: fetchedData.customer_id ? String(fetchedData.customer_id) : "",
           salesman: fetchedData.salesman || "",
           loadno: fetchedData.loadno || "",
-          commodity: fetchedData.commodity || [],
-          weight: fetchedData.weight || [],
-          unit: fetchedData.unit || [],
-          package: fetchedData.package || [],
+          commodity: commList,
+          weight: weightList,
+          unit: unitList,
+          package: pkgList,
           trailortype: fetchedData.trailortype || "",
           hazmat: fetchedData.hazmat || "",
           refer: fetchedData.refer || "",
           temprature: fetchedData.temprature || "",
           pip: fetchedData.pip || "",
           ctpat: fetchedData.ctpat || "",
-          pickup_from: fetchedData.pickup || "",
+          pickup_from: fetchedData.pickup ? String(fetchedData.pickup) : "",
           pickup_address: fetchedData.pickup_address || "",
           pickupdate: fetchedData.pickup_date || "",
           pickuptime: fetchedData.pickuptime || "",
           pickup_refno: fetchedData.pickup_refno || "",
           pickup_desc: fetchedData.pickup_desc || "",
           manageTablestops_length: fetchedData.manageTablestops_length || "",
-          delivery: fetchedData.delivery || "",
+          delivery: fetchedData.delivery ? String(fetchedData.delivery) : "",
           delivery_address: fetchedData.delivery_address || "",
           deliverydate: fetchedData.deliver_date || "",
           deliverytime: fetchedData.deliverytime || "",
           delivery_refno: fetchedData.delivery_refno || "",
           dappointment: fetchedData.appointment || "",
           delivery_desc: fetchedData.delivery_desc || "",
-          revitem: fetchedData.revitem || [],
-          ratemethod: fetchedData.ratemethod || [],
-          rate: fetchedData.rate || [],
-          ratevalue: fetchedData.ratevalue || [],
+          revitem: revItemArr,
+          ratemethod: toArrayField(fetchedData.ratemethod, rateArr.length ? ["Flat"] : []),
+          rate: rateArr,
+          ratevalue: toArrayField(fetchedData.ratevalue, rateArr.length ? ["1"] : []),
           gross_amount: fetchedData.gross_amount || "",
           hst: fetchedData.hst || "",
           hstamount: fetchedData.hst_amount || "",
@@ -522,6 +547,12 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                             <option value="">Select Company</option>
                             {data.company_data?.map(item => (<option key={item.company_name} value={item.company_name}>{item.company_name}</option>))}
                           </select>
+                        </div>
+                      </div>
+                      <div className="col-md-12 col-xs-12">
+                        <div className="form-group">
+                          <label htmlFor="carrier">Carrier</label>
+                          <input type="text" className="form-control" id="carrier" name="carrier" placeholder="Carrier Name" value={formData.carrier || ""} onChange={handleInputChange} />
                         </div>
                       </div>
                       <input type="hidden" name="customerorderno" value={data && data.orderno} />

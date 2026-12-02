@@ -12,11 +12,36 @@ import { HelmetProvider } from "react-helmet-async";
 
 axios.defaults.withCredentials = true;
 
+const getBasename = () => {
+  if (process.env.PUBLIC_URL && process.env.PUBLIC_URL !== ".") {
+    try {
+      const parsed = new URL(process.env.PUBLIC_URL, window.location.origin);
+      if (parsed.pathname && parsed.pathname !== "/") {
+        return parsed.pathname.replace(/\/$/, "");
+      }
+    } catch {
+      if (process.env.PUBLIC_URL.startsWith("/")) {
+        return process.env.PUBLIC_URL.replace(/\/$/, "");
+      }
+    }
+  }
+  const pathname = typeof window !== "undefined" ? window.location.pathname : "";
+  if (pathname.startsWith("/newisoviatest")) {
+    return "/newisoviatest";
+  }
+  if (pathname.startsWith("/new")) {
+    return "/new";
+  }
+  return "";
+};
+
+const basename = getBasename();
+
 const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(
   <React.StrictMode>
   <HelmetProvider>
-  <BrowserRouter>
+  <BrowserRouter basename={basename}>
       <App />
     </BrowserRouter>
   </HelmetProvider>

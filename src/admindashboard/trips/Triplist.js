@@ -9,6 +9,15 @@ import { getLoadErrorMessage } from "../../services/loadErrors";
 import { Alert, Button, Input, PageHeader, Select } from "../../design-system/components";
 import WorkspaceSummary from "../../design-system/WorkspaceSummary";
 
+const DISPATCH_MILESTONES = [
+  { key: "ARRIVED_PICKUP", label: "Mark Arrived at Pickup" },
+  { key: "LOADED", label: "Mark Loaded" },
+  { key: "IN_TRANSIT", label: "Mark In Transit" },
+  { key: "ARRIVED_DELIVERY", label: "Mark Arrived at Delivery" },
+  { key: "DELIVERED", label: "Mark Delivered" },
+  { key: "DOCUMENTS_RECEIVED", label: "Mark Docs Received" },
+];
+
 const Triplist = () => {
   const [list, setList] = useState([]);
   const [cancellingId, setCancellingId] = useState(null);
@@ -18,6 +27,16 @@ const Triplist = () => {
   const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [workflowTrip, setWorkflowTrip] = useState(null);
+  const [readiness, setReadiness] = useState(null);
+  const [readinessLoading, setReadinessLoading] = useState(false);
+  const [workflowError, setWorkflowError] = useState('');
+  const [milestoneNote, setMilestoneNote] = useState('');
+  const [confirmDeliveredCheck, setConfirmDeliveredCheck] = useState(false);
+  const [exceptionOverride, setExceptionOverride] = useState(false);
+  const [exceptionReason, setExceptionReason] = useState('');
+  const [showMissingDocsPanel, setShowMissingDocsPanel] = useState(false);
+  const [workflowSaving, setWorkflowSaving] = useState(false);
 
   const loadTrips = useCallback(async () => {
     setLoading(true);
@@ -89,6 +108,116 @@ const Triplist = () => {
   const handleItemsPerPageChange = (e) => {
     setItemsPerPage(parseInt(e.target.value, 10));
     setCurrentPage(0);
+  };
+
+  const openWorkflowModal = async (item, focusDocs = false) => {
+    const tripKey = item.tmsTriptId || '';
+    if (!tripKey) {
+      toast.error('This trip has no canonical tmsTriptId.');
+      return;
+    }
+    setWorkflowTrip(item);
+    setReadiness(null);
+    setWorkflowError('');
+    setMilestoneNote('');
+    setConfirmDeliveredCheck(false);
+    setExceptionOverride(false);
+    setExceptionReason('');
+    setShowMissingDocsPanel(focusDocs);
+    setReadinessLoading(true);
+    try {
+      const res = await axios.get(`${BASE_URL}api/dispatch/readiness/${encodeURIComponent(tripKey)}`, {
+        withCredentials: true,
+      });
+      if (res.data?.status) {
+        setReadiness(res.data);
+      } else {
+        setWorkflowError(res.data?.message || 'Could not load trip completion readiness.');
+      }
+    } catch (err) {
+      setWorkflowError(err.response?.data?.message || 'Could not load trip completion checklist.');
+    } finally {
+      setReadinessLoading(false);
+    }
+  };
+
+  const syncUpdatedTripRow = (tripKey, nextFields) => {
+    setList((prev) =>
+      prev.map((row) =>
+        String(row.tmsTriptId) === String(tripKey) ? { ...row, ...nextFields } : row
+      )
+    );
+  };
+
+  const handleMilestoneUpdate = async (milestoneKey) => {
+    if (!workflowTrip?.tmsTriptId || workflowSaving) return;
+    setWorkflowSaving(true);
+    setWorkflowError('');
+    try {
+      const res = await axios.post(
+        `${BASE_URL}api/dispatch/milestone`,
+        {
+          tms_trip_id: workflowTrip.tmsTriptId,
+          milestone: milestoneKey,
+          note: milestoneNote,
+        },
+        { withCredentials: true }
+      );
+      if (res.data?.status) {
+        setReadiness(res.data);
+        setMilestoneNote('');
+        syncUpdatedTripRow(workflowTrip.tmsTriptId, {
+          status: res.data.trip?.status || 'IN_PROGRESS',
+          dispatch_status: res.data.trip?.dispatch_status || milestoneKey,
+        });
+        toast.success(res.data.message || `Updated milestone to ${milestoneKey}.`);
+      } else {
+        setWorkflowError(res.data?.message || 'Could not update milestone.');
+      }
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Failed to update trip milestone.';
+      setWorkflowError(msg);
+      toast.error(msg);
+    } finally {
+      setWorkflowSaving(false);
+    }
+  };
+
+  const handleCompleteTrip = async () => {
+    if (!workflowTrip?.tmsTriptId || workflowSaving) return;
+    setWorkflowSaving(true);
+    setWorkflowError('');
+    try {
+      const res = await axios.post(
+        `${BASE_URL}api/dispatch/complete`,
+        {
+          tms_trip_id: workflowTrip.tmsTriptId,
+          confirm_delivered: confirmDeliveredCheck,
+          exception_override: exceptionOverride,
+          exception_reason: exceptionReason,
+          note: milestoneNote,
+        },
+        { withCredentials: true }
+      );
+      if (res.data?.status) {
+        setReadiness(res.data);
+        syncUpdatedTripRow(workflowTrip.tmsTriptId, {
+          status: 'COMPLETED',
+          dispatch_status: 'COMPLETED',
+          final_status: 1,
+        });
+        toast.success(res.data.message || 'Trip completed successfully.');
+        setWorkflowTrip(null);
+      } else {
+        setWorkflowError(res.data?.message || 'Could not complete trip.');
+      }
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Could not complete trip.';
+      setWorkflowError(msg);
+      toast.error(msg);
+    } finally {
+      setWorkflowSaving(false);
+    }
   };
 
   const query = searchTerm.trim().toLowerCase();
@@ -186,9 +315,39 @@ const Triplist = () => {
                               <td>{item.driver_name || item.driver || (item.driver_id && String(item.driver_id) !== '0' ? `Driver ${item.driver_id}` : 'Unassigned')}<div className="small text-muted">{item.pickup_date ? `Pickup ${String(item.pickup_date).slice(0, 10)}` : 'No pickup date'}{item.deliver_date && ` · Delivery ${String(item.deliver_date).slice(0, 10)}`}</div></td>
                               <td>
                                 <span className={`label ${String(item.status || 'ACTIVE').toUpperCase() === 'COMPLETED' ? 'label-success' : ['CANCELLED', 'CANCELED'].includes(String(item.status || '').toUpperCase()) ? 'label-danger' : String(item.status || 'ACTIVE').toUpperCase() === 'PAUSED' ? 'label-warning' : 'label-primary'}`}>{item.status || 'ACTIVE'}</span>
+                                {item.dispatch_status && (
+                                  <div className="small text-muted mt-1">Milestone: <strong>{item.dispatch_status}</strong></div>
+                                )}
                               </td>
                               <td>{item.custom_paper_name || item.custom_paper ? <span className="label label-info">{item.custom_paper_name || item.custom_paper}</span> : <span className="text-muted">No document attached</span>}</td>
                               <td style={{ opacity: item.status === 'CANCELLED' ? 0.5 : 1 }}>
+                                {!['COMPLETED', 'CANCELLED', 'CANCELED'].includes(String(item.status || '').toUpperCase()) && item.tmsTriptId && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="btn btn-success btn-xs"
+                                      onClick={() => openWorkflowModal(item, false)}
+                                    >
+                                      Complete Trip
+                                    </button>{' '}
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary btn-xs"
+                                      onClick={() => openWorkflowModal(item, false)}
+                                    >
+                                      Update Status
+                                    </button>{' '}
+                                  </>
+                                )}
+                                {String(item.status || '').toUpperCase() === 'COMPLETED' && item.tmsTriptId && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-default btn-xs"
+                                    onClick={() => openWorkflowModal(item, true)}
+                                  >
+                                    Audit History
+                                  </button>
+                                )}
                                 <Link
                                   type="button"
                                   className="btn btn-info btn-xs"
@@ -294,6 +453,156 @@ const Triplist = () => {
         </div>
         {/* /.row */}
       </section>
+
+      {workflowTrip && (
+        <div className="modal show" style={{ display: 'block', backgroundColor: 'rgba(0,0,0,0.45)' }} role="dialog" aria-modal="true" aria-labelledby="trip-workflow-modal-title">
+          <div className="modal-dialog modal-lg" style={{ maxWidth: 880 }}>
+            <div className="modal-content">
+              <div className="modal-header">
+                <h4 className="modal-title" id="trip-workflow-modal-title">
+                  Dispatch Status &amp; Completion — {workflowTrip.customer_orderno || workflowTrip.loadno || workflowTrip.tmsTriptId}
+                </h4>
+                <button type="button" className="close" aria-label="Close modal" disabled={workflowSaving} onClick={() => setWorkflowTrip(null)}>
+                  <span aria-hidden="true">×</span>
+                </button>
+              </div>
+              <div className="modal-body" style={{ maxHeight: '75vh', overflowY: 'auto' }}>
+                {workflowError && <Alert tone="danger" title="Dispatch action issue">{workflowError}</Alert>}
+                {readinessLoading ? (
+                  <p className="text-muted">Loading readiness, documents, and audit trail…</p>
+                ) : readiness ? (
+                  <>
+                    <div className="well well-sm">
+                      <strong>Current Trip State:</strong> {readiness.trip?.status} ·{" "}
+                      <strong>Milestone:</strong> {readiness.trip?.dispatch_status || 'CREATED'} ·{" "}
+                      <strong>Delivery Confirmed:</strong> {readiness.delivery_confirmed ? 'Yes' : 'No'} ·{" "}
+                      <strong>POD Uploaded:</strong> {readiness.has_pod ? 'Yes' : 'Missing'}
+                    </div>
+
+                    {String(readiness.trip?.status || '').toUpperCase() !== 'COMPLETED' && (
+                      <>
+                        <div className="form-group">
+                          <label htmlFor="dispatch-milestone-note">Reason / Dispatcher Note (logged with user &amp; timestamp)</label>
+                          <input
+                            id="dispatch-milestone-note"
+                            type="text"
+                            className="form-control"
+                            placeholder="Optional note for milestone change"
+                            value={milestoneNote}
+                            onChange={(e) => setMilestoneNote(e.target.value)}
+                            disabled={workflowSaving}
+                          />
+                        </div>
+
+                        <div className="mb-3">
+                          <strong>Dispatch Milestone Controls:</strong>
+                          <div className="d-flex flex-wrap gap-2 mt-2">
+                            {DISPATCH_MILESTONES.map((m) => (
+                              <button
+                                key={m.key}
+                                type="button"
+                                className={`btn btn-sm ${readiness.trip?.dispatch_status === m.key ? 'btn-primary' : 'btn-default'}`}
+                                disabled={workflowSaving}
+                                onClick={() => handleMilestoneUpdate(m.key)}
+                              >
+                                {m.label}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-warning"
+                              onClick={() => setShowMissingDocsPanel((v) => !v)}
+                            >
+                              Review Missing Documents ({(readiness.missing_documents || []).length})
+                            </button>
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {(showMissingDocsPanel || (readiness.missing_items || []).length > 0) && (
+                      <div className={`alert ${(readiness.missing_items || []).length > 0 ? 'alert-warning' : 'alert-success'}`}>
+                        <strong>Documents &amp; Completion Checklist:</strong>
+                        {(readiness.missing_items || []).length > 0 ? (
+                          <ul className="mb-2 mt-1">
+                            {readiness.missing_items.map((item, idx) => <li key={idx}>{item}</li>)}
+                          </ul>
+                        ) : (
+                          <p className="mb-1 mt-1">All required delivery and POD requirements are satisfied.</p>
+                        )}
+                        <div className="small">
+                          Attached documents ({(readiness.documents || []).length}):{" "}
+                          {(readiness.documents || []).length > 0
+                            ? readiness.documents.map((d) => `${d.imagetype} (#${d.id})`).join(', ')
+                            : 'None'}
+                        </div>
+                      </div>
+                    )}
+
+                    {String(readiness.trip?.status || '').toUpperCase() !== 'COMPLETED' && (
+                      <div className="panel panel-default p-3" style={{ border: '1px solid #ddd', borderRadius: 6, marginBottom: 12 }}>
+                        <strong>Finalize Trip Completion</strong>
+                        <p className="small text-muted mb-2">Operational trip completion does not close or alter invoice payments or driver payroll settlement.</p>
+                        {!readiness.delivery_confirmed && (
+                          <label className="d-flex align-items-center gap-2 mb-2">
+                            <input type="checkbox" checked={confirmDeliveredCheck} onChange={(e) => setConfirmDeliveredCheck(e.target.checked)} disabled={workflowSaving} />
+                            <span>Confirm delivery milestone as Delivered now</span>
+                          </label>
+                        )}
+                        {(readiness.missing_items || []).length > 0 && (
+                          <>
+                            <label className="d-flex align-items-center gap-2 mb-2">
+                              <input type="checkbox" checked={exceptionOverride} onChange={(e) => setExceptionOverride(e.target.checked)} disabled={workflowSaving} />
+                              <span>Complete with documented exception (when driver POD/update is delayed)</span>
+                            </label>
+                            {exceptionOverride && (
+                              <input
+                                type="text"
+                                className="form-control mb-2"
+                                placeholder="Required documented exception reason (min 5 chars)"
+                                value={exceptionReason}
+                                onChange={(e) => setExceptionReason(e.target.value)}
+                                disabled={workflowSaving}
+                              />
+                            )}
+                          </>
+                        )}
+                        <button type="button" className="btn btn-success" disabled={workflowSaving} onClick={handleCompleteTrip}>
+                          {workflowSaving ? 'Completing...' : 'Complete Trip'}
+                        </button>
+                      </div>
+                    )}
+
+                    <div>
+                      <strong>Milestone &amp; Completion Audit History</strong>
+                      <table className="table table-condensed table-striped mt-1 mb-0">
+                        <thead>
+                          <tr><th>When</th><th>Actor</th><th>Change</th><th>Reason / Note</th></tr>
+                        </thead>
+                        <tbody>
+                          {(readiness.history || []).length > 0 ? readiness.history.map((h) => (
+                            <tr key={h.id}>
+                              <td><small>{h.created_at}</small></td>
+                              <td><small>{h.actor_name || `User ${h.actor_user_id}`} ({h.actor_role})</small></td>
+                              <td><small>{h.previous_status || '—'} → <strong>{h.new_status}</strong></small></td>
+                              <td><small>{h.note || '—'}</small></td>
+                            </tr>
+                          )) : (
+                            <tr><td colSpan={4} className="text-muted text-center">No status events recorded yet.</td></tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-default" disabled={workflowSaving} onClick={() => setWorkflowTrip(null)}>Close</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

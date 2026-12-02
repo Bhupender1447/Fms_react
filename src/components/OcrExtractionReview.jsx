@@ -62,8 +62,10 @@ function ReviewFields({ fields = [] }) {
 }
 
 function brokerStatusTone(status) {
-  if (status === "Matched") return "success";
-  if (status === "No Match") return "danger";
+  if (!status) return "warning";
+  const lower = String(status).toLowerCase();
+  if (lower === "matched" || lower === "verified" || lower.includes("authenticated")) return "success";
+  if (lower === "no match" || lower === "missing" || lower.includes("invalid")) return "danger";
   return "warning";
 }
 
@@ -109,7 +111,10 @@ export default function OcrExtractionReview({
   sourceFile,
   groups = [],
   stops = [],
+  companySection,
   broker,
+  carrier,
+  customerSection,
   extraFields = [],
   persistenceNotice,
   savedRecordId,
@@ -171,6 +176,35 @@ export default function OcrExtractionReview({
         </p>
       )}
 
+      {companySection && (
+        <Card as="article" className="ocr-review__card">
+          <div className="ocr-review__card-heading">
+            <h3>{companySection.title || "IFM Company (Authenticated Tenant)"}</h3>
+            <Badge tone={brokerStatusTone(companySection.status)}>{companySection.status}</Badge>
+          </div>
+          {companySection.fields?.length > 0 && <ReviewFields fields={companySection.fields} />}
+          {companySection.options?.length > 0 && (
+            <div className="ocr-review__match">
+              <label htmlFor={`${id}-ifm-company`}>IFM Company</label>
+              <select
+                id={`${id}-ifm-company`}
+                className="form-control"
+                value={companySection.selectedValue || ""}
+                onChange={(event) => companySection.onSelect?.(event.target.value)}
+              >
+                <option value="">Select IFM Company</option>
+                {companySection.options.map((opt) => (
+                  <option key={opt.id || opt.company_name} value={opt.company_name}>
+                    {String(opt.company_name || "").trim()}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {companySection.notice && <p className="ocr-review__notice" role="status">{companySection.notice}</p>}
+        </Card>
+      )}
+
       {broker && (
         <Card as="article" className="ocr-review__card">
           <div className="ocr-review__card-heading">
@@ -202,6 +236,22 @@ export default function OcrExtractionReview({
               </button>
             </div>
           )}
+          {broker.allowManualSelect && broker.allOptions?.length > 0 && (
+            <div className="ocr-review__match">
+              <label htmlFor={`${id}-broker-all`}>Link to existing IFM broker/customer (optional)</label>
+              <select
+                id={`${id}-broker-all`}
+                className="form-control"
+                value={broker.currentCustomerId || ""}
+                onChange={(event) => broker.onChangeCustomerId?.(event.target.value)}
+              >
+                <option value="">-- Create / use extracted broker on save --</option>
+                {broker.allOptions.map((opt) => (
+                  <option key={opt.id} value={String(opt.id)}>{opt.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
           {broker.record && (
             <details className="ocr-review__profile">
               <summary>{broker.profileLabel || "View Broker Profile"}</summary>
@@ -209,6 +259,27 @@ export default function OcrExtractionReview({
             </details>
           )}
           {broker.notice && <p className="ocr-review__notice" role="status">{broker.notice}</p>}
+        </Card>
+      )}
+
+      {carrier && (
+        <Card as="article" className="ocr-review__card">
+          <div className="ocr-review__card-heading">
+            <h3>{carrier.title || "Carrier Information"}</h3>
+            <Badge tone={brokerStatusTone(carrier.status)}>{carrier.status}</Badge>
+          </div>
+          {carrier.fields?.length > 0 && <ReviewFields fields={carrier.fields} />}
+          {carrier.notice && <p className="ocr-review__notice" role="status">{carrier.notice}</p>}
+        </Card>
+      )}
+
+      {customerSection && (
+        <Card as="article" className="ocr-review__card">
+          <div className="ocr-review__card-heading">
+            <h3>{customerSection.title || "Customer"}</h3>
+            {customerSection.status && <Badge tone={brokerStatusTone(customerSection.status)}>{customerSection.status}</Badge>}
+          </div>
+          {customerSection.fields?.length > 0 && <ReviewFields fields={customerSection.fields} />}
         </Card>
       )}
 
@@ -230,8 +301,10 @@ export default function OcrExtractionReview({
 
       {extraFields.length > 0 && (
         <Card as="article" className="ocr-review__card">
-          <div className="ocr-review__card-heading"><h3>Additional extracted fields</h3></div>
-          <ReviewFields fields={extraFields} />
+          <details className="ocr-review__profile">
+            <summary>Additional Extracted Fields ({extraFields.length})</summary>
+            <ReviewFields fields={extraFields} />
+          </details>
         </Card>
       )}
 

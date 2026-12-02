@@ -101,14 +101,14 @@ const Update = () => {
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     if (name === "delivery") {
-      const selectedLocation = data.locations.find((item) => item.id === value);
+      const selectedLocation = (data.locations || []).find((item) => String(item.id) === String(value));
       setFormData({
         ...formData,
         [name]: value,
         delivery_address: selectedLocation ? selectedLocation.address1 : ""
       });
     } else if (name === "pickup_from") {
-      const selectedLocation = data.locations.find((item) => item.id === value);
+      const selectedLocation = (data.locations || []).find((item) => String(item.id) === String(value));
       setFormData({
         ...formData,
         [name]: value,
@@ -120,6 +120,44 @@ const Update = () => {
         [name]: value,
       });
     }
+    // Perform calculations if relevant fields change
+    if (["gross_amount", "hst", "cst", "rate", "ratevalue"].includes(name)) {
+      calculateAmounts(name, value);
+    }
+  };
+
+  const calculateAmounts = (name, value) => {
+    const rate = parseFloat(name === "rate" ? value : formData.rate) || 0;
+    const rateValue =
+      parseFloat(name === "ratevalue" ? value : formData.ratevalue) || 0;
+
+    // Calculate gross amount dynamically
+    const gross =
+      name === "rate" || name === "ratevalue"
+        ? rate * rateValue
+        : name === "gross_amount"
+        ? parseFloat(value) || 0
+        : parseFloat(formData.gross_amount) || 0;
+
+    const hst = parseFloat(name === "hst" ? value : formData.hst) || 0;
+    const cst = parseFloat(name === "cst" ? value : formData.cst) || 0;
+
+    // Calculate HST and CST amounts
+    const hstAmount = (gross * hst) / 100;
+    const cstAmount = (gross * cst) / 100;
+
+    // Calculate Net Amount
+    const netAmount = gross + hstAmount + cstAmount;
+
+    // Update formData with calculated values
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+      gross_amount: gross.toFixed(2),
+      hstamount: hstAmount.toFixed(2),
+      cstamount: cstAmount.toFixed(2),
+      net_amount: netAmount.toFixed(2),
+    }));
   };
 
   const handleInputChange2 = (e, index, field) => {
@@ -144,46 +182,54 @@ const Update = () => {
   }, [])
 
   useEffect(() => {
+    const toArrayField = (val, fallback = []) => {
+      if (Array.isArray(val)) return val.length ? val : fallback;
+      if (val !== null && val !== undefined && String(val).trim() !== "" && String(val).trim().toUpperCase() !== "NA") {
+        return [String(val)];
+      }
+      return fallback;
+    };
     axios.get(`${BASE_URL}api/updateorder/${id}`)
       .then(res => {
-        const fetchedData = res.data.data.product_data;
+        const fetchedData = res.data?.data?.product_data || {};
         setFormData({
           company: fetchedData.company || "",
+          carrier: fetchedData.carrier && fetchedData.carrier !== "NA" ? fetchedData.carrier : "",
           customerorderno: fetchedData.customer_orderno || "",
           shipmenttype: fetchedData.shipment_type || "",
           loadtype: fetchedData.load_type || "",
           pickupnote: fetchedData.pickup_desc || "",
-          customer_id: fetchedData.customer_id || "",
+          customer_id: fetchedData.customer_id ? String(fetchedData.customer_id) : "",
           salesman: fetchedData.salesman || "",
           loadno: fetchedData.loadno || "",
-          commodity: fetchedData.commodity || [],
-          weight: fetchedData.weight || [],
-          unit: fetchedData.unit || [],
-          package: fetchedData.package || [],
+          commodity: toArrayField(fetchedData.commodity),
+          weight: toArrayField(fetchedData.weight),
+          unit: toArrayField(fetchedData.unit),
+          package: toArrayField(fetchedData.package),
           trailortype: fetchedData.trailortype || "",
           hazmat: fetchedData.hazmat || "",
           refer: fetchedData.refer || "",
           temprature: fetchedData.temprature || "",
           pip: fetchedData.pip || "",
           ctpat: fetchedData.ctpat || "",
-          pickup_from: fetchedData.pickup || "",
+          pickup_from: fetchedData.pickup ? String(fetchedData.pickup) : "",
           pickup_address: fetchedData.pickup_address || "",
           pickupdate: fetchedData.pickup_date || "",
           pickuptime: fetchedData.pickuptime || "",
           pickup_refno: fetchedData.pickup_refno || "",
           pickup_desc: fetchedData.pickup_desc || "",
           manageTablestops_length: fetchedData.manageTablestops_length || "",
-          delivery: fetchedData.delivery || "",
+          delivery: fetchedData.delivery ? String(fetchedData.delivery) : "",
           delivery_address: fetchedData.delivery_address || "",
           deliverydate: fetchedData.deliver_date || "",
           deliverytime: fetchedData.deliverytime || "",
           delivery_refno: fetchedData.delivery_refno || "",
           dappointment: fetchedData.appointment || "",
           delivery_desc: fetchedData.delivery_desc || "",
-          revitem: fetchedData.revitem || [],
-          ratemethod: fetchedData.ratemethod || [],
-          rate: fetchedData.rate || [],
-          ratevalue: fetchedData.ratevalue || [],
+          revitem: toArrayField(fetchedData.revitem),
+          ratemethod: toArrayField(fetchedData.ratemethod),
+          rate: toArrayField(fetchedData.rate),
+          ratevalue: toArrayField(fetchedData.ratevalue),
           gross_amount: fetchedData.gross_amount || "",
           hst: fetchedData.hst || "",
           hstamount: fetchedData.hst_amount || "",
@@ -350,59 +396,62 @@ const Update = () => {
   let handleonSubmit = async (e) => {
     e.preventDefault();
     const form = new FormData();
-    form.append('userid', userdata.id);
-    form.append('company', formData.company);
-    form.append('customerorderno', formData.customerorderno);
-    form.append('shipmenttype', formData.shipmenttype);
-    form.append('loadtype', formData.loadtype);
-    form.append('pickupnote', formData.pickupnote);
-    form.append('customer_id', formData.customer_id);
-    form.append('salesman', formData.salesman);
-    form.append('loadno', formData.loadno);
-    form.append('commodity[]', formData.commodity);
-    form.append('weight[]', formData.weight);
-    form.append('unit[]', formData.unit);
-    form.append('package[]', formData.package);
-    form.append('trailortype', formData.trailortype);
-    form.append('hazmat', formData.hazmat);
-    form.append('refer', formData.refer);
-    form.append('temprature', formData.temprature);
-    form.append('pip', formData.pip);
-    form.append('ctpat', formData.ctpat);
-    form.append('pickup_from', formData.pickup_from);
-    form.append('pickup_address', formData.pickup_address);
-    form.append('pickupdate', formData.pickupdate);
-    form.append('pickuptime', formData.pickuptime);
-    form.append('pickup_refno', formData.pickup_refno);
-    form.append('pickup_desc', formData.pickup_desc);
-    form.append('manageTablestops_length', formData.manageTablestops_length);
-    form.append('delivery', formData.delivery);
-    form.append('delivery_address', formData.delivery_address);
-    form.append('deliverydate', formData.deliverydate);
-    form.append('deliverytime', formData.deliverytime);
-    form.append('delivery_refno', formData.delivery_refno);
-    form.append('dappointment', formData.dappointment);
-    form.append('delivery_desc', formData.delivery_desc);
-    form.append('revitem[]', formData.revitem);
-    form.append('ratemethod[]', formData.ratemethod);
-    form.append('rate[]', formData.rate);
-    form.append('ratevalue[]', formData.ratevalue);
-    form.append('gross_amount', formData.gross_amount);
-    form.append('hst', formData.hst);
-    form.append('hstamount', formData.hstamount);
-    form.append('cst', formData.cst);
-    form.append('cstamount', formData.cstamount);
-    form.append('net_amount', formData.net_amount);
+    form.append('userid', userdata?.id || '');
+    form.append('company', formData.company || '');
+    if (formData.carrier !== undefined) form.append('carrier', formData.carrier || '');
+    form.append('customerorderno', formData.customerorderno || '');
+    form.append('shipmenttype', formData.shipmenttype || '');
+    form.append('loadtype', formData.loadtype || '');
+    form.append('pickupnote', formData.pickupnote || '');
+    form.append('customer_id', formData.customer_id || '');
+    form.append('salesman', formData.salesman || '');
+    form.append('loadno', formData.loadno || '');
+    ['commodity', 'weight', 'unit', 'package', 'revitem', 'ratemethod', 'rate', 'ratevalue'].forEach((arrKey) => {
+      const val = formData[arrKey];
+      if (Array.isArray(val)) {
+        val.forEach((item) => form.append(`${arrKey}[]`, item ?? ''));
+      } else {
+        form.append(`${arrKey}[]`, val ?? '');
+      }
+    });
+    form.append('trailortype', formData.trailortype || '');
+    form.append('hazmat', formData.hazmat || '');
+    form.append('refer', formData.refer || '');
+    form.append('temprature', formData.temprature || '');
+    form.append('pip', formData.pip || '');
+    form.append('ctpat', formData.ctpat || '');
+    form.append('pickup_from', formData.pickup_from || '');
+    form.append('pickup_address', formData.pickup_address || '');
+    form.append('pickupdate', formData.pickupdate || '');
+    form.append('pickuptime', formData.pickuptime || '');
+    form.append('pickup_refno', formData.pickup_refno || '');
+    form.append('pickup_desc', formData.pickup_desc || '');
+    form.append('manageTablestops_length', formData.manageTablestops_length || '');
+    form.append('delivery', formData.delivery || '');
+    form.append('delivery_address', formData.delivery_address || '');
+    form.append('deliverydate', formData.deliverydate || '');
+    form.append('deliverytime', formData.deliverytime || '');
+    form.append('delivery_refno', formData.delivery_refno || '');
+    form.append('dappointment', formData.dappointment || '');
+    form.append('delivery_desc', formData.delivery_desc || '');
+    form.append('gross_amount', formData.gross_amount || '');
+    form.append('hst', formData.hst || '');
+    form.append('hstamount', formData.hstamount || '');
+    form.append('cst', formData.cst || '');
+    form.append('cstamount', formData.cstamount || '');
+    form.append('net_amount', formData.net_amount || '');
 
     try {
-      const response = await axios.post(`${BASE_URL}api/updateorder/${id}`, form);
-      if (response.data.status === 'success') {
+      const response = await axios.post(`${BASE_URL}api/updateorder/${id}`, form, { withCredentials: true });
+      if (response.data.status === 'success' || response.data.status === true) {
         toast.success(response.data.message || "Order updated successfully");
       } else {
         toast.error(response.data.message || "Error updating order");
       }
       return response.data;
     } catch (error) {
+      const errorMsg = error.response?.data?.message || error.message || 'Error updating order';
+      toast.error(errorMsg);
       console.error('Error:', error);
       throw error;
     }

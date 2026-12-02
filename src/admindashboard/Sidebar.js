@@ -13,7 +13,7 @@ const sections = [
       ['Load Board', '/loadboard'], ['Ratex Index', '/loadboard/ratex-index'],
     ] },
     { label: 'Orders', icon: 'file-text-o', links: [['Manage Orders', '/orderlist'], ['Create Orders', '/createorder']] },
-    { label: 'Trips', icon: 'truck', links: [['Manage Trips', '/triplist'], ['Create Trips', '/createtrips']] },
+    { label: 'Trips', icon: 'truck', links: [['Manage Trips', '/triplist'], ['Create Trips', '/createtrips'], ['IFTA Reporting', '/ifta']] },
     { label: 'Route', icon: 'road', links: [['Manage Routes', '/routes/manage'], ['Create Route', '/routes/create']] },
     { label: 'Live Update Map', icon: 'map-marker', to: '/tripsmap' },
     { label: 'Trip/Order History', icon: 'history', to: '/orderhistory' },
@@ -57,7 +57,7 @@ const sections = [
     { label: 'Reports', icon: 'bar-chart', links: [
       ['Order Income', '/getOrderincome'], ['Trip Income', '/gettripIncome'], ['Order Trip Income', '/ordertripIncome'],
       ['Expenses', '/getexpense'], ['OCR Expenses', '/ocrexpensestable'], ['Net Income by Location', '/netincometable'],
-      ['Finance Manager', '/financeManager'], ['IFTA', '/iftalist'],
+      ['Finance Manager', '/financeManager'], ['IFTA Fuel Expenses', '/iftalist'],
     ] },
   ] },
   { title: 'Safety & Intelligence', items: [
@@ -123,7 +123,13 @@ const Sidebar = () => {
   const routeKey = `${pathname}${search}`;
   const activeCategory = sections.find(section => section.items.some(item => itemIsCurrent(item, pathname, search)))?.title;
   const openCategory = categoryDisclosure?.routeKey === routeKey ? categoryDisclosure.title : activeCategory;
-  const loginData = JSON.parse(localStorage.getItem('logindetail'));
+  let loginData = null;
+  try {
+    const raw = localStorage.getItem('logindetail');
+    if (raw) loginData = JSON.parse(raw);
+  } catch {
+    loginData = null;
+  }
   const role = loginData?.role;
 
   useEffect(() => {

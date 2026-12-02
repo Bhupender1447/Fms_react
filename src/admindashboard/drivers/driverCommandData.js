@@ -8,6 +8,33 @@ export const contactFields = [
 ];
 export const contactDraft = driver => Object.fromEntries(contactFields.map(([field]) => [field, String(driver[field] ?? '')]));
 
+export function driverStatusLabel(driver) {
+  const active = String(driver?.active ?? '').trim().toLowerCase();
+  const status = String(driver?.status ?? '').trim().toLowerCase();
+  if (active === '0' || status === 'inactive') return 'Inactive';
+  if (active === '1' || status === 'active') return 'Active';
+  if (status === 'pending') return 'Pending';
+  return 'Status unverified';
+}
+
+export function validateNewDriver(draft = {}) {
+  const errors = {};
+  const fname = String(draft.fname || '').trim();
+  const lname = String(draft.lname || '').trim();
+  const phone = String(draft.phone || '').trim();
+  const email = String(draft.email || '').trim();
+  const password = String(draft.password || '').trim();
+  const payrate = String(draft.payrate || '').trim();
+
+  if (!fname) errors.fname = 'First name is required.';
+  if (!lname) errors.lname = 'Last name is required.';
+  if (!phone && !email) errors.phone = 'Enter at least a phone number or email address.';
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Enter a valid email address.';
+  if (password && !email) errors.email = 'Email is required when setting a driver login password.';
+  if (payrate && Number.isNaN(Number(payrate))) errors.payrate = 'Pay rate must be a valid number.';
+  return errors;
+}
+
 export function validateContact(draft) {
   const errors = {};
   if (!draft.fname.trim()) errors.fname = 'First name is required.';

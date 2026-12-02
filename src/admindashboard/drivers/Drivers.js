@@ -1,13 +1,20 @@
-import { driverProfileRequest, loadDriverRoster } from './driverRosterApi';
+import { createDriverRequest, driverProfileRequest, loadDriverRoster, updateDriverStatusRequest } from './driverRosterApi';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FiArrowLeft, FiArrowRight, FiGrid, FiLayers, FiLock, FiPlus, FiRefreshCw } from 'react-icons/fi';
+import { toast } from 'react-toastify';
+import { FiArrowLeft, FiArrowRight, FiGrid, FiLayers, FiLock, FiPlus, FiRefreshCw, FiX } from 'react-icons/fi';
 import { Alert, Button, EmptyState, Input, Select } from '../../design-system/components';
 
 import DriverCard from './DriverCard';
 import DispatchWorkspace from './DispatchWorkspace';
 import DriverProfile from './DriverProfile';
-import { dateAttention, driverName } from './driverCommandData';
+import { dateAttention, driverName, validateNewDriver } from './driverCommandData';
 import './driver-command-center.css';
+
+const EMPTY_NEW_DRIVER = {
+  fname: '', lname: '', employeecode: '', phone: '', email: '', password: '',
+  address1: '', city: '', state: '', zip: '', country: 'Canada',
+  hiredate: '', documentno: '', issuestate: '', expiarydate: '', paytype: '', payrate: '',
+};
 
 const PAGE_SIZE = 12;
 
@@ -23,7 +30,7 @@ function storedView() {
 
 // Presentation callbacks are reserved for a future authorized adapter. There is
 // no demo fleet or save adapter in the live container below.
-export function DriverCommandCenter({ drivers = null, loading = false, error = '', onRefresh, permissions = {}, onSave, onReloadDriver, accountId, accountSelector }) {
+export function DriverCommandCenter({ drivers = null, loading = false, error = '', onRefresh, permissions = {}, onSave, onCreateDriver, onToggleStatus, onReloadDriver, accountId, accountSelector }) {
   const [preference, setPreference] = useState(storedView);
   const [search, setSearch] = useState('');
   const [availability, setAvailability] = useState('all');
@@ -31,12 +38,30 @@ export function DriverCommandCenter({ drivers = null, loading = false, error = '
   const [page, setPage] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
   const [updates, setUpdates] = useState({});
+  const [createdDrivers, setCreatedDrivers] = useState([]);
+  const [showAddDriver, setShowAddDriver] = useState(false);
+  const [newDriver, setNewDriver] = useState(EMPTY_NEW_DRIVER);
+  const [addErrors, setAddErrors] = useState({});
+  const [addSubmitError, setAddSubmitError] = useState('');
+  const [isCreating, setIsCreating] = useState(false);
+  const createGate = useRef(false);
   const listRef = useRef(null);
   const cardRefs = useRef({});
   const leaveGuard = useRef(() => true);
   const hasData = Array.isArray(drivers) && !loading && !error;
-  const fleet = useMemo(() => hasData ? drivers.map(driver => updates[String(driver.id)] || driver) : [], [hasData, drivers, updates]);
-  useEffect(() => { setUpdates({}); }, [drivers]);
+  const fleet = useMemo(() => {
+    if (!hasData) return [];
+    const merged = [];
+    const seen = new Set();
+    [...createdDrivers, ...drivers].forEach(driver => {
+      const idKey = String(driver.id);
+      if (seen.has(idKey)) return;
+      seen.add(idKey);
+      merged.push(updates[idKey] || driver);
+    });
+    return merged;
+  }, [hasData, createdDrivers, drivers, updates]);
+  useEffect(() => { setUpdates({}); setCreatedDrivers([]); }, [drivers]);
 
   const filtered = useMemo(() => fleet.filter(driver => {
     const matches = `${driverName(driver)} ${driver.id} ${driver.employeecode || ''}`.toLowerCase().includes(search.trim().toLowerCase());
@@ -101,15 +126,105 @@ export function DriverCommandCenter({ drivers = null, loading = false, error = '
     if (drag.current) event.currentTarget.scrollLeft = drag.current.left - (event.clientX - drag.current.x);
   };
 
+  const canCreate = Boolean(accountId) && permissions.create_driver === true && typeof onCreateDriver === 'function';
+
+  const openAddForm = () => {
+    if (!canCreate || !leaveGuard.current()) return;
+    setNewDriver(EMPTY_NEW_DRIVER);
+    setAddErrors({});
+    setAddSubmitError('');
+    setShowAddDriver(true);
+  };
+
+  const handleCreateSubmit = async (event) => {
+    event.preventDefault();
+    if (!canCreate || createGate.current || isCreating) return;
+    const validation = validateNewDriver(newDriver);
+    setAddErrors(validation);
+    setAddSubmitError('');
+    if (Object.keys(validation).length) {
+      const firstErrorField = Object.keys(validation)[0];
+      document.getElementById(`dcc-add-${firstErrorField}`)?.focus();
+      return;
+    }
+
+    createGate.current = true;
+    setIsCreating(true);
+    try {
+      const payload = Object.fromEntries(
+        Object.entries(newDriver).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])
+      );
+      const created = await onCreateDriver(payload);
+      setCreatedDrivers(prev => [created, ...prev.filter(item => String(item.id) !== String(created.id))]);
+      setPage(0);
+      setShowAddDriver(false);
+      setSelectedId(String(created.id));
+      toast.success(`Driver ${driverName(created)} added successfully.`, { toastId: 'dcc-add-driver-success' });
+    } catch (createError) {
+      const msg = createError.response?.data?.message || createError.message || 'Driver could not be created.';
+      if (createError.response?.data?.errors) {
+        setAddErrors(createError.response.data.errors);
+      }
+      setAddSubmitError(msg);
+      toast.error(msg, { toastId: 'dcc-add-driver-error' });
+    } finally {
+      createGate.current = false;
+      setIsCreating(false);
+    }
+  };
+
   return <main className="content-wrapper iso-ui dcc" data-iso-theme="light">
     {accountSelector && <div style={{ marginBottom: 24 }}>{accountSelector}</div>}
     <header className="dcc-header">
       <div><p className="dcc-eyebrow">IFM / People & operations</p><h1>Driver Command Center<span aria-hidden="true">∞</span></h1><p>Your fleet, in focus. People first. Every handoff visible.</p></div>
       <div className="dcc-header-actions">
         <Button variant="secondary" disabled={loading || !onRefresh} onClick={() => { if (leaveProfile()) { setUpdates({}); onRefresh(); } }}><FiRefreshCw aria-hidden="true" />{loading ? 'Refreshing...' : 'Refresh'}</Button>
-        <Button disabled title="Account-scoped driver creation permissions are not verified."><FiPlus aria-hidden="true" />Add Driver</Button>
+        <Button disabled={!canCreate || loading} title={!canCreate ? 'Authorized account workspace required.' : 'Add a new driver'} onClick={openAddForm}><FiPlus aria-hidden="true" />Add Driver</Button>
       </div>
     </header>
+    {showAddDriver && (
+      <section className="dcc-add-panel" role="dialog" aria-modal="false" aria-labelledby="dcc-add-driver-title">
+        <div className="dcc-add-panel__head">
+          <div>
+            <h2 id="dcc-add-driver-title">Add Driver</h2>
+            <p>Create an account-scoped driver profile. New drivers appear immediately in Grid and Carousel views.</p>
+          </div>
+          <Button variant="secondary" aria-label="Close Add Driver form" disabled={isCreating} onClick={() => setShowAddDriver(false)}><FiX aria-hidden="true" /></Button>
+        </div>
+        {addSubmitError && <Alert tone="danger" title="Could not add driver">{addSubmitError}</Alert>}
+        <form onSubmit={handleCreateSubmit} noValidate>
+          <div className="dcc-add-grid">
+            <Input id="dcc-add-fname" label="First name *" required value={newDriver.fname} error={addErrors.fname} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, fname: e.target.value }))} />
+            <Input id="dcc-add-lname" label="Last name *" required value={newDriver.lname} error={addErrors.lname} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, lname: e.target.value }))} />
+            <Input id="dcc-add-employeecode" label="Employee code" value={newDriver.employeecode} error={addErrors.employeecode} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, employeecode: e.target.value }))} />
+            <Input id="dcc-add-phone" label="Phone *" type="tel" value={newDriver.phone} error={addErrors.phone} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, phone: e.target.value }))} />
+            <Input id="dcc-add-email" label="Email" type="email" value={newDriver.email} error={addErrors.email} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, email: e.target.value }))} />
+            <Input id="dcc-add-password" label="Driver app password (optional)" type="password" value={newDriver.password} error={addErrors.password} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, password: e.target.value }))} />
+            <Input id="dcc-add-address1" label="Address" value={newDriver.address1} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, address1: e.target.value }))} />
+            <Input id="dcc-add-city" label="City" value={newDriver.city} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, city: e.target.value }))} />
+            <Input id="dcc-add-state" label="State / Province" value={newDriver.state} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, state: e.target.value }))} />
+            <Input id="dcc-add-zip" label="Postal / ZIP" value={newDriver.zip} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, zip: e.target.value }))} />
+            <Input id="dcc-add-country" label="Country" value={newDriver.country} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, country: e.target.value }))} />
+            <Input id="dcc-add-hiredate" label="Hire date" type="date" value={newDriver.hiredate} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, hiredate: e.target.value }))} />
+            <Input id="dcc-add-documentno" label="Licence number" value={newDriver.documentno} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, documentno: e.target.value }))} />
+            <Input id="dcc-add-issuestate" label="Issuing state / province" value={newDriver.issuestate} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, issuestate: e.target.value }))} />
+            <Input id="dcc-add-expiarydate" label="Licence expiry" type="date" value={newDriver.expiarydate} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, expiarydate: e.target.value }))} />
+            <Select id="dcc-add-paytype" label="Pay type" value={newDriver.paytype} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, paytype: e.target.value }))}>
+              <option value="">Select pay type</option>
+              <option value="Flat">Flat / Fixed Trip</option>
+              <option value="Mileage">Per Mile</option>
+              <option value="Percentage">Percentage</option>
+              <option value="Hourly">Hourly</option>
+            </Select>
+            <Input id="dcc-add-payrate" label="Pay rate" value={newDriver.payrate} error={addErrors.payrate} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, payrate: e.target.value }))} />
+          </div>
+          <div className="dcc-add-actions">
+            <Button type="submit" disabled={isCreating}>{isCreating ? 'Saving driver...' : 'Save Driver'}</Button>
+            <Button type="button" variant="secondary" disabled={isCreating} onClick={() => setShowAddDriver(false)}>Cancel</Button>
+          </div>
+        </form>
+      </section>
+    )}
     <div className="dcc-boundary"><FiLock aria-hidden="true" /><div><strong>Verified data only</strong><p>Only records authorized for your account are shown. Contact editing requires verified account permission. HOS is not assessed. SIS recommendations and automated dispatch are disabled.</p></div></div>
     <section className="dcc-summary" aria-label="Fleet summary">
       {[
@@ -142,7 +257,7 @@ export function DriverCommandCenter({ drivers = null, loading = false, error = '
       {hasData && <nav className="dcc-pagination" aria-label="Driver pages"><Button variant="secondary" disabled={currentPage === 0} onClick={() => { if (leaveProfile()) { setPage(currentPage - 1); if (listRef.current) listRef.current.scrollLeft = 0; } }}>Previous page</Button><span>Page {currentPage + 1} of {pages}</span><Button variant="secondary" disabled={currentPage + 1 >= pages} onClick={() => { if (leaveProfile()) { setPage(currentPage + 1); if (listRef.current) listRef.current.scrollLeft = 0; } }}>Next page</Button></nav>}
     </section>
     {hasData && accountId && <DispatchWorkspace key={accountId} accountId={accountId} drivers={fleet} />}
-    {selected && <DriverProfile key={selectedId} driver={selected} permissions={permissions} onClose={closeProfile} leaveGuard={leaveGuard} onSave={onSave} onReloadDriver={onReloadDriver} onUpdated={driver => setUpdates(current => ({ ...current, [String(driver.id)]: driver }))} />}
+    {selected && <DriverProfile key={selectedId} driver={selected} permissions={permissions} onClose={closeProfile} leaveGuard={leaveGuard} onSave={onSave} onToggleStatus={onToggleStatus} onReloadDriver={onReloadDriver} onUpdated={driver => setUpdates(current => ({ ...current, [String(driver.id)]: driver }))} />}
     <footer className="dcc-footer"><span>Human-led operations. No compliance or dispatch clearance implied.</span><Button variant="secondary" disabled={!hasData} onClick={() => window.print()}>Print loaded view</Button></footer>
   </main>;
 }
@@ -176,11 +291,24 @@ export default function Drivers() {
     try { await driverProfileRequest(id, state.accountId, { signal: activeRequest.current.signal, fields, version: record.record_version }); }
     catch (error) { throw new Error(error.response?.data?.message || error.message); }
   };
+  const createDriver = async (fields) => {
+    if (!state.accountId || !state.permissions?.create_driver) throw new Error('Driver creation is unavailable for this account.');
+    const created = await createDriverRequest(state.accountId, fields);
+    records.current = [created, ...records.current.filter(row => String(row.id) !== String(created.id))];
+    return created;
+  };
+  const toggleStatus = async (id, { active, version }) => {
+    const record = records.current.find(driver => String(driver.id) === id);
+    if (!record || !state.permissions?.manage_status) throw new Error('Status change is unavailable.');
+    const updated = await updateDriverStatusRequest(id, state.accountId, { active, version: version ?? record.record_version });
+    records.current = records.current.map(row => String(row.id) === id ? updated : row);
+    return updated;
+  };
   const reload = async id => {
     const driver = await driverProfileRequest(id, state.accountId, { signal: activeRequest.current.signal });
     records.current = records.current.map(row => String(row.id) === id ? driver : row);
     return driver;
   };
   const accountSelector = accounts.length > 1 ? <Select label="Account workspace" disabled={state.loading} value={selectedAccount || state.accountId || ''} onChange={event => { activeRequest.current?.abort(); records.current = []; setState({ loading: true, error: '' }); setSelectedAccount(event.target.value); }}><option value="">Select an account</option>{accounts.map(account => <option key={account.account_id} value={account.account_id}>{account.account_name}</option>)}</Select> : null;
-  return <DriverCommandCenter key={state.accountId || 'locked'} accountSelector={accountSelector} accountId={state.accountId} drivers={state.drivers} permissions={state.permissions} onSave={save} onReloadDriver={reload} loading={state.loading} error={state.error} onRefresh={() => setRefresh(value => value + 1)} />;
+  return <DriverCommandCenter key={state.accountId || 'locked'} accountSelector={accountSelector} accountId={state.accountId} drivers={state.drivers} permissions={state.permissions} onSave={save} onCreateDriver={createDriver} onToggleStatus={toggleStatus} onReloadDriver={reload} loading={state.loading} error={state.error} onRefresh={() => setRefresh(value => value + 1)} />;
 }

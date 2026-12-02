@@ -2,14 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FiPhone, FiX } from 'react-icons/fi';
 import { Alert, Button, Input } from '../../design-system/components';
 import { DriverAvatar } from './DriverCard';
-import { contactDraft, contactFields, dateLabel, driverName, validateContact } from './driverCommandData';
+import { contactDraft, contactFields, dateLabel, driverName, driverStatusLabel, validateContact } from './driverCommandData';
 
 const tabs = ['Overview', 'Licence & Compliance', 'Assignments', 'HOS & ELD', 'Documents', 'Safety & Performance'];
 function Facts({ values }) {
   return <dl className="dcc-profile-facts">{values.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || 'Unavailable'}</dd></div>)}</dl>;
 }
 
-export default function DriverProfile({ driver, permissions, onClose, leaveGuard, onSave, onReloadDriver, onUpdated }) {
+export default function DriverProfile({ driver, permissions, onClose, leaveGuard, onSave, onReloadDriver, onToggleStatus, onUpdated }) {
   const [tab, setTab] = useState(0);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => contactDraft(driver));
@@ -83,10 +83,35 @@ export default function DriverProfile({ driver, permissions, onClose, leaveGuard
     tabRefs.current[next]?.focus();
   };
 
+  const canManageStatus = permissions.manage_status === true && typeof onToggleStatus === 'function';
+  const currentStatus = driverStatusLabel(driver);
+  const isInactive = currentStatus === 'Inactive';
+
+  const handleToggleStatus = async () => {
+    if (!canManageStatus || saving || saveGate.current) return;
+    saveGate.current = true;
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const nextActive = isInactive ? '1' : '0';
+      const updated = await onToggleStatus(String(driver.id), { active: nextActive, version: driver.record_version });
+      if (!mounted.current) return;
+      onUpdated(updated);
+      setMessage(`Driver ${isInactive ? 'activated' : 'deactivated'} successfully.`);
+    } catch (statusError) {
+      if (mounted.current) setError(statusError.message || 'Unable to update driver status.');
+    } finally {
+      saveGate.current = false;
+      if (mounted.current) setSaving(false);
+    }
+  };
+
   return <section className="dcc-profile" id={`dcc-profile-${driver.id}`} aria-labelledby={`dcc-profile-title-${driver.id}`}>
-    <div className="dcc-profile-header"><DriverAvatar driver={driver} /><div><p className="dcc-eyebrow">Expanded driver workspace / ID {driver.id}</p><h2 ref={heading} tabIndex={-1} id={`dcc-profile-title-${driver.id}`}>{name} <span className="dcc-sr-only">profile</span></h2><p>Availability unavailable / Assignments unverified</p></div><Button variant="secondary" aria-label="Close profile" disabled={saving} onClick={onClose}><FiX aria-hidden="true" /></Button></div>
+    <div className="dcc-profile-header"><DriverAvatar driver={driver} /><div><p className="dcc-eyebrow">Expanded driver workspace / ID {driver.id}</p><h2 ref={heading} tabIndex={-1} id={`dcc-profile-title-${driver.id}`}>{name} <span className="dcc-sr-only">profile</span></h2><p>Status: {currentStatus}</p></div><Button variant="secondary" aria-label="Close profile" disabled={saving} onClick={onClose}><FiX aria-hidden="true" /></Button></div>
     <div className="dcc-profile-actions">
       <Button disabled={!canEdit || editing} title={!canEdit ? 'Verified driver edit permission and an authorized save adapter are required.' : undefined} onClick={() => { setDraft(contactDraft(driver)); setEditing(true); setError(''); setMessage(''); }}>Edit Profile</Button>
+      <Button variant="secondary" disabled={!canManageStatus || editing || saving} onClick={handleToggleStatus}>{isInactive ? 'Activate Driver' : 'Deactivate Driver'}</Button>
       <Button variant="secondary" disabled title="No account-scoped driver-to-trip assignment workflow is verified.">Assign Trip</Button>
       {phone && !editing ? <a className="iso-button iso-button--secondary" href={`tel:${phone}`}><FiPhone aria-hidden="true" />Call Driver</a> : <Button variant="secondary" disabled>Call Driver</Button>}
       <Button variant="secondary" disabled={editing || saving} onClick={() => setTab(4)}>View Documents</Button>

@@ -11,33 +11,14 @@ import { BASE_URL } from "../../config";
 import { getOcrErrorMessage, getOcrResponseErrorMessage } from "../../services/ocrErrors";
 import OcrDocumentIntake from "../../components/OcrDocumentIntake";
 import OcrExtractionReview, { flattenOcrFields } from "../../components/OcrExtractionReview";
+import {
+  getCustomerDisplayName,
+  mapOcrResponseToTripState,
+  resolveAuthenticatedCompany,
+  validateTripForSave,
+} from "../../services/ocrTripMapper";
 
-const normalizeName = (value) => String(value || "")
-  .toLowerCase()
-  .replace(/\b(incorporated|inc|limited|ltd|corporation|corp|llc)\b/g, "")
-  .replace(/[^a-z0-9]+/g, " ")
-  .trim();
-
-const getCustomerName = (customer) => customer?.name || customer?.legal || customer?.company_name || customer?.customer_name || customer?.Broker || "";
-
-const companyNameSimilarity = (left, right) => {
-  const a = normalizeName(left);
-  const b = normalizeName(right);
-  if (!a || !b) return 0;
-  if (a === b) return 1;
-  if (a.includes(b) || b.includes(a)) return 0.88;
-
-  const aTokens = new Set(a.split(/\s+/));
-  const bTokens = new Set(b.split(/\s+/));
-  const shared = [...aTokens].filter((token) => bTokens.has(token)).length;
-  const tokenScore = shared / new Set([...aTokens, ...bTokens]).size;
-  const bigrams = (value) => new Set(value.replace(/\s/g, "").split("").slice(1).map((char, index) => value.replace(/\s/g, "")[index] + char));
-  const aGrams = bigrams(a);
-  const bGrams = bigrams(b);
-  const gramShared = [...aGrams].filter((gram) => bGrams.has(gram)).length;
-  const gramScore = (2 * gramShared) / Math.max(1, aGrams.size + bGrams.size);
-  return Math.max(tokenScore, gramScore);
-};
+const getCustomerName = (customer) => getCustomerDisplayName(customer);
 
 const Createtrips = () => {
   const navigate = useNavigate();
@@ -56,7 +37,11 @@ const Createtrips = () => {
   const reviewHeadingRef = useRef(null);
   const [ocrCustomerNotice, setOcrCustomerNotice] = useState("");
   const [ocrBrokerInfo, setOcrBrokerInfo] = useState(null);
+  const [ocrCarrierInfo, setOcrCarrierInfo] = useState(null);
+  const [ocrVerification, setOcrVerification] = useState({});
+  const [ocrHasCurrency, setOcrHasCurrency] = useState(false);
   const [pendingCompanyMatch, setPendingCompanyMatch] = useState(null);
+  const submittingRef = useRef(false);
 
   const handleOcrFileSelected = (file) => {
     if ((manualFields.size > 0 || isEditingOcr) && !window.confirm("Replace the source document? Your manual edits will be retained where possible.")) {
@@ -77,6 +62,9 @@ const Createtrips = () => {
     setOcrResult(null);
     setOcrScanError("");
     setOcrBrokerInfo(null);
+    setOcrCarrierInfo(null);
+    setOcrVerification({});
+    setOcrHasCurrency(false);
     setOcrBrokerCandidates([]);
     setSelectedOcrBrokerId("");
     setPendingCompanyMatch(null);
@@ -100,6 +88,9 @@ const Createtrips = () => {
     setOcrResult(null);
     setOcrScanError("");
     setOcrBrokerInfo(null);
+    setOcrCarrierInfo(null);
+    setOcrVerification({});
+    setOcrHasCurrency(false);
     setOcrBrokerCandidates([]);
     setSelectedOcrBrokerId("");
     setPendingCompanyMatch(null);
@@ -118,34 +109,39 @@ const Createtrips = () => {
     const ocrData = new FormData();
     ocrData.append("file", ocrFile);
     ocrData.append("module_type", "trip");
-    const structuredPrompt = `Extract the trip information into a strict JSON format with the following keys exactly:
+    const structuredPrompt = `Extract only information explicitly printed on this freight rate confirmation into strict JSON with the following keys. Use "" for any field not explicitly visible—NEVER guess, assume, or copy carrier contact/MC into broker fields:
 {
-  "loadno": "Load or reference number",
-  "company": "Carrier or company name shown in the customer or billing details",
-  "customer": "Customer or broker account name, preferably the bill-to party",
-  "broker_name": "Broker or bill-to company name shown on the document",
-  "broker_contact": "Broker contact person name shown on the document",
-  "broker_address": "Broker or bill-to mailing address shown on the document",
-  "broker_phone": "Broker phone number shown on the document",
-  "broker_email": "Broker email address shown on the document",
-  "broker_mc_number": "Broker MC number shown on the document",
-  "customerorderno": "Customer purchase order or customer order number",
-  "salesman": "Salesperson name, only if explicitly shown",
-  "pickup_address": "Full pickup or shipper address",
-  "pickup_from": "Pickup company or location name",
-  "delivery_address": "Full delivery or consignee address",
-  "delivery": "Delivery company or location name",
-  "stops": [{ "stoptype": "Pickup or Delivery exactly as stated", "name": "Stop company or location name", "address": "Full stop address", "date": "Stop date in YYYY-MM-DD format", "time": "Stop time if shown", "timezone": "Timezone if shown", "appointment_window": "Appointment window if shown", "contact_name": "Contact if shown", "contact_phone": "Phone if shown", "reference": "Stop reference if shown", "instructions": "Stop instructions if shown" }],
-  "pickupdate": "Pickup date in exactly YYYY-MM-DD format",
-  "deliverydate": "Delivery date in exactly YYYY-MM-DD format",
-  "rate": "Rate or cost as a pure number (no currency symbols)",
-  "currency": "Currency explicitly shown for the rate or total; return CAD or USD when identifiable",
-  "gross_amount": "Total gross amount as a pure number",
-  "accessorials": "Accessorial charges and amounts when explicitly itemized",
+  "loadno": "Load, confirmation, or trip reference number",
+  "broker_name": "Freight broker / rate confirmation issuer / bill-to company name",
+  "broker_contact": "Broker contact person name ONLY if explicitly shown under the broker section",
+  "broker_address": "Broker mailing or billing address ONLY if explicitly shown",
+  "broker_phone": "Broker phone number ONLY if explicitly shown under the broker section",
+  "broker_email": "Broker email address ONLY if explicitly shown under the broker section",
+  "broker_mc_number": "Broker MC number ONLY if explicitly labeled for the broker",
+  "carrier_name": "Hauling carrier / trucking company name (e.g. under Carrier, Prepared For, To)",
+  "carrier_contact": "Carrier contact person name if shown",
+  "carrier_address": "Carrier mailing address if shown",
+  "carrier_phone": "Carrier phone number if shown",
+  "carrier_email": "Carrier email address if shown",
+  "carrier_mc_number": "Carrier MC/DOT number if shown",
+  "customer_name": "End customer name ONLY if distinct from broker and carrier",
+  "customerorderno": "Customer purchase order or PO number if shown",
+  "salesman": "Salesperson name only if explicitly shown",
+  "pickup_from": "Pickup / shipper facility or company name",
+  "pickup_address": "Full pickup / shipper street address, city, state/province, postal/zip",
+  "delivery": "Delivery / consignee facility or company name",
+  "delivery_address": "Full delivery / consignee street address, city, state/province, postal/zip",
+  "stops": [{ "stoptype": "Pickup or Delivery", "name": "Facility or company name", "address": "Full stop address", "date": "YYYY-MM-DD", "time": "Stop time if shown", "timezone": "Timezone if shown", "appointment_window": "Appointment window if shown", "contact_name": "Stop contact if shown", "contact_phone": "Stop phone if shown", "reference": "Stop reference if shown", "instructions": "Stop instructions if shown" }],
+  "pickupdate": "Pickup date in YYYY-MM-DD format",
+  "deliverydate": "Delivery date in YYYY-MM-DD format",
+  "rate": "Rate or linehaul amount as a pure number (e.g. 400.00)",
+  "currency": "Currency explicitly shown for the rate or total (CAD or USD)",
+  "gross_amount": "Total gross amount as a pure number (e.g. 400.00)",
+  "accessorials": "Accessorial charges if itemized",
   "payment_terms": "Payment terms if shown",
   "seal_numbers": "Seal numbers if shown",
   "temperature": "Temperature requirements if shown",
-  "trailortype": "Trailer type if mentioned",
+  "trailortype": "Trailer / equipment type if mentioned",
   "commodity": "Commodity description",
   "weight": "Weight as a pure number",
   "unit": "Weight unit (LBS/KGS)"
@@ -160,7 +156,7 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
         { withCredentials: true }
       );
 
-      if (response.data.success) {
+      if (response.data?.success || response.data?.status === true) {
         setOcrRaw(response.data.data);
         setOcrResult(response.data);
         setShowManualEntry(false);
@@ -337,12 +333,23 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
   };
   const [formData, setFormData] = useState({
     mode: "LOG",
+    account_id: "",
 
     company: "",
     customerorderno: "",
     shipmenttype: "",
     commission: "",
     customer_id: "",
+    broker_name: "",
+    broker_contact: "",
+    broker_address: "",
+    broker_phone: "",
+    broker_email: "",
+    broker_mc_number: "",
+    customer_name: "",
+    carrier_name: "",
+    carrier: "",
+    carriers: "",
 
     loadtype: "",
     frieghton: "",
@@ -350,6 +357,7 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
     scaleticketno: "",
 
     pickup_from: "",
+    pickup_location_name: "",
     pickup_address: "",
     pickupdate: "",
     pickuptime: "",
@@ -357,6 +365,7 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
     pickup_desc: "",
 
     delivery: "",
+    delivery_location_name: "",
     delivery_address: "",
     deliverydate: "",
     deliverytime: "",
@@ -424,30 +433,47 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
     setManualFields((previous) => new Set(previous).add(name));
 
     if (name === "delivery") {
-      // Find the selected location based on the value (id)
-      const selectedLocation = data.locations.find((item) => item.id === value);
-
-      // Update formData with the new delivery address and delivery id
-      setFormData({
-        ...formData,
+      const selectedLocation = (data.locations || []).find((item) => String(item.id) === String(value));
+      setFormData((prev) => ({
+        ...prev,
         [name]: value,
-        delivery_address: selectedLocation ? selectedLocation.address1 : "",
-      });
+        delivery_location_name: selectedLocation ? selectedLocation.name : (value ? prev.delivery_location_name : ""),
+        delivery_address: selectedLocation ? selectedLocation.address1 : (value ? prev.delivery_address : ""),
+      }));
     } else if (name === "pickup_from") {
-      const selectedLocation = data.locations.find((item) => item.id === value);
-
-      // Update formData with the new delivery address and delivery id
-      setFormData({
-        ...formData,
+      const selectedLocation = (data.locations || []).find((item) => String(item.id) === String(value));
+      setFormData((prev) => ({
+        ...prev,
         [name]: value,
-        pickup_address: selectedLocation ? selectedLocation.address1 : "",
-      });
+        pickup_location_name: selectedLocation ? selectedLocation.name : (value ? prev.pickup_location_name : ""),
+        pickup_address: selectedLocation ? selectedLocation.address1 : (value ? prev.pickup_address : ""),
+      }));
+    } else if (name === "carriers") {
+      const selectedCarrier = (data.carriers || []).find((item) => String(item.id) === String(value));
+      setFormData((prev) => ({
+        ...prev,
+        carriers: value,
+        carrier: selectedCarrier ? selectedCarrier.name : prev.carrier,
+        carrier_name: selectedCarrier ? selectedCarrier.name : prev.carrier_name,
+      }));
+    } else if (name === "carrier_name") {
+      setFormData((prev) => ({
+        ...prev,
+        carrier_name: value,
+        carrier: value,
+      }));
+    } else if (name === "customer_id") {
+      const selectedCustomer = (data.customers || []).find((item) => String(item.id) === String(value));
+      setFormData((prev) => ({
+        ...prev,
+        customer_id: value,
+        broker_name: selectedCustomer ? getCustomerDisplayName(selectedCustomer) : prev.broker_name,
+      }));
     } else {
-      // For other input fields
-      setFormData({
-        ...formData,
+      setFormData((prev) => ({
+        ...prev,
         [name]: value,
-      });
+      }));
     }
     // Perform calculations if relevant fields change
     if (["gross_amount", "hst", "cst", "rate", "ratevalue"].includes(name)) {
@@ -456,359 +482,86 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
   };
 
 
-  const flattenObject = (obj, prefix = "", res = {}) => {
-    for (let key in obj) {
-      const value = obj[key];
-      const newKey = prefix ? `${prefix}_${key}` : key;
-
-      if (typeof value === "object" && value !== null) {
-        flattenObject(value, newKey, res);
-      } else {
-        res[newKey.toLowerCase()] = String(value);
-      }
-    }
-    return res;
-  };
-
   const applyOCRToAllFields = (ocrResponse) => {
     if (!ocrResponse) return;
 
-    const gptData = ocrResponse.gpt_response?.structured_json || {};
-    const ocrDataRaw = ocrResponse.data || {};
-    const flatOCR = flattenObject(ocrDataRaw);
-
-    // --- UNIVERSAL MAPPING SOURCE GENERATION ---
-    const combinedSource = { ...flatOCR };
-
-    if (gptData.names) gptData.names.forEach((n, i) => combinedSource[`gpt_name_${i}`] = n);
-    if (gptData.addresses) gptData.addresses.forEach((a, i) => combinedSource[`gpt_address_${i}`] = a);
-    if (gptData.dates) Object.entries(gptData.dates).forEach(([k, v]) => combinedSource[`gpt_date_${k}`] = v);
-    if (gptData.numbers) Object.entries(gptData.numbers).forEach(([k, v]) => combinedSource[`gpt_number_${k}`] = v);
-    if (gptData.records?.[0]) {
-      Object.entries(gptData.records[0]).forEach(([k, v]) => combinedSource[`rec_${k}`] = String(v));
-    }
-
-    const flatGPT = flattenObject(gptData);
-    Object.entries(flatGPT).forEach(([k, v]) => {
-      combinedSource[`gpt_${k}`] = String(v);
+    const mapped = mapOcrResponseToTripState({
+      ocrResponse,
+      referenceData: data,
+      currentFormData: formData,
+      currentShipments: shipments,
+      manualFields,
+      preserveExistingManual: showManualEntry,
     });
 
-    const sourceKeys = Object.keys(combinedSource);
-    const normalizeKey = (key) => key.toLowerCase().replace(/^(gpt|rec)_/, "").replace(/[^a-z0-9]+/g, "_");
-    const getMatch = (synonyms) => {
-      const terms = synonyms.map(normalizeKey);
-      const exactKey = sourceKeys.find((key) => terms.includes(normalizeKey(key)));
-      if (exactKey) return combinedSource[exactKey];
-      const suffixKey = sourceKeys.find((key) => terms.some((term) => normalizeKey(key).endsWith(`_${term}`)));
-      if (suffixKey) return combinedSource[suffixKey];
-      const partialKey = sourceKeys.find((key) => terms.some((term) => normalizeKey(key).includes(term)));
-      return partialKey ? combinedSource[partialKey] : null;
-    };
-
-    const companyVal = getMatch(["company_name", "company", "carrier_name", "billing_company"]);
-    const brokerVal = getMatch(["broker_name", "broker", "customer_name", "customer", "bill_to"]);
-    const brokerOcrFields = {
-      name: brokerVal,
-      contact: getMatch(["broker_contact", "broker_contact_name", "customer_contact", "bill_to_contact"]),
-      address: getMatch(["broker_address", "customer_address", "bill_to_address"]),
-      phone: getMatch(["broker_phone", "customer_phone", "bill_to_phone"]),
-      email: getMatch(["broker_email", "customer_email", "bill_to_email"]),
-      mcNumber: getMatch(["broker_mc_number", "mc_number", "mc"]),
-    };
     const visibleBrokerOcrFields = Object.fromEntries(
-      Object.entries(brokerOcrFields)
-        .filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== "")
+      Object.entries(mapped.brokerInfo || {})
+        .filter(([key, value]) => key !== "needsVerification" && value !== null && value !== undefined && String(value).trim() !== "")
         .map(([key, value]) => [key, String(value).trim()])
     );
     setOcrBrokerInfo(Object.keys(visibleBrokerOcrFields).length ? visibleBrokerOcrFields : null);
-    const customerOrderVal = getMatch(["customerorderno", "customer_order_no", "purchase_order_number", "po_number", "customer_po", "reference_number"]);
-    const salesmanVal = getMatch(["salesman", "salesperson"]);
-    const extractedStops = Array.isArray(gptData.stops)
-      ? gptData.stops
-      : Array.isArray(ocrDataRaw.stops) ? ocrDataRaw.stops : [];
-    const findKnownName = (options, value, labelKey) => {
-      const requested = normalizeName(value);
-      if (!requested) return null;
-      const label = (option) => labelKey === "customer" ? getCustomerName(option) : option[labelKey];
-      const exact = options.find((option) => normalizeName(label(option)) === requested);
-      if (exact) return exact;
-      const ranked = options
-        .map((option) => ({ option, score: companyNameSimilarity(requested, label(option)) }))
-        .filter((candidate) => candidate.score >= 0.62)
-        .sort((left, right) => right.score - left.score);
-      if (!ranked.length) return null;
-      if (ranked.length > 1 && ranked[0].score - ranked[1].score < 0.06) return null;
-      return ranked[0].option;
-    };
-    const companyCandidates = (data.company_data || [])
-      .map((company) => ({
-        company,
-        score: companyNameSimilarity(companyVal, company.company_name),
-      }))
-      .filter((candidate) => candidate.score >= 0.42)
-      .sort((left, right) => right.score - left.score)
-      .slice(0, 5);
-    const brokerCandidates = (data.customers || [])
-      .map((customer) => ({
-        id: customer.id,
-        name: getCustomerName(customer),
-        record: customer,
-        score: companyNameSimilarity(brokerVal, getCustomerName(customer)),
-      }))
-      .filter((candidate) => candidate.score >= 0.62)
-      .sort((left, right) => right.score - left.score)
-      .slice(0, 5);
-    setOcrBrokerCandidates(brokerCandidates);
-    setSelectedOcrBrokerId("");
-    const matchedSalesman = findKnownName(data.customers || [], salesmanVal, "customer");
-    const customerNotes = [];
-    if (companyVal && companyCandidates.length === 0) customerNotes.push(`Company “${companyVal}” was read but no similar company was found. Select the correct company manually.`);
-    if (brokerVal && brokerCandidates.length === 0) customerNotes.push(`Customer/broker “${brokerVal}” was read but could not be matched to a broker account.`);
-    if (salesmanVal && !matchedSalesman) customerNotes.push(`Salesperson “${salesmanVal}” was read but could not be matched to a user record.`);
-    setOcrCustomerNotice(customerNotes.join(" "));
-    if (companyVal && companyCandidates.length > 0) {
-      setPendingCompanyMatch({
-        ocrName: String(companyVal).trim(),
-        candidates: companyCandidates,
-        selectedId: String(companyCandidates[0].company.id),
-      });
-    } else {
-      setPendingCompanyMatch(null);
-    }
 
-    let localMatchCount = 0;
-    const asStopText = (value) => typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
-    const ocrStops = extractedStops.map((stop) => {
-      if (typeof stop === "string") {
-        return { stoptype: "Type not identified", name: "", location: stop.trim(), address: stop.trim(), date: "", time: "" };
-      }
-      if (!stop || typeof stop !== "object") return null;
-      const name = asStopText(stop.name || stop.location_name || stop.company || stop.label);
-      const address = asStopText(stop.address || stop.full_address || stop.location || stop.address1);
-      const rawType = asStopText(stop.stoptype || stop.stop_type || stop.type).toLowerCase();
-      return {
-        stoptype: /pickup|origin|shipper|load/.test(rawType) ? "Pickup" : /delivery|destination|consignee/.test(rawType) ? "Delivery" : "Type not identified",
-        name,
-        location: address || name,
-        address,
-        date: asStopText(stop.date || stop.stop_date || stop.arrival_date),
-        time: asStopText(stop.time || stop.stop_time || stop.arrival_time),
-        timezone: asStopText(stop.timezone || stop.time_zone),
-        appointmentWindow: asStopText(stop.appointment_window || stop.appointmentWindow),
-        contactName: asStopText(stop.contact_name || stop.contact),
-        contactPhone: asStopText(stop.contact_phone || stop.phone),
-        reference: asStopText(stop.reference || stop.reference_number || stop.refno),
-        instructions: asStopText(stop.instructions || stop.notes),
-      };
-    }).filter((stop) => stop);
+    const visibleCarrierOcrFields = Object.fromEntries(
+      Object.entries(mapped.carrierInfo || {})
+        .filter(([key, value]) => key !== "needsVerification" && value !== null && value !== undefined && String(value).trim() !== "")
+        .map(([key, value]) => [key, String(value).trim()])
+    );
+    setOcrCarrierInfo(Object.keys(visibleCarrierOcrFields).length ? visibleCarrierOcrFields : null);
 
-    let mappedStops = ocrStops;
-    if (mappedStops.length === 0) {
-      const pickupStopAddress = getMatch(["pickup_address", "shipper_address", "origin_address"]);
-      const pickupStopName = getMatch(["pickup_from", "shipper", "origin", "pickup_location"]);
-      const deliveryStopAddress = getMatch(["delivery_address", "consignee_address", "destination_address"]);
-      const deliveryStopName = getMatch(["delivery", "consignee", "destination", "delivery_location"]);
-      mappedStops = [
-        (pickupStopAddress || pickupStopName) && {
-          stoptype: "Pickup", name: asStopText(pickupStopName),
-          location: asStopText(pickupStopAddress || pickupStopName), address: asStopText(pickupStopAddress),
-          date: "", time: "", timezone: "", appointmentWindow: "", contactName: "", contactPhone: "", reference: "", instructions: "",
-        },
-        (deliveryStopAddress || deliveryStopName) && {
-          stoptype: "Delivery", name: asStopText(deliveryStopName),
-          location: asStopText(deliveryStopAddress || deliveryStopName), address: asStopText(deliveryStopAddress),
-          date: "", time: "", timezone: "", appointmentWindow: "", contactName: "", contactPhone: "", reference: "", instructions: "",
-        },
-      ].filter(Boolean);
+    setOcrBrokerCandidates(mapped.brokerCandidates);
+    setSelectedOcrBrokerId(mapped.selectedBrokerId);
+    setOcrVerification(mapped.verification);
+    setOcrHasCurrency(mapped.hasExtractedCurrency);
+    setPendingCompanyMatch(null);
+
+    const notes = [];
+    if (!mapped.formData.company) {
+      notes.push("Select your authenticated IFM Company before saving.");
     }
-    if (mappedStops.length > 0 && !manualFields.has("stops") && (!showManualEntry || stops.length === 0)) {
-      setStops(mappedStops);
-      localMatchCount += mappedStops.length;
+    if (mapped.verification.roleSwapped) {
+      notes.push("Broker and Carrier roles were verified using document labels.");
+    }
+    if (mapped.brokerInfo?.name && mapped.brokerCandidates.length === 0) {
+      notes.push(`Broker "${mapped.brokerInfo.name}" is not in IFM records yet and will be saved or can be linked manually.`);
+    }
+    setOcrCustomerNotice(notes.join(" "));
+
+    if (Array.isArray(mapped.stops) && mapped.stops.length > 0 && !manualFields.has("stops") && (!showManualEntry || stops.length === 0)) {
+      setStops(mapped.stops);
     }
 
     setFormData((prev) => {
-      const updated = { ...prev };
-
-      const isFieldEmpty = (val) => {
-        if (val === null || val === undefined) return true;
-        const s = String(val).trim();
-        if (s === "") return true;
-        if (Array.isArray(val)) return val.length === 0 || (val.length === 1 && String(val[0]).trim() === "");
-        return false;
-      };
-
-      // 1. Map Load Number & Salesman (Allow overwrite for loadno)
-      if (customerOrderVal && !manualFields.has("customerorderno") && isFieldEmpty(updated.customerorderno)) {
-        updated.customerorderno = String(customerOrderVal).trim();
-        localMatchCount++;
-      }
-      if (matchedSalesman && !manualFields.has("salesman") && isFieldEmpty(updated.salesman)) {
-        updated.salesman = String(matchedSalesman.id);
-        localMatchCount++;
-      }
-
-      const loadVal = getMatch(['rec_load_number', 'gpt_number_load', 'loadno', 'load_number', 'load']);
-      if (loadVal && !manualFields.has("loadno") && isFieldEmpty(updated.loadno)) {
-        updated.loadno = String(loadVal);
-        localMatchCount++;
-      }
-
-      // Explicitly map Trailer Type for the Dropdown (requires ID)
-      const trailerVal = getMatch(['trailortype', 'trailer']);
-      if (trailerVal && !manualFields.has("trailortype") && isFieldEmpty(updated.trailortype)) {
-        const trailer = data.trailors?.find(t => t.trailortype?.toLowerCase().includes(String(trailerVal).toLowerCase()));
-        if (trailer) {
-          updated.trailortype = trailer.id;
-        } else {
-          updated.trailortype = String(trailerVal);
-        }
-        localMatchCount++;
-      }
-
-      // 2. Map Addresses & Locations
-      const pickupAddr = getMatch(['rec_pickup_address', 'gpt_address_0', 'addresses', 'pickup_addr', 'shipper_address', 'origin_address', 'address', 'pickup_address']);
-      if (pickupAddr && !manualFields.has("pickup_address") && isFieldEmpty(updated.pickup_address)) {
-        updated.pickup_address = String(pickupAddr);
-        localMatchCount++;
-      }
-
-      const pickupLoc = getMatch(['shipper', 'ship_from', 'pickup_loc', 'origin', 'pickup_from']);
-      if (pickupLoc && !manualFields.has("pickup_from") && isFieldEmpty(updated.pickup_from)) {
-        const loc = data.locations?.find(l => l.name?.toLowerCase().includes(String(pickupLoc).toLowerCase()));
-        if (loc) { updated.pickup_from = loc.id; localMatchCount++; }
-      }
-
-      const deliveryAddr = getMatch(['rec_delivery_address', 'gpt_address_1', 'addresses', 'delivery_addr', 'consignee_address', 'destination_address', 'delivery_address']);
-      if (deliveryAddr && !manualFields.has("delivery_address") && isFieldEmpty(updated.delivery_address)) {
-        updated.delivery_address = String(deliveryAddr);
-        localMatchCount++;
-      }
-
-      const deliveryLoc = getMatch(['consignee', 'ship_to', 'delivery_loc', 'destination', 'delivery']);
-      if (deliveryLoc && !manualFields.has("delivery") && isFieldEmpty(updated.delivery)) {
-        const loc = data.locations?.find(l => l.name?.toLowerCase().includes(String(deliveryLoc).toLowerCase()));
-        if (loc) { updated.delivery = loc.id; localMatchCount++; }
-      }
-
-      // 3. Map Dates
-      const pickupDate = getMatch(['rec_pickup_date', 'gpt_date_pickup', 'pickup_date', 'pickupdate']);
-      if (pickupDate && !manualFields.has("pickupdate") && isFieldEmpty(updated.pickupdate)) {
-        updated.pickupdate = String(pickupDate);
-        localMatchCount++;
-      }
-
-      const deliveryDate = getMatch(['rec_delivery_date', 'gpt_date_delivery', 'delivery_date', 'deliverydate']);
-      if (deliveryDate && !manualFields.has("deliverydate") && isFieldEmpty(updated.deliverydate)) {
-        updated.deliverydate = String(deliveryDate);
-        localMatchCount++;
-      }
-
-      // Explicitly map Rate and Gross Amount (since they are not in the default formData keys)
-      const rateVal = getMatch(['rate', 'cost']);
-      if (rateVal && !manualFields.has("rate") && isFieldEmpty(updated.rate)) {
-        updated.rate = String(rateVal).replace(/[^\d.]/g, "");
-        localMatchCount++;
-      }
-
-      const grossVal = getMatch(['gross_amount', 'total_amount', 'grossamount']);
-      if (grossVal && !manualFields.has("gross_amount") && isFieldEmpty(updated.gross_amount)) {
-        updated.gross_amount = String(grossVal).replace(/[^\d.]/g, "");
-        localMatchCount++;
-      }
-
-      const currencyVal = getMatch(["currency", "currency_code", "charge_currency"]);
-      if (currencyVal && !manualFields.has("currency")) {
-        const normalizedCurrency = String(currencyVal).toUpperCase();
-        if (/\bUSD\b|US\s*\$|U\.S\.\s*DOLLAR/.test(normalizedCurrency)) updated.currency = "USD";
-        else if (/\bCAD\b|CA\s*\$|CANADIAN\s*DOLLAR/.test(normalizedCurrency)) updated.currency = "CAD";
-        else if (normalizedCurrency.trim() === "USD" || normalizedCurrency.trim() === "CAD") updated.currency = normalizedCurrency.trim();
-      }
-
-      // Explicitly map Commodity, Weight, and Unit (Handle specific unit mappings like LBS -> Pounds)
-      const commodityVal = getMatch(['commodity', 'product', 'freight_specifics']);
-      if (commodityVal && isFieldEmpty(updated.commodity)) {
-        updated.commodity = [String(commodityVal)];
-        localMatchCount++;
-      }
-
-      const weightVal = getMatch(['weight']);
-      if (weightVal && isFieldEmpty(updated.weight)) {
-        updated.weight = [String(weightVal).replace(/[^\d.]/g, "")];
-        localMatchCount++;
-      }
-
-      const unitVal = getMatch(['unit', 'weight_unit']);
-      if (unitVal && isFieldEmpty(updated.unit)) {
-        let uStr = String(unitVal).toUpperCase();
-        if (uStr.includes("LBS") || uStr.includes("POUND")) uStr = "Pounds";
-        else if (uStr.includes("KGS") || uStr.includes("KILOS")) uStr = "KGs";
-        else if (uStr.includes("TON")) uStr = "Tons";
-        updated.unit = [uStr];
-        localMatchCount++;
-      }
-
-      // 4. Final catch-all & Logic for Arrays/Numbers
-      Object.keys(updated).forEach(field => {
-        const isDefault = ["No", "Regular", "LTL", "Hazmat", "13", "0"].includes(String(updated[field]));
-        if (manualFields.has(field) || (!isFieldEmpty(updated[field]) && !isDefault && field !== 'loadno')) return;
-
-        const val = getMatch([field]);
-        if (val) {
-          if (Array.isArray(updated[field])) {
-            updated[field] = [String(val)];
-          } else if (!isNaN(prev[field]) && typeof prev[field] === 'number') {
-            updated[field] = String(val).replace(/[^\d.]/g, "");
-          } else {
-            updated[field] = String(val).substring(0, 300);
-          }
-          localMatchCount++;
-        }
+      const merged = { ...prev, ...mapped.formData };
+      manualFields.forEach((field) => {
+        merged[field] = prev[field];
       });
-
-      return updated;
+      return merged;
     });
 
-    // Update shipments state separately so the UI correctly reflects commodities
-    const commodityVal = getMatch(['commodity']);
-    const weightVal = getMatch(['weight']);
-    const unitVal = getMatch(['unit']);
-    const trailerVal = getMatch(['trailortype', 'trailer']);
-    
-    if ((commodityVal || weightVal || unitVal || trailerVal) && !manualFields.has("shipments")) {
-      setShipments(prevShipments => {
-        const updatedShipments = prevShipments.map((shipment, index) => index === 0 ? {
-          ...shipment,
-          commodity: [...(shipment.commodity || [])],
-          weight: [...(shipment.weight || [])],
-          unit: [...(shipment.unit || [])],
-        } : shipment);
-        if (commodityVal && (!showManualEntry || !updatedShipments[0].commodity?.some((value) => String(value).trim()))) {
-            updatedShipments[0].commodity = [String(commodityVal)];
-            localMatchCount++;
-        }
-        if (weightVal && (!showManualEntry || !updatedShipments[0].weight?.some((value) => String(value).trim()))) {
-            updatedShipments[0].weight = [String(weightVal)];
-            localMatchCount++;
-        }
-        if (unitVal && (!showManualEntry || !updatedShipments[0].unit?.some((value) => String(value).trim()))) {
-            updatedShipments[0].unit = [String(unitVal)];
-            localMatchCount++;
-        }
-        if (trailerVal && (!showManualEntry || !updatedShipments[0].trailortype)) {
-            updatedShipments[0].trailortype = String(trailerVal);
-            localMatchCount++;
-        }
-        return updatedShipments;
-      });
+    if (mapped.shipments && !manualFields.has("shipments")) {
+      setShipments(mapped.shipments);
     }
 
-    setTimeout(() => {
-        if (localMatchCount > 0) {
-          toast.success(`OCR processed successfully. Mapped ${localMatchCount} details.`);
-        } else {
-          toast.warning("OCR processed but no matching fields found.");
-        }
-    }, 500);
+    const mappedFieldCount = [
+      mapped.formData.loadno,
+      mapped.formData.broker_name,
+      mapped.formData.carrier_name,
+      mapped.formData.pickup_location_name || mapped.formData.pickup_from,
+      mapped.formData.pickup_address,
+      mapped.formData.delivery_location_name || mapped.formData.delivery,
+      mapped.formData.delivery_address,
+      mapped.formData.rate,
+    ].filter((val) => String(val || "").trim() !== "").length;
+
+    if (mappedFieldCount > 0) {
+      toast.success(`OCR processed successfully. Extracted ${mappedFieldCount} key details for review.`, {
+        toastId: "trip-ocr-status",
+      });
+    } else {
+      toast.warning("OCR processed, but no matching fields were detected. Review and enter manually.", {
+        toastId: "trip-ocr-status",
+      });
+    }
   };
 
   const confirmOcrCompany = () => {
@@ -818,7 +571,11 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
     );
     if (!selected) return;
     setManualFields((previous) => new Set(previous).add("company"));
-    setFormData((prev) => ({ ...prev, company: selected.company.company_name }));
+    setFormData((prev) => ({
+      ...prev,
+      company: selected.company.company_name,
+      account_id: selected.company.account_id ? String(selected.company.account_id) : prev.account_id,
+    }));
     setPendingCompanyMatch(null);
     setOcrCustomerNotice((prev) => prev.replace(/Company “[^”]+” was read but no similar company was found\. Select the correct company manually\.?\s*/g, ""));
     toast.success(`Company confirmed: ${selected.company.company_name}`);
@@ -826,8 +583,20 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
 
   const confirmOcrBroker = () => {
     if (!selectedOcrBrokerId) return;
-    setManualFields((previous) => new Set(previous).add("customer_id"));
-    setFormData((previous) => ({ ...previous, customer_id: String(selectedOcrBrokerId) }));
+    const selectedCustomer = (data.customers || []).find(
+      (item) => String(item.id) === String(selectedOcrBrokerId)
+    );
+    setManualFields((previous) => {
+      const next = new Set(previous);
+      next.add("customer_id");
+      if (selectedCustomer) next.add("broker_name");
+      return next;
+    });
+    setFormData((previous) => ({
+      ...previous,
+      customer_id: String(selectedOcrBrokerId),
+      broker_name: selectedCustomer ? getCustomerDisplayName(selectedCustomer) : previous.broker_name,
+    }));
   };
 
   useEffect(() => {
@@ -916,13 +685,16 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
     axios
       .get(`${BASE_URL}api/getOrderData`)
       .then((res) => {
-        setdata(res.data);
-        setFormData(prev => ({
+        const orderData = res?.data || {};
+        const tenant = resolveAuthenticatedCompany(orderData);
+        setdata(orderData);
+        setFormData((prev) => ({
           ...prev,
-          customerorderno: res && res.data.triprno,
-          loadno: (res && res.data.loadno) || prev.loadno,
+          customerorderno: prev.customerorderno || orderData.triprno || "",
+          loadno: prev.loadno || orderData.loadno || "",
+          company: prev.company || tenant.company || "",
+          account_id: prev.account_id || tenant.accountId || "",
         }));
-        console.log(res.data);
       })
       .catch((error) => seterror(error));
 
@@ -944,125 +716,138 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
 
 
 
-  const handleonSubmit = async (e) => {
-    e.preventDefault();
-    if (isSubmitting || (ocrResult && savedRecordId)) return;
-    if (!formData.company || !formData.customer_id || !formData.pickup_from || !formData.delivery) {
-      setSaveError("Company, broker/customer, pickup, and delivery are required before saving.");
-      toast.error("Complete the required company, customer, pickup, and delivery fields.");
+  const extractApiErrorMessage = (errorOrPayload, fallback) => {
+    const dataPayload = errorOrPayload?.response?.data || errorOrPayload || {};
+    if (typeof dataPayload.message === "string" && dataPayload.message.trim()) {
+      return dataPayload.message.trim();
+    }
+    if (dataPayload.errors && typeof dataPayload.errors === "object") {
+      const messages = Object.values(dataPayload.errors).filter(Boolean);
+      if (messages.length > 0) return messages.join(" ");
+    }
+    return fallback;
+  };
+
+  const submitTripRecord = async ({ assignAfterSave }) => {
+    if (submittingRef.current || isSubmitting) return;
+    if (assignAfterSave && savedRecordId) {
+      navigate(`/trips/assign/${savedRecordId}`);
       return;
     }
+    if (!assignAfterSave && ocrResult && savedRecordId) return;
+
+    const tenantFallback = resolveAuthenticatedCompany(data || {});
+    const canonicalForm = {
+      ...formData,
+      company: formData.company || tenantFallback.company || "",
+      account_id: formData.account_id || tenantFallback.accountId || "",
+    };
+
+    const validation = validateTripForSave(canonicalForm);
+    if (!validation.valid) {
+      setSaveError(validation.summaryMessage);
+      toast.error(validation.summaryMessage, {
+        toastId: "trip-save-error",
+        position: "top-right",
+        autoClose: 4000,
+        theme: "colored",
+      });
+      return;
+    }
+
+    submittingRef.current = true;
     setSaveError("");
     setIsSubmitting(true);
 
     const form = new FormData();
-
-    // 🔹 All normal fields
-    Object.keys(formData).forEach((key) => {
-      if (Array.isArray(formData[key])) {
-        formData[key].forEach((item) => {
-          form.append(`${key}[]`, item);
+    Object.keys(canonicalForm).forEach((key) => {
+      const value = canonicalForm[key];
+      if (Array.isArray(value)) {
+        value.forEach((item) => {
+          form.append(`${key}[]`, item ?? "");
         });
       } else {
-        form.append(key, formData[key]);
+        form.append(key, value ?? "");
       }
     });
 
-    // 🔹 REQUIRED BY BACKEND
-    form.append("userid", userdata.id);
+    form.append("userid", userdata?.id || "");
     form.append("mode", "LOG");
-
-    // 🔹 Stops
+    form.append("client_request_id", `trip-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     form.append("Location12", JSON.stringify(stops));
-
-    // 🔹 Shipments (FIXED)
     form.append("shipments", JSON.stringify(normalizeShipments()));
 
     try {
-      const response = await axios.post(
-        `${BASE_URL}api/create`,
-        form
-      );
-      setmessage(response.data.message);
-      setSavedRecordId(response.data.id);
+      const response = await axios.post(`${BASE_URL}api/create`, form);
+      const payload = response?.data || {};
+      if (payload.status !== true || !payload.id) {
+        const apiError = extractApiErrorMessage(
+          payload,
+          assignAfterSave
+            ? "The trip could not be saved or assigned. Review required fields before retrying."
+            : "The trip could not be saved. Review required fields before retrying."
+        );
+        setSaveError(apiError);
+        toast.error(apiError, {
+          toastId: "trip-save-error",
+          position: "top-right",
+          autoClose: 4000,
+          theme: "colored",
+        });
+        return;
+      }
+
+      const resolvedCustId = payload.customer_id;
+      const resolvedPickupId = payload.pickup_id ?? payload.pickup_from;
+      const resolvedDeliveryId = payload.delivery_id ?? payload.delivery;
+      setFormData((prev) => ({
+        ...prev,
+        company: canonicalForm.company,
+        account_id: payload.account_id ? String(payload.account_id) : canonicalForm.account_id,
+        customer_id: resolvedCustId ? String(resolvedCustId) : prev.customer_id,
+        pickup_from: resolvedPickupId ? String(resolvedPickupId) : prev.pickup_from,
+        delivery: resolvedDeliveryId ? String(resolvedDeliveryId) : prev.delivery,
+      }));
+      setmessage(payload.message);
+      setSavedRecordId(payload.id);
       setpopup(false);
-      toast.success("Successfully created", {
+      toast.success(payload.message || "Successfully created", {
+        toastId: "trip-save-success",
         position: "top-right",
         autoClose: 3000,
         theme: "colored",
       });
-      if (!ocrResult) navigate(-1);
+      if (assignAfterSave) {
+        navigate(`/trips/assign/${payload.id}`);
+      } else if (!ocrResult) {
+        navigate(-1);
+      }
     } catch (error) {
-      setSaveError("The trip could not be saved. Your entries are preserved. Check your connection before retrying.");
-      toast.error("Trip creation failed");
+      const fallbackMsg = assignAfterSave
+        ? "The trip could not be saved or assigned. Your entries are preserved. Check your connection before retrying."
+        : "The trip could not be saved. Your entries are preserved. Check your connection before retrying.";
+      const apiError = extractApiErrorMessage(error, fallbackMsg);
+      setSaveError(apiError);
+      toast.error(apiError, {
+        toastId: "trip-save-error",
+        position: "top-right",
+        autoClose: 4000,
+        theme: "colored",
+      });
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
 
+  const handleonSubmit = async (e) => {
+    e.preventDefault();
+    await submitTripRecord({ assignAfterSave: false });
+  };
+
   const handleSaveAndAssign = async (e) => {
     e.preventDefault();
-    if (savedRecordId) {
-      navigate(`/trips/assign/${savedRecordId}`);
-      return;
-    }
-    if (isSubmitting) return;
-    if (!formData.company || !formData.customer_id || !formData.pickup_from || !formData.delivery) {
-      setSaveError("Company, broker/customer, pickup, and delivery are required before saving.");
-      toast.error("Complete the required company, customer, pickup, and delivery fields.");
-      return;
-    }
-    setSaveError("");
-    setIsSubmitting(true);
-
-    const form = new FormData();
-    // Append regular fields
-    Object.keys(formData).forEach((key) => {
-      if (Array.isArray(formData[key])) {
-        formData[key].forEach((item) => form.append(`${key}[]`, item)); // Append arrays
-      } else {
-        form.append(key, formData[key]);
-      }
-    });
-    form.append("shipments", JSON.stringify(normalizeShipments()));
-
-    form.append("userid", userdata.id);
-    form.append("Location12", JSON.stringify(stops));
-    form.append("mode", "LOG");
-
-    try {
-      const response = await axios.post(
-        `${BASE_URL}api/create`,
-        form
-      );
-      setmessage(response.data.message);
-      toast.success("Successfully created", {
-        position: "top-right",
-        autoClose: 3000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-        progress: undefined,
-        theme: "colored",
-      });
-
-      navigate(`/trips/assign/${response.data.id}`);
-    } catch (error) {
-      setSaveError("The trip could not be saved or assigned. Your entries are preserved. Check your connection before retrying.");
-      toast.error("Trip creation failed", {
-        position: "top-right",
-        autoClose: 3000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-        progress: undefined,
-        theme: "colored",
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
+    await submitTripRecord({ assignAfterSave: true });
   };
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1077,6 +862,15 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
   );
   const selectedBrokerRecord = (data.customers || []).find(
     (customer) => String(customer.id) === String(formData.customer_id)
+  );
+  const selectedCarrierRecord = (data.carriers || []).find(
+    (carrier) => String(carrier.id) === String(formData.carriers)
+  );
+  const selectedPickupRecord = (data.locations || []).find(
+    (location) => String(location.id) === String(formData.pickup_from)
+  );
+  const selectedDeliveryRecord = (data.locations || []).find(
+    (location) => String(location.id) === String(formData.delivery)
   );
   const selectedTrailerRecord = (data.trailors || []).find(
     (trailer) => String(trailer.id) === String(formData.trailortype)
@@ -1101,25 +895,50 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
     ["MC number", broker?.mc_number || broker?.mc || broker?.mcnumber],
   ].filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== "");
   const tripSourceFields = {
-    "Trip reference": ["customerorderno"], "Load ID": ["loadno"], "Company / carrier": ["company"],
-    "Shipment type": ["shipmenttype"], "Load type": ["loadtype"], Salesperson: ["salesman"],
-    "Pickup date": ["pickupdate"], "Delivery date": ["deliverydate"],
-    Rate: ["rate"], Currency: ["currency"], "Gross amount": ["gross_amount"],
-    HST: ["hst", "hstamount"], CST: ["cst", "cstamount"], "Net amount": ["net_amount"],
-    "Pickup instructions": ["pickup_desc"], "Delivery instructions": ["delivery_desc"],
+    "Trip reference": ["customerorderno"],
+    "Load ID": ["loadno"],
+    "IFM Company": ["company"],
+    Broker: ["broker_name", "customer_id"],
+    Carrier: ["carrier_name", "carrier", "carriers"],
+    "Pickup facility": ["pickup_location_name", "pickup_from"],
+    "Pickup address": ["pickup_address"],
+    "Delivery facility": ["delivery_location_name", "delivery"],
+    "Delivery address": ["delivery_address"],
+    "Shipment type": ["shipmenttype"],
+    "Load type": ["loadtype"],
+    Salesperson: ["salesman"],
+    "Pickup date": ["pickupdate"],
+    "Delivery date": ["deliverydate"],
+    Rate: ["rate"],
+    Currency: ["currency"],
+    "Gross amount": ["gross_amount"],
+    HST: ["hst", "hstamount"],
+    CST: ["cst", "cstamount"],
+    "Net amount": ["net_amount"],
+    "Pickup instructions": ["pickup_desc"],
+    "Delivery instructions": ["delivery_desc"],
   };
-  const hasExtractedCurrency = flattenOcrFields(
-    ocrResult?.gpt_response?.structured_json || ocrResult?.data || {}
-  ).some((field) => field.label.toLowerCase().endsWith("currency") && String(field.value).trim());
+  const resolvedPickupFacility = selectedPickupRecord?.name || formData.pickup_location_name || "";
+  const resolvedDeliveryFacility = selectedDeliveryRecord?.name || formData.delivery_location_name || "";
+  const resolvedBrokerDisplay = formData.broker_name || getCustomerName(selectedBrokerRecord);
+  const resolvedCarrierDisplay = formData.carrier_name || formData.carrier || selectedCarrierRecord?.name || "";
+  const resolvedCurrencyDisplay = manualFields.has("currency") || ocrHasCurrency ? formData.currency : "";
+
   const tripReviewGroups = [
     { title: "Trip Overview", fields: [
       { label: "Trip reference", value: formData.customerorderno || data.triprno },
       { label: "Load ID", value: formData.loadno },
-      { label: "Company / carrier", value: formData.company },
+      { label: "IFM Company", value: formData.company },
+      { label: "Broker", value: resolvedBrokerDisplay },
+      { label: "Carrier", value: resolvedCarrierDisplay },
       { label: "Shipment type", value: formData.shipmenttype },
       { label: "Load type", value: formData.loadtype },
       { label: "Salesperson", value: formData.salesman },
+      { label: "Pickup facility", value: resolvedPickupFacility },
+      { label: "Pickup address", value: formData.pickup_address },
       { label: "Pickup date", value: formData.pickupdate },
+      { label: "Delivery facility", value: resolvedDeliveryFacility },
+      { label: "Delivery address", value: formData.delivery_address },
       { label: "Delivery date", value: formData.deliverydate },
     ] },
     { title: "Cargo & Equipment", fields: [
@@ -1133,7 +952,7 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
     ] },
     { title: "Rates & Charges", fields: [
       { label: "Rate", value: formData.rate },
-      { label: "Currency", value: manualFields.has("currency") || hasExtractedCurrency ? formData.currency : "" },
+      { label: "Currency", value: resolvedCurrencyDisplay },
       { label: "Gross amount", value: formData.gross_amount },
       { label: "HST", value: formData.hstamount },
       { label: "CST", value: formData.cstamount },
@@ -1146,7 +965,8 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
       { label: "Hazmat / handling notes", value: formData.frieghton },
     ] },
     { title: "Carrier Trip Assignment", fields: [
-      { label: "Carrier / company", value: formData.company },
+      { label: "Carrier", value: resolvedCarrierDisplay },
+      { label: "IFM Company", value: formData.company },
       { label: "Driver", value: "" },
       { label: "Truck", value: "" },
       { label: "Trailer assignment", value: "" },
@@ -1155,18 +975,42 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
     ] },
   ].map((group) => ({
     ...group,
-    fields: group.fields.map((field) => ({
-      ...field,
-      source: group.title === "Carrier Trip Assignment"
-        ? field.label === "Carrier / company"
-          ? (selectedCompanyRecord ? "IFM Record" : "Unverified")
-          : field.label === "Equipment type"
-            ? (selectedTrailerRecord ? "IFM Record" : "Unverified")
-            : "Manual"
-        : (tripSourceFields[field.label] || []).some((key) => manualFields.has(key)) ||
-          (group.title === "Cargo & Equipment" && manualFields.has("shipments"))
-          ? "Manual" : ocrResult ? "Unverified" : "Manual",
-    })),
+    fields: group.fields.map((field) => {
+      const isManuallyEdited =
+        (tripSourceFields[field.label] || []).some((key) => manualFields.has(key)) ||
+        (group.title === "Cargo & Equipment" && manualFields.has("shipments"));
+      const isVerifiedRecord =
+        (field.label === "IFM Company" && Boolean(selectedCompanyRecord || formData.company)) ||
+        (field.label === "Broker" && Boolean(selectedBrokerRecord)) ||
+        (field.label === "Carrier" && Boolean(selectedCarrierRecord)) ||
+        (field.label === "Pickup facility" && Boolean(selectedPickupRecord)) ||
+        (field.label === "Delivery facility" && Boolean(selectedDeliveryRecord)) ||
+        (field.label === "Equipment type" && Boolean(selectedTrailerRecord));
+      const hasUncertainRole =
+        (field.label === "Broker" && ocrVerification.broker === "Needs Verification") ||
+        (field.label === "Carrier" && ocrVerification.carrier === "Needs Verification") ||
+        (field.label === "Rate" && !String(field.value || "").trim()) ||
+        (field.label === "Currency" && !String(field.value || "").trim());
+
+      return {
+        ...field,
+        source: isManuallyEdited
+          ? "Manual"
+          : isVerifiedRecord
+          ? "IFM Record"
+          : ocrResult && String(field.value || "").trim()
+          ? hasUncertainRole
+            ? "Unverified"
+            : "PDF Extracted"
+          : ocrResult
+          ? "Unverified"
+          : "Manual",
+        needsReview:
+          hasUncertainRole ||
+          (["Load ID", "IFM Company", "Broker", "Carrier", "Pickup facility", "Pickup address", "Delivery facility", "Delivery address", "Rate", "Currency"].includes(field.label) &&
+            !String(field.value || "").trim()),
+      };
+    }),
   }));
   const tripReviewStops = stops.map((stop) => ({
     type: stop.stoptype,
@@ -1181,8 +1025,8 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
     contactPhone: stop.contactPhone,
     reference: stop.reference || stop.refno,
     instructions: stop.instructions || stop.notes,
-    source: manualFields.has("stops") ? "Manual" : "Unverified",
-    needsReview: !stop.address || stop.stoptype === "Type not identified",
+    source: manualFields.has("stops") ? "Manual" : stop.name && stop.address ? "PDF Extracted" : "Unverified",
+    needsReview: !stop.address || !stop.name || stop.stoptype === "Type not identified",
   }));
 
   return (
@@ -1214,28 +1058,101 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
             id="trip-review"
             title="Trip Review"
             sourceFile={ocrFile}
-            groups={tripReviewGroups}
-            stops={tripReviewStops}
-            extraFields={flattenOcrFields(ocrResult?.gpt_response?.structured_json || ocrResult?.data || {})}
+            companySection={{
+              title: "IFM Company (Authenticated Tenant)",
+              status: formData.company ? "Authenticated" : "Needs Selection",
+              fields: [
+                { label: "IFM Company", value: formData.company, source: selectedCompanyRecord ? "IFM Record" : "Manual", needsReview: !formData.company },
+                { label: "Account ID", value: formData.account_id, source: formData.account_id ? "IFM Record" : "Manual", needsReview: false },
+              ],
+              options: data.company_data || [],
+              selectedValue: formData.company,
+              onSelect: (value) => {
+                const matched = (data.company_data || []).find((c) => c.company_name === value);
+                setManualFields((previous) => new Set(previous).add("company"));
+                setFormData((prev) => ({
+                  ...prev,
+                  company: value,
+                  account_id: matched?.account_id ? String(matched.account_id) : prev.account_id,
+                }));
+              },
+              notice: "Resolved from your authenticated IFM tenant account. External Brokers and Carriers never overwrite your IFM company.",
+            }}
             broker={{
               title: "Broker Information",
-              status: selectedBrokerRecord ? "Matched" : ocrBrokerCandidates.length > 1 ? "Multiple Matches / Confirm" : ocrBrokerCandidates.length === 1 ? "Match Requires Confirmation" : "No Match",
+              status: ocrVerification.broker || (selectedBrokerRecord ? "Matched" : resolvedBrokerDisplay ? "New Broker (Created on Save)" : "Missing"),
               ocrFields: Object.entries(ocrBrokerInfo || {}).map(([key, value]) => ({
                 label: key === "mcNumber" ? "MC Number" : key.replace(/([A-Z])/g, " $1").replace(/^./, (letter) => letter.toUpperCase()),
                 value,
                 source: "PDF Extracted",
+                needsReview: key === "name" && ocrVerification.broker === "Needs Verification",
               })),
               candidates: ocrBrokerCandidates.map(({ id, name }) => ({ id, name })),
               selectedId: selectedOcrBrokerId,
               onSelect: setSelectedOcrBrokerId,
               onConfirm: confirmOcrBroker,
+              allowManualSelect: true,
+              allOptions: (data.customers || [])
+                .map((customer) => ({ id: customer.id, name: getCustomerDisplayName(customer) }))
+                .filter((opt) => opt.name),
+              currentCustomerId: formData.customer_id,
+              onChangeCustomerId: (val) => {
+                const selectedCustomer = (data.customers || []).find((item) => String(item.id) === String(val));
+                setManualFields((previous) => {
+                  const next = new Set(previous);
+                  next.add("customer_id");
+                  if (selectedCustomer) next.add("broker_name");
+                  return next;
+                });
+                setFormData((prev) => ({
+                  ...prev,
+                  customer_id: val,
+                  broker_name: selectedCustomer ? getCustomerDisplayName(selectedCustomer) : prev.broker_name,
+                }));
+              },
               record: selectedBrokerRecord,
               recordFields: brokerDetails(selectedBrokerRecord).map(([label, value]) => ({ label, value, source: "IFM Record" })),
               notice: selectedBrokerRecord
-                ? "The selected IFM broker/customer profile is shown separately. OCR will not modify this record."
-                : "Select and confirm an existing IFM record when appropriate. No broker profile is created or changed by scanning.",
+                ? "Matched IFM broker/customer record. Carrier remains separate."
+                : resolvedBrokerDisplay
+                ? `Broker "${resolvedBrokerDisplay}" is ready to be saved/created automatically or linked to an existing IFM record.`
+                : "Select an existing IFM broker/customer or enter the extracted Broker name in Edit Information.",
             }}
-            persistenceNotice="The current create API stores stop type and location/address, but does not persist OCR stop appointments, contacts, references, time zones, or instructions."
+            carrier={{
+              title: "Carrier Information",
+              status: ocrVerification.carrier || (resolvedCarrierDisplay ? "PDF Extracted" : "Missing"),
+              fields: [
+                {
+                  label: "Carrier Name",
+                  value: resolvedCarrierDisplay,
+                  source: selectedCarrierRecord ? "IFM Record" : manualFields.has("carrier_name") ? "Manual" : "PDF Extracted",
+                  needsReview: !resolvedCarrierDisplay || ocrVerification.carrier === "Needs Verification",
+                },
+                ...(ocrCarrierInfo?.mcNumber ? [{ label: "Carrier MC Number", value: ocrCarrierInfo.mcNumber, source: "PDF Extracted", needsReview: false }] : []),
+                ...(ocrCarrierInfo?.contact ? [{ label: "Carrier Contact", value: ocrCarrierInfo.contact, source: "PDF Extracted", needsReview: false }] : []),
+                ...(ocrCarrierInfo?.phone ? [{ label: "Carrier Phone", value: ocrCarrierInfo.phone, source: "PDF Extracted", needsReview: false }] : []),
+                ...(ocrCarrierInfo?.email ? [{ label: "Carrier Email", value: ocrCarrierInfo.email, source: "PDF Extracted", needsReview: false }] : []),
+              ],
+              notice: selectedCarrierRecord
+                ? "Matched to an existing IFM carrier record."
+                : "Carrier is tracked independently from IFM Company and Broker.",
+            }}
+            customerSection={{
+              title: "Customer",
+              status: formData.customer_name && formData.customer_name !== resolvedBrokerDisplay ? "PDF Extracted" : resolvedBrokerDisplay ? "Same as Broker" : "Not specified",
+              fields: [
+                {
+                  label: "Customer Name",
+                  value: formData.customer_name || resolvedBrokerDisplay,
+                  source: manualFields.has("customer_name") ? "Manual" : selectedBrokerRecord ? "IFM Record" : "PDF Extracted",
+                  needsReview: !formData.customer_name && !resolvedBrokerDisplay,
+                },
+              ],
+            }}
+            groups={tripReviewGroups}
+            stops={tripReviewStops}
+            extraFields={flattenOcrFields(ocrResult?.normalized || ocrResult?.gpt_response?.structured_json || ocrResult?.data || {})}
+            persistenceNotice="IFM Company, Broker, Carrier, Pickup & Delivery Facilities/Addresses, Load #, Rate, and Stops are persisted when saving."
             savedRecordId={savedRecordId || undefined}
             savedLink={savedRecordId ? `/trips/assign/${savedRecordId}` : undefined}
             savedLinkLabel="Assign trip"
@@ -1252,7 +1169,18 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
             </button>
           </div>
         )}
-        {showManualEntry && <EntryFormGuide kind="trip" values={formData} onReview={() => setpopup(true)} />}
+        {showManualEntry && (
+          <EntryFormGuide
+            kind="trip"
+            values={{
+              ...formData,
+              customer_id: formData.customer_id || formData.broker_name || formData.customer_name,
+              pickup_from: formData.pickup_from || (formData.pickup_location_name && formData.pickup_address ? formData.pickup_location_name : ""),
+              delivery: formData.delivery || (formData.delivery_location_name && formData.delivery_address ? formData.delivery_location_name : ""),
+            }}
+            onReview={() => setpopup(true)}
+          />
+        )}
         {/* Small boxes (Stat box) */}
         <div className="row" hidden={!showManualEntry} style={!showManualEntry ? { display: "none" } : undefined}>
           <div className="col-md-12 col-xs-12">
@@ -1435,6 +1363,57 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                             <option key={customer.id} value={customer.id}>{getCustomerName(customer)}</option>
                           ))}
                         </select>
+                        <div style={{ marginTop: 8 }}>
+                          <label htmlFor="broker_name">Broker Name (Extracted / New Broker)</label>
+                          <input
+                            type="text"
+                            className="form-control"
+                            id="broker_name"
+                            name="broker_name"
+                            placeholder="Enter Broker Name"
+                            value={formData.broker_name || ""}
+                            onChange={handleInputChange}
+                          />
+                        </div>
+                        <div style={{ marginTop: 8 }}>
+                          <label htmlFor="carriers">Carrier (IFM Record)</label>
+                          <select
+                            className="form-control"
+                            id="carriers"
+                            name="carriers"
+                            value={formData.carriers || ""}
+                            onChange={handleInputChange}
+                          >
+                            <option value="">Select Carrier (optional)</option>
+                            {data.carriers?.map((carrierItem) => (
+                              <option key={carrierItem.id} value={carrierItem.id}>{carrierItem.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div style={{ marginTop: 8 }}>
+                          <label htmlFor="carrier_name">Carrier Name (Assigned Carrier)</label>
+                          <input
+                            type="text"
+                            className="form-control"
+                            id="carrier_name"
+                            name="carrier_name"
+                            placeholder="Enter Carrier Name"
+                            value={formData.carrier_name || formData.carrier || ""}
+                            onChange={handleInputChange}
+                          />
+                        </div>
+                        <div style={{ marginTop: 8 }}>
+                          <label htmlFor="customer_name">Customer Name (if different from Broker)</label>
+                          <input
+                            type="text"
+                            className="form-control"
+                            id="customer_name"
+                            name="customer_name"
+                            placeholder="Optional Customer Name"
+                            value={formData.customer_name || ""}
+                            onChange={handleInputChange}
+                          />
+                        </div>
                         {selectedBrokerRecord && (
                           <div className="well well-sm" aria-label="Selected broker details" style={{ marginTop: 10, marginBottom: 0 }}>
                             <strong>{getCustomerName(selectedBrokerRecord)} details</strong>
@@ -1475,7 +1454,7 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                           value={formData.loadtype}
                           onChange={handleInputChange}
                         >
-                          <option> Select Load type</option>
+                          <option value="">Select Load type</option>
                           <option value="FTL">FTL</option>
                           <option value="LTL">LTL</option>
                           <option value="single">Single </option>
@@ -1740,11 +1719,26 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                     onChange={handleInputChange}
                     name="pickup_from"
                   >
-                    <option>Select Pickup Location </option>
+                    <option value="">Select Pickup Location</option>
                     {data.locations?.map((item) => (
-                      <option value={item.id}>{item.name}</option>
+                      <option key={item.id} value={item.id}>{item.name}</option>
                     ))}
                   </select>
+                </div>
+              </div>
+              <div className="col-md-12 col-xs-12 pull pull-left">
+                <div className="form-group">
+                  <label htmlFor="pickup_location_name">Pickup Facility Name</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    id="pickup_location_name"
+                    name="pickup_location_name"
+                    placeholder="Enter Pickup Facility Name"
+                    autoComplete="off"
+                    value={formData.pickup_location_name || ""}
+                    onChange={handleInputChange}
+                  />
                 </div>
               </div>
               <div className="col-md-12 col-xs-12 pull pull-left">
@@ -1851,11 +1845,26 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                     value={formData.delivery}
                     onChange={handleInputChange}
                   >
-                    <option>Select Drop Location</option>
+                    <option value="">Select Drop Location</option>
                     {data.locations?.map((item) => (
-                      <option value={item.id}>{item.name}</option>
+                      <option key={item.id} value={item.id}>{item.name}</option>
                     ))}
                   </select>
+                </div>
+              </div>
+              <div className="col-md-12 col-xs-12 pull pull-left">
+                <div className="form-group">
+                  <label htmlFor="delivery_location_name">Delivery Facility Name</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    id="delivery_location_name"
+                    name="delivery_location_name"
+                    placeholder="Enter Delivery Facility Name"
+                    autoComplete="off"
+                    value={formData.delivery_location_name || ""}
+                    onChange={handleInputChange}
+                  />
                 </div>
               </div>
               <div className="col-md-12 col-xs-12 pull pull-left">
@@ -2971,7 +2980,27 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                 </button>
               </div>
               <div className="modal-body">
+                <div className="well well-sm" aria-label="Trip save summary" style={{ marginBottom: 12 }}>
+                  <strong>Summary before saving</strong>
+                  <dl className="row" style={{ margin: "6px 0 0" }}>
+                    <dt className="col-sm-3">IFM Company</dt>
+                    <dd className="col-sm-9">{formData.company || "Not selected"}</dd>
+                    <dt className="col-sm-3">Load #</dt>
+                    <dd className="col-sm-9">{formData.loadno || "Not specified"}</dd>
+                    <dt className="col-sm-3">Broker</dt>
+                    <dd className="col-sm-9">{resolvedBrokerDisplay || "Not specified"}</dd>
+                    <dt className="col-sm-3">Carrier</dt>
+                    <dd className="col-sm-9">{resolvedCarrierDisplay || "Not specified"}</dd>
+                    <dt className="col-sm-3">Pickup</dt>
+                    <dd className="col-sm-9">{[resolvedPickupFacility, formData.pickup_address].filter(Boolean).join(" — ") || "Not specified"}</dd>
+                    <dt className="col-sm-3">Delivery</dt>
+                    <dd className="col-sm-9">{[resolvedDeliveryFacility, formData.delivery_address].filter(Boolean).join(" — ") || "Not specified"}</dd>
+                    <dt className="col-sm-3">Rate</dt>
+                    <dd className="col-sm-9">{formData.rate ? `${formData.rate} ${resolvedCurrencyDisplay || ""}`.trim() : "Not specified"}</dd>
+                  </dl>
+                </div>
                 <Distancepopup
+                  key={`${formData.pickup_address}|${formData.delivery_address}|${stops.length}`}
                   closePopup={() => setpopup(false)}
                   places1={formData.pickup_address}
                   places2={formData.delivery_address}

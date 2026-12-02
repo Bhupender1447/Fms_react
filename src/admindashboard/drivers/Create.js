@@ -192,20 +192,48 @@ const Createdrivers = () => {
   };
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    const fname = String(formData.fname || '').trim();
+    const lname = String(formData.lname || '').trim();
+    const phone = String(formData.phone || '').trim();
+    const email = String(formData.email || '').trim();
+
+    if (!fname || !lname) {
+      const msg = 'First name and Last name are required.';
+      setmessage({ status: 'error', message: msg });
+      toast.error(msg);
+      return;
+    }
+    if (!phone && !email) {
+      const msg = 'Please enter at least a Phone number or Email address.';
+      setmessage({ status: 'error', message: msg });
+      toast.error(msg);
+      return;
+    }
+
     setIsSubmitting(true);
     const data = new FormData();
 
     for (const [key, value] of Object.entries(formData)) {
-      data.append(key, value);
+      if (value !== null && value !== undefined) {
+        data.append(key, value);
+      }
     }
 
     try {
-      const response = await axios.post(`${BASE_URL}api/createdrivers`, data);
-      setmessage(response.data);
-      toast.success("Driver created successfully!");
+      const response = await axios.post(`${BASE_URL}api/createdrivers`, data, { withCredentials: true });
+      const payload = response.data || {};
+      setmessage(payload);
+      if (payload.status === 'success' || payload.status === true) {
+        toast.success(payload.message || "Driver created successfully!");
+      } else {
+        toast.error(payload.message || "Driver could not be created.");
+      }
     } catch (error) {
-      console.error('Error submitting form', error);
-      toast.error("Error submitting form. Please try again.");
+      const errPayload = error.response?.data || {};
+      const errMsg = errPayload.message || "Error submitting form. Please try again.";
+      setmessage({ status: 'error', message: errMsg });
+      toast.error(errMsg);
     } finally {
       setIsSubmitting(false);
     }

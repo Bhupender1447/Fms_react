@@ -18,7 +18,6 @@ const DriverLogin = () => {
     axios.post(`${BASE_URL}api/driver_login`, formData)
       .then(res => {
         let loginRes = res.data;
-        console.log(loginRes);
         if (loginRes.status === "success") {
           let data = {
             name: loginRes.username,
