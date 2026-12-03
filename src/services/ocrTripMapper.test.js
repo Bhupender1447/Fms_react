@@ -1,8 +1,10 @@
 import {
   mapOcrResponseToTripState,
+  normalizeTimeHHMM,
   resolveAuthenticatedCompany,
   validateTripForSave,
 } from "./ocrTripMapper";
+import { mergeEntityOcrFields } from "./entityOcrHelper";
 
 const baseReferenceData = {
   company_data: [
@@ -216,5 +218,59 @@ describe("ocrTripMapper", () => {
     const resolved = resolveAuthenticatedCompany(baseReferenceData);
     expect(resolved.company).toBe(" ISOVIA Technology Solutions Inc.");
     expect(resolved.accountId).toBe("1");
+  });
+
+  test("normalizes pickup/delivery appointment times to 24h HH:MM and sets appointment flags", () => {
+    expect(normalizeTimeHHMM("8:30 AM")).toBe("08:30");
+    expect(normalizeTimeHHMM("2:45 PM - 4:00 PM EST")).toBe("14:45");
+    expect(normalizeTimeHHMM("0930 HRS")).toBe("09:30");
+
+    const mapped = mapOcrResponseToTripState({
+      ocrResponse: {
+        status: true,
+        gpt_response: {
+          structured_json: {
+            loadno: "99011",
+            broker_name: "Freightmate Inc.",
+            carrier_name: "SAMHIL LOGISTICS INC",
+            pickup_from: "BAYTECH PLASTIC PRODUCTS",
+            pickup_address: "1000 WYEVALLEY ROAD, MIDLAND, ON L4R 1Y9",
+            pickupdate: "2026-12-10",
+            pickuptime: "8:30 AM",
+            delivery: "HAYWARD CANADA",
+            delivery_address: "2880 PLYMOUTH DRIVE, OAKVILLE, ON L6H 5R4",
+            deliverydate: "2026-12-11",
+            deliverytime: "3:15 PM",
+          },
+        },
+      },
+      referenceData: baseReferenceData,
+      currentFormData: { appt: "NO", dappointment: "" },
+    });
+
+    expect(mapped.formData.pickuptime).toBe("08:30");
+    expect(mapped.formData.deliverytime).toBe("15:15");
+    expect(mapped.formData.dappointment).toBe("YES");
+    expect(mapped.formData.appt).toBe("YES");
+    expect(mapped.verification.appointment).toBe("YES");
+  });
+
+  test("mergeEntityOcrFields prioritizes normalized payload for driver, truck, and trailer without overwriting manual values", () => {
+    const { updated, matchCount } = mergeEntityOcrFields(
+      { fname: "Manual", lname: "", documentno: "", expiarydate: "" },
+      {
+        normalized: {
+          fname: "Ignored",
+          lname: "Gill",
+          documentno: "DL998877",
+          expiarydate: "2028-05-20",
+        },
+      }
+    );
+    expect(matchCount).toBe(3);
+    expect(updated.fname).toBe("Manual");
+    expect(updated.lname).toBe("Gill");
+    expect(updated.documentno).toBe("DL998877");
+    expect(updated.expiarydate).toBe("2028-05-20");
   });
 });

@@ -129,6 +129,32 @@ const normalizeWeightUnit = (val) => {
   return cleanText(val);
 };
 
+export const normalizeTimeHHMM = (val) => {
+  const raw = cleanText(val);
+  if (!raw) return "";
+  // Extract first time token from ranges or timezone suffixes (e.g. "8:00 AM - 12:00 PM EST")
+  const colonMatch = raw.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?\b/i);
+  if (colonMatch) {
+    let hours = parseInt(colonMatch[1], 10);
+    const minutes = parseInt(colonMatch[2], 10);
+    const meridiem = (colonMatch[3] || "").toUpperCase();
+    if (meridiem === "PM" && hours < 12) hours += 12;
+    if (meridiem === "AM" && hours === 12) hours = 0;
+    if (hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59) {
+      return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+    }
+  }
+  const militaryMatch = raw.match(/\b(\d{2})(\d{2})\s*(?:HRS|H|AM|PM|EST|EDT|CST|CDT|PST|PDT|MST|MDT|AST|NST)?\b/i);
+  if (militaryMatch) {
+    const hours = parseInt(militaryMatch[1], 10);
+    const minutes = parseInt(militaryMatch[2], 10);
+    if (hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59) {
+      return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+    }
+  }
+  return "";
+};
+
 const inferRoleFromRawText = (entityName, rawText) => {
   const needle = String(entityName || "").trim().toLowerCase().replace(/\s+/g, " ");
   const hay = String(rawText || "").toLowerCase().replace(/[^\S\r\n]+/g, " ");
@@ -216,7 +242,7 @@ const normalizeStopItem = (stop) => {
     location: address || name,
     address,
     date: cleanText(stop.date || stop.stop_date || stop.arrival_date),
-    time: cleanText(stop.time || stop.stop_time || stop.arrival_time),
+    time: normalizeTimeHHMM(stop.time || stop.stop_time || stop.arrival_time),
     timezone: cleanText(stop.timezone || stop.time_zone),
     appointmentWindow: cleanText(stop.appointment_window || stop.appointmentWindow),
     contactName: cleanText(stop.contact_name || stop.contact),
@@ -381,7 +407,7 @@ export const mapOcrResponseToTripState = ({
   const pickupDate = cleanText(
     normalized?.pickup?.date || gptData.pickupdate || gptData.pickup_date || firstPickupStop?.date
   );
-  const pickupTime = cleanText(
+  const pickupTime = normalizeTimeHHMM(
     normalized?.pickup?.time || gptData.pickuptime || gptData.pickup_time || firstPickupStop?.time
   );
   const pickupRefno = cleanText(normalized?.pickup?.reference || gptData.pickup_refno || firstPickupStop?.reference);
@@ -403,7 +429,7 @@ export const mapOcrResponseToTripState = ({
   const deliveryDate = cleanText(
     normalized?.delivery?.date || gptData.deliverydate || gptData.delivery_date || lastDeliveryStop?.date
   );
-  const deliveryTime = cleanText(
+  const deliveryTime = normalizeTimeHHMM(
     normalized?.delivery?.time || gptData.deliverytime || gptData.delivery_time || lastDeliveryStop?.time
   );
   const deliveryRefno = cleanText(
@@ -595,6 +621,21 @@ export const mapOcrResponseToTripState = ({
   setIfAllowed("delivery_refno", deliveryRefno);
   setIfAllowed("delivery_desc", deliveryDesc);
 
+  const normalizedApptFlag = cleanText(
+    normalized?.dappointment || gptData.dappointment || gptData.appt
+  ).toUpperCase();
+  const hasAppointment =
+    normalizedApptFlag === "YES" ||
+    normalizedApptFlag === "Y" ||
+    Boolean(pickupTime || deliveryTime) ||
+    (/\b(appt|appointment)\b/i.test(rawText) && normalizedApptFlag !== "NO");
+  if (!manualFields.has("dappointment")) {
+    updated.dappointment = hasAppointment ? "YES" : cleanText(updated.dappointment) || "NO";
+  }
+  if (!manualFields.has("appt")) {
+    updated.appt = hasAppointment ? "YES" : cleanText(updated.appt) || "NO";
+  }
+
   // Load, PO, Financials, Equipment
   if (loadno && !manualFields.has("loadno")) {
     updated.loadno = loadno;
@@ -681,6 +722,7 @@ export const mapOcrResponseToTripState = ({
       ? "New Location (Created on Save)"
       : "Needs Verification",
     financials: effectiveRate && currency ? "PDF Extracted" : "Needs Verification",
+    appointment: hasAppointment ? "YES" : "Not detected",
     roleSwapped,
   };
 

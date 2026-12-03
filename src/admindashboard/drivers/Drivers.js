@@ -1,8 +1,9 @@
 import { createDriverRequest, driverProfileRequest, loadDriverRoster, updateDriverStatusRequest } from './driverRosterApi';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
-import { FiArrowLeft, FiArrowRight, FiGrid, FiLayers, FiLock, FiPlus, FiRefreshCw, FiX } from 'react-icons/fi';
+import { FiArrowLeft, FiArrowRight, FiGrid, FiLayers, FiLock, FiPlus, FiRefreshCw, FiUpload, FiX } from 'react-icons/fi';
 import { Alert, Button, EmptyState, Input, Select } from '../../design-system/components';
+import { mergeEntityOcrFields, scanEntityDocument } from '../../services/entityOcrHelper';
 
 import DriverCard from './DriverCard';
 import DispatchWorkspace from './DispatchWorkspace';
@@ -44,6 +45,8 @@ export function DriverCommandCenter({ drivers = null, loading = false, error = '
   const [addErrors, setAddErrors] = useState({});
   const [addSubmitError, setAddSubmitError] = useState('');
   const [isCreating, setIsCreating] = useState(false);
+  const [driverOcrFile, setDriverOcrFile] = useState(null);
+  const [isDriverOcrLoading, setIsDriverOcrLoading] = useState(false);
   const createGate = useRef(false);
   const listRef = useRef(null);
   const cardRefs = useRef({});
@@ -131,9 +134,41 @@ export function DriverCommandCenter({ drivers = null, loading = false, error = '
   const openAddForm = () => {
     if (!canCreate || !leaveGuard.current()) return;
     setNewDriver(EMPTY_NEW_DRIVER);
+    setDriverOcrFile(null);
     setAddErrors({});
     setAddSubmitError('');
     setShowAddDriver(true);
+  };
+
+  const handleDriverOcrScan = async () => {
+    if (!driverOcrFile || isDriverOcrLoading) {
+      toast.warning('Choose a driver licence or document file first.');
+      return;
+    }
+    setIsDriverOcrLoading(true);
+    try {
+      const responseData = await scanEntityDocument(
+        driverOcrFile,
+        'driver',
+        'Extract driver licence details: fname, lname, documentno, issuestate, expiarydate (YYYY-MM-DD), address1, city, state, zip, country, phone, email.'
+      );
+      setNewDriver(prev => {
+        const { updated, matchCount } = mergeEntityOcrFields(prev, responseData, {
+          documentno: ['licence', 'license', 'dl_number'],
+          expiarydate: ['expiry_date', 'license_expiry_date'],
+        });
+        if (matchCount > 0) {
+          toast.success(`OCR extracted ${matchCount} driver fields.`, { toastId: 'dcc-driver-ocr-ok' });
+        } else {
+          toast.warning('OCR scanned the document but found no matching empty fields.', { toastId: 'dcc-driver-ocr-empty' });
+        }
+        return updated;
+      });
+    } catch (ocrErr) {
+      toast.error(ocrErr.message || 'Driver document OCR failed.', { toastId: 'dcc-driver-ocr-err' });
+    } finally {
+      setIsDriverOcrLoading(false);
+    }
   };
 
   const handleCreateSubmit = async (event) => {
@@ -192,6 +227,18 @@ export function DriverCommandCenter({ drivers = null, loading = false, error = '
           <Button variant="secondary" aria-label="Close Add Driver form" disabled={isCreating} onClick={() => setShowAddDriver(false)}><FiX aria-hidden="true" /></Button>
         </div>
         {addSubmitError && <Alert tone="danger" title="Could not add driver">{addSubmitError}</Alert>}
+        <div className="dcc-add-ocr" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginBottom: 14, padding: '10px 12px', borderRadius: 8, background: '#f8fafc', border: '1px dashed #cbd5e1' }}>
+          <input
+            type="file"
+            accept=".pdf,image/*"
+            disabled={isCreating || isDriverOcrLoading}
+            aria-label="Upload driver licence or document for OCR"
+            onChange={e => setDriverOcrFile(e.target.files?.[0] || null)}
+          />
+          <Button type="button" variant="secondary" disabled={!driverOcrFile || isCreating || isDriverOcrLoading} onClick={handleDriverOcrScan}>
+            <FiUpload aria-hidden="true" />{isDriverOcrLoading ? 'Scanning document...' : 'Scan Licence / Doc (OCR)'}
+          </Button>
+        </div>
         <form onSubmit={handleCreateSubmit} noValidate>
           <div className="dcc-add-grid">
             <Input id="dcc-add-fname" label="First name *" required value={newDriver.fname} error={addErrors.fname} disabled={isCreating} onChange={e => setNewDriver(c => ({ ...c, fname: e.target.value }))} />

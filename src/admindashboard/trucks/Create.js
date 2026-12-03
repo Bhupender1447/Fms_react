@@ -4,7 +4,7 @@ import { BASE_URL } from '../../config';
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { getOcrErrorMessage, getOcrResponseErrorMessage } from '../../services/ocrErrors';
+import { mergeEntityOcrFields, scanEntityDocument } from '../../services/entityOcrHelper';
 
 
 const Createtrucks = () => {
@@ -68,21 +68,6 @@ const Createtrucks = () => {
 
   const [selectedFile, setSelectedFile] = useState(null);
 
-  // OCR Logic
-  const flattenObject = (obj, prefix = "", res = {}) => {
-    for (let key in obj) {
-      const value = obj[key];
-      const newKey = prefix ? `${prefix}_${key}` : key;
-
-      if (typeof value === "object" && value !== null) {
-        flattenObject(value, newKey, res);
-      } else {
-        res[newKey.toLowerCase()] = String(value);
-      }
-    }
-    return res;
-  };
-
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isOcrLoading, setIsOcrLoading] = useState(false);
 
@@ -93,74 +78,28 @@ const Createtrucks = () => {
     }
 
     setIsOcrLoading(true);
-
-    const ocrData = new FormData();
-    ocrData.append("file", selectedFile);
-    ocrData.append("module_type", "truck");
-    ocrData.append("prompt", `Extract truck details into strict JSON exactly matching these keys: {"name":"Company/Owner Name","plateno":"Plate number","unitno":"Unit number","vin":"VIN","make":"Make/Brand","model":"Model","year":"Year","country":"Country","state":"State","color":"Color","weight":"Weight","length":"Length"}. Return ONLY JSON.`);
-
     try {
-      const response = await axios.post(
-        `${BASE_URL}OCRController/simple_openai_process`,
-        ocrData,
-        { withCredentials: true }
+      const responseData = await scanEntityDocument(
+        selectedFile,
+        "truck",
+        `Extract truck details into strict JSON exactly matching these keys: {"name":"Company/Owner Name","plateno":"Plate number","unitno":"Unit number","vin":"VIN","make":"Make/Brand","model":"Model","year":"Year","country":"Country","state":"State","color":"Color","weight":"Weight","length":"Length","registration_expiry":"YYYY-MM-DD","insurance_expiry":"YYYY-MM-DD","safety_expiry":"YYYY-MM-DD","ifta_expiry":"YYYY-MM-DD"}. Return ONLY JSON.`
       );
-
-      if (response.data.success) {
-        let matchCount = 0;
-        const gptData = response.data.gpt_response?.structured_json || {};
-        const ocrDataRaw = response.data.data || {};
-        const flatOCR = flattenObject(ocrDataRaw);
-        const flatGPT = flattenObject(gptData);
-
-        const combinedSource = { ...flatOCR, ...flatGPT };
-
-        setFormData(prev => {
-          const updated = { ...prev };
-          const sourceKeys = Object.keys(combinedSource);
-
-          const isFieldEmpty = (val) => {
-            if (val === null || val === undefined) return true;
-            const s = String(val).trim();
-            if (s === "") return true;
-            return false;
-          };
-
-          const getMatch = (synonyms) => {
-            const key = sourceKeys.find(k => synonyms.some(s => {
-              const kLower = k.toLowerCase();
-              const sLower = s.toLowerCase();
-              return kLower === sLower || kLower === `gpt_${sLower}` || kLower.includes(sLower);
-            }));
-            return key ? combinedSource[key] : null;
-          };
-
-          // Final catch-all for mapping
-          Object.keys(updated).forEach(field => {
-            if (!isFieldEmpty(updated[field])) return;
-
-            const val = getMatch([field]);
-            if (val) {
-              updated[field] = String(val);
-              matchCount++;
-            }
-          });
-
-          if (matchCount > 0) {
-            toast.success(`OCR processed successfully. Mapped ${matchCount} details.`);
-          } else {
-            toast.warning("OCR processed but no matching fields found.");
-          }
-
-          return updated;
+      setFormData(prev => {
+        const { updated, matchCount } = mergeEntityOcrFields(prev, responseData, {
+          plateno: ['plate_number', 'plate'],
+          unitno: ['unit_number', 'truck_unit'],
+          state: ['province'],
         });
-
-      } else {
-        toast.error(getOcrResponseErrorMessage(response));
-      }
+        if (matchCount > 0) {
+          toast.success(`OCR processed successfully. Mapped ${matchCount} details.`);
+        } else {
+          toast.warning("OCR processed but no matching fields found.");
+        }
+        return updated;
+      });
     } catch (err) {
-      console.error("Truck OCR request failed:", err.response?.status || err.message);
-      toast.error(getOcrErrorMessage(err, "Error processing OCR"));
+      console.error("Truck OCR request failed:", err.message);
+      toast.error(err.message || "Error processing OCR");
     } finally {
       setIsOcrLoading(false);
     }

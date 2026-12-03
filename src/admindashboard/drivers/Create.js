@@ -3,7 +3,7 @@ import React, { useState } from 'react'
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { BASE_URL } from '../../config';
-import { getOcrErrorMessage, getOcrResponseErrorMessage } from '../../services/ocrErrors';
+import { mergeEntityOcrFields, scanEntityDocument } from '../../services/entityOcrHelper';
 
 const Createdrivers = () => {
   const [message, setmessage] = useState();
@@ -53,124 +53,34 @@ const Createdrivers = () => {
 
 
 
-  // OCR Logic
-  const flattenObject = (obj, prefix = "", res = {}) => {
-    for (let key in obj) {
-      const value = obj[key];
-      const newKey = prefix ? `${prefix}_${key}` : key;
-
-      if (typeof value === "object" && value !== null) {
-        flattenObject(value, newKey, res);
-      } else {
-        res[newKey.toLowerCase()] = String(value);
-      }
-    }
-    return res;
-  };
-
   const handleFileChange2 = async () => {
-    const file = selectedFile;
-    if (!file) {
-      alert("Please select a file first");
+    if (!selectedFile) {
+      toast.warning("Please select a file first");
       return;
     }
 
     setIsOcrLoading(true);
-
-    const ocrData = new FormData();
-    ocrData.append("file", file);
-    ocrData.append("module_type", "driver");
-    ocrData.append(
-      "prompt",
-      `Extract driver details into strict JSON exactly matching these keys: {"fname":"First name","lname":"Last name","documentno":"Licence number","address1":"Address line 1","city":"City","state":"State/Province","zip":"Zip","country":"Country","dob":"DOB (YYYY-MM-DD)","expiarydate":"Expiry (YYYY-MM-DD)","issuedate":"Issue date (YYYY-MM-DD)","medical":"Medical due (YYYY-MM-DD)","sex":"Gender"}. Return ONLY JSON.`
-    );
-
     try {
-      const response = await axios.post(
-        `${BASE_URL}OCRController/simple_openai_process`,
-        ocrData,
-        {
-          withCredentials: true,
-        }
+      const responseData = await scanEntityDocument(
+        selectedFile,
+        "driver",
+        `Extract driver details into strict JSON exactly matching these keys: {"fname":"First name","lname":"Last name","documentno":"Licence number","address1":"Address line 1","city":"City","state":"State/Province","zip":"Zip","country":"Country","dob":"DOB (YYYY-MM-DD)","expiarydate":"Expiry (YYYY-MM-DD)","issuedate":"Issue date (YYYY-MM-DD)","medical":"Medical due (YYYY-MM-DD)","phone":"Phone","email":"Email"}. Return ONLY JSON.`
       );
-
-      if (response.data.success) {
-        let matchCount = 0;
-        const gptData = response.data.gpt_response?.structured_json || {};
-        const ocrDataRaw = response.data.data || {};
-        const flatOCR = flattenObject(ocrDataRaw);
-
-        // --- UNIVERSAL MAPPING SOURCE GENERATION ---
-        const combinedSource = { ...flatOCR };
-
-        // 1. Support legacy synonym paths (gpt_name_0, rec_field, etc.)
-        if (gptData.names) gptData.names.forEach((n, i) => combinedSource[`gpt_name_${i}`] = n);
-        if (gptData.addresses) gptData.addresses.forEach((a, i) => combinedSource[`gpt_address_${i}`] = a);
-        if (gptData.dates) Object.entries(gptData.dates).forEach(([k, v]) => combinedSource[`gpt_date_${k}`] = v);
-        if (gptData.numbers) Object.entries(gptData.numbers).forEach(([k, v]) => combinedSource[`gpt_number_${k}`] = v);
-        if (gptData.records?.[0]) {
-          Object.entries(gptData.records[0]).forEach(([k, v]) => combinedSource[`rec_${k}`] = String(v));
+      setFormData(prev => {
+        const { updated, matchCount } = mergeEntityOcrFields(prev, responseData, {
+          documentno: ['licence', 'license', 'dl_number'],
+          expiarydate: ['expiry_date', 'license_expiry_date'],
+        });
+        if (matchCount > 0) {
+          toast.success(`OCR processed successfully. Mapped ${matchCount} details.`);
+        } else {
+          toast.warning("OCR processed but no matching fields found.");
         }
-
-        // 2. Recursive flattening of everything in GPT response for maximum resilience
-        const flatGPT = flattenObject(gptData);
-        Object.entries(flatGPT).forEach(([k, v]) => {
-          combinedSource[`gpt_${k}`] = String(v);
-        });
-
-
-        setFormData(prev => {
-          const updated = { ...prev };
-          const sourceKeys = Object.keys(combinedSource);
-
-          const isFieldEmpty = (val) => {
-            if (val === null || val === undefined) return true;
-            const s = String(val).trim();
-            if (s === "") return true;
-            if (Array.isArray(val)) return val.length === 0 || (val.length === 1 && String(val[0]).trim() === "");
-            return false;
-          };
-
-          const getMatch = (synonyms) => {
-            const key = sourceKeys.find(k => synonyms.some(s => {
-              const kLower = k.toLowerCase();
-              const sLower = s.toLowerCase();
-              return kLower === sLower || kLower === `gpt_${sLower}` || kLower.includes(sLower);
-            }));
-            return key ? combinedSource[key] : null;
-          };
-
-          // Final catch-all for any other empty fields
-          Object.keys(updated).forEach(field => {
-            if (!isFieldEmpty(updated[field])) return;
-
-            let val = getMatch([field]);
-            
-            // Legacy fallbacks for backwards compatibility
-            if (!val && field === 'documentno') val = getMatch(['licence', 'license']);
-            
-            if (val) {
-              updated[field] = String(val);
-              matchCount++;
-            }
-          });
-
-          if (matchCount > 0) {
-            toast.success(`OCR processed successfully. Mapped ${matchCount} details.`);
-          } else {
-            toast.warning("OCR processed but no matching fields found.");
-          }
-
-          return updated;
-        });
-
-      } else {
-        toast.error(getOcrResponseErrorMessage(response));
-      }
-
+        return updated;
+      });
     } catch (error) {
-      console.error("Driver OCR request failed:", error.response?.status || error.message);
-      toast.error(getOcrErrorMessage(error, "Error processing OCR"));
+      console.error("Driver OCR request failed:", error.message);
+      toast.error(error.message || "Error processing OCR");
     } finally {
       setIsOcrLoading(false);
     }
