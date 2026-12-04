@@ -173,10 +173,13 @@ const Update = () => {
   }
 
   useEffect(() => {
-    axios.get(`${BASE_URL}api/getOrderData`)
+    axios.get(`${BASE_URL}api/getOrderData`, { withCredentials: true })
       .then(res => {
-        setdata(res.data)
-        setFormData(prev => ({ ...prev, customerorderno: res && res.data.orderno }))
+        setdata(res.data || {});
+        setFormData(prev => ({
+          ...prev,
+          customerorderno: prev.customerorderno || (res.data && res.data.orderno) || ""
+        }));
       })
       .catch(error => seterror(error))
   }, [])
@@ -189,7 +192,7 @@ const Update = () => {
       }
       return fallback;
     };
-    axios.get(`${BASE_URL}api/updateorder/${id}`)
+    axios.get(`${BASE_URL}api/updateorder/${id}`, { withCredentials: true })
       .then(res => {
         const fetchedData = res.data?.data?.product_data || {};
         setFormData({
@@ -241,6 +244,43 @@ const Update = () => {
       .catch(error => seterror(error))
 
   }, [id])
+
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
+  const [emailForm, setEmailForm] = useState({ to: "", cc: "", subject: "", message: "" });
+  const [sendingEmail, setSendingEmail] = useState(false);
+
+  const handleOpenEmailModal = () => {
+    const selectedCust = (data.customers || []).find((c) => String(c.id) === String(formData.customer_id));
+    setEmailForm({
+      to: selectedCust?.email || "",
+      cc: "",
+      subject: `Order Dispatch / Load Confirmation — ${formData.loadno || formData.customerorderno || `#${id}`}`,
+      message: `Please find the details for Load #${formData.loadno || formData.customerorderno || id} (${formData.pickup_address || ''} -> ${formData.delivery_address || ''}).`,
+    });
+    setEmailModalOpen(true);
+  };
+
+  const handleSendOrderEmail = async (e) => {
+    e.preventDefault();
+    if (!emailForm.to.trim()) {
+      toast.error("Please enter a recipient email address.");
+      return;
+    }
+    setSendingEmail(true);
+    try {
+      const res = await axios.post(`${BASE_URL}api/orders/${id}/send-email`, emailForm, { withCredentials: true });
+      if (res.data?.status) {
+        toast.success(res.data.message || "Order email sent.");
+        setEmailModalOpen(false);
+      } else {
+        toast.error(res.data?.message || "Failed to send order email.");
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to send order email.");
+    } finally {
+      setSendingEmail(false);
+    }
+  };
 
   const [ocrRaw, setOcrRaw] = useState(null);
   const [ocrFile, setOcrFile] = useState(null);
@@ -453,7 +493,7 @@ const Update = () => {
       const errorMsg = error.response?.data?.message || error.message || 'Error updating order';
       toast.error(errorMsg);
       console.error('Error:', error);
-      throw error;
+      return null;
     }
   }
 
@@ -526,11 +566,17 @@ const Update = () => {
                           <label htmlFor="store">Company</label>
                           <select className="form-control" id="company" name="company" value={formData.company} onChange={handleInputChange}>
                             <option value="">Select Company</option>
+                            {formData.company &&
+                              !(data.company_data || []).some(
+                                (item) => String(item.company_name || "").trim().toLowerCase() === String(formData.company || "").trim().toLowerCase()
+                              ) && (
+                                <option value={formData.company}>{formData.company}</option>
+                              )}
                             {data.company_data?.map(item => (<option key={item.company_name} value={item.company_name}>{item.company_name}</option>))}
                           </select>
                         </div>
                       </div>
-                      <input type="hidden" name="customerorderno" value={data && data.orderno} />
+                      <input type="hidden" name="customerorderno" value={formData.customerorderno || (data && data.orderno) || ""} />
                       <div className="col-md-6 col-xs-12">
                         <div className="form-group">
                           <label htmlFor="store">Shipment Type</label>
@@ -808,10 +854,74 @@ const Update = () => {
           </div>
           <div className="text-center">
             <button type="submit" className="btn btn-primary">Save</button>
+            <button type="button" className="btn btn-info" style={{ marginLeft: '10px' }} onClick={handleOpenEmailModal}>Send Email (SMTP)</button>
             <a href="/orders/" className="btn btn-warning" style={{ marginLeft: '10px' }}>Back</a>
           </div>
         </section>
       </form>
+
+      {emailModalOpen && (
+        <div className="modal d-block" style={{ backgroundColor: 'rgba(0,0,0,0.45)', zIndex: 1050 }}>
+          <div className="modal-dialog">
+            <div className="modal-content">
+              <div className="modal-header">
+                <h5 className="modal-title">Send Order Email (Load #{formData.loadno || id})</h5>
+                <button type="button" className="btn-close" onClick={() => setEmailModalOpen(false)} />
+              </div>
+              <form onSubmit={handleSendOrderEmail}>
+                <div className="modal-body">
+                  <div className="form-group mb-2">
+                    <label>To Email(s)</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="dispatch@example.com, broker@example.com"
+                      value={emailForm.to}
+                      onChange={(e) => setEmailForm((p) => ({ ...p, to: e.target.value }))}
+                      required
+                    />
+                  </div>
+                  <div className="form-group mb-2">
+                    <label>CC Email(s) (optional)</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="optional@example.com"
+                      value={emailForm.cc}
+                      onChange={(e) => setEmailForm((p) => ({ ...p, cc: e.target.value }))}
+                    />
+                  </div>
+                  <div className="form-group mb-2">
+                    <label>Subject</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={emailForm.subject}
+                      onChange={(e) => setEmailForm((p) => ({ ...p, subject: e.target.value }))}
+                      required
+                    />
+                  </div>
+                  <div className="form-group mb-2">
+                    <label>Message Note</label>
+                    <textarea
+                      className="form-control"
+                      rows={3}
+                      value={emailForm.message}
+                      onChange={(e) => setEmailForm((p) => ({ ...p, message: e.target.value }))}
+                    />
+                  </div>
+                </div>
+                <div className="modal-footer">
+                  <button type="button" className="btn btn-secondary" onClick={() => setEmailModalOpen(false)}>Cancel</button>
+                  <button type="submit" className="btn btn-primary" disabled={sendingEmail}>
+                    {sendingEmail ? 'Sending...' : 'Send Order Email'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

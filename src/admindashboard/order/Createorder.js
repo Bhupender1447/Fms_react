@@ -455,7 +455,7 @@ Return ONLY valid JSON:
 
   useEffect(() => {
     axios
-      .get(`${BASE_URL}api/getOrderData`)
+      .get(`${BASE_URL}api/getOrderData`, { withCredentials: true })
       .then((res) => {
         const orderData = res?.data || {};
         const tenant = resolveAuthenticatedCompany(orderData);
@@ -464,6 +464,9 @@ Return ONLY valid JSON:
           ...prev,
           customerorderno: prev.customerorderno || orderData.orderno || "",
           loadno: prev.loadno || orderData.loadno || "",
+          pickup_refno: prev.pickup_refno || orderData.orderno || "",
+          delivery_refno: prev.delivery_refno || orderData.orderno || "",
+          scaleticketno: prev.scaleticketno || orderData.triprno || "",
           company: prev.company || tenant.company || "",
           account_id: prev.account_id || tenant.accountId || "",
         }));
@@ -1004,7 +1007,7 @@ Return ONLY valid JSON:
                           value={formData.loadtype}
                           onChange={handleInputChange}
                         >
-                          <option> Select Load type</option>
+                          <option value="">Select Load type</option>
                           <option value="FTL">FTL</option>
                           <option value="LTL">LTL</option>
                           <option value="single">Single </option>
@@ -1036,8 +1039,9 @@ Return ONLY valid JSON:
                           value={formData.salesman}
                           onChange={handleInputChange}
                         >
+                          <option value="">Select Salesman</option>
                           {data.customers?.map((item) => (
-                            <option value={item.id}>{item.name}</option>
+                            <option key={item.id} value={item.id}>{item.name}</option>
                           ))}
                         </select>
                       </div>
@@ -1050,11 +1054,7 @@ Return ONLY valid JSON:
                           className="form-control"
                           id="scaleticketno"
                           name="scaleticketno"
-                          value={
-                            formData.scaleticketno
-                              ? formData.scaleticketno
-                              : data && data.triprno
-                          }
+                          value={formData.scaleticketno ?? ""}
                           onChange={handleInputChange}
                         />
                       </div>
@@ -1067,11 +1067,7 @@ Return ONLY valid JSON:
                           className="form-control"
                           id="loadno"
                           name="loadno"
-                          value={
-                            formData.loadno
-                              ? formData.loadno
-                              : (data && data.loadno) || ""
-                          }
+                          value={formData.loadno ?? ""}
                           onChange={handleInputChange}
                         />
                       </div>
@@ -1324,13 +1320,8 @@ Return ONLY valid JSON:
                     type="text"
                     className="form-control"
                     id="pickup_refno"
-                    value={
-                      formData.pickup_refno !== undefined
-                        ? formData.pickup_refno
-                        : data && data.orderno
-                          ? data.orderno
-                          : "ISV_TRIP-1230"
-                    }
+                    name="pickup_refno"
+                    value={formData.pickup_refno ?? ""}
                     onChange={handleInputChange}
                   />
                 </div>
@@ -1438,11 +1429,7 @@ Return ONLY valid JSON:
                     id="delivery_refno"
                     name="delivery_refno"
                     autoComplete="off"
-                    value={
-                      formData.delivery_refno
-                        ? formData.delivery_refno
-                        : data && data.orderno
-                    }
+                    value={formData.delivery_refno ?? ""}
                     onChange={handleInputChange}
                   />
                 </div>

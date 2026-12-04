@@ -35,7 +35,7 @@ const Driverpaylist = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const response = await axios.get(`${BASE_URL}api/getdriverpay`);
+        const response = await axios.get(`${BASE_URL}api/getdriverpay`, { withCredentials: true });
         console.log(response.data);
         const data = Array.isArray(response.data) ? response.data : [];
         setPayrollData(data);
@@ -69,11 +69,25 @@ const Driverpaylist = () => {
     }
   };
 
+  const formatDriverName = (entry) => {
+    const joined = [entry?.driver_fname, entry?.driver_lname]
+      .filter((v) => v && String(v).trim().toLowerCase() !== 'null')
+      .map((v) => String(v).trim())
+      .join(' ');
+    if (joined) return joined;
+    if (entry?.driver_name && String(entry.driver_name).trim().toLowerCase() !== 'null null') {
+      return entry.driver_name;
+    }
+    return entry?.driver_id && String(entry.driver_id) !== '0'
+      ? `Driver #${entry.driver_id}`
+      : 'Unassigned';
+  };
+
   const handleFilter = () => {
     let filtered = Array.isArray(payrollData) ? payrollData : [];
     if (searchName) {
       filtered = filtered.filter(entry =>
-        (`${entry.driver_fname} ${entry.driver_lname}`).toLowerCase().includes(searchName.toLowerCase())
+        formatDriverName(entry).toLowerCase().includes(searchName.toLowerCase())
       );
     }
     if (searchRate) {
@@ -116,7 +130,7 @@ const Driverpaylist = () => {
 
     filteredData.forEach(entry => {
       const rowData = [
-        `${entry.driver_fname} ${entry.driver_lname}`,
+        formatDriverName(entry),
         entry.accountno || 'N/A',
         entry.payment_method || 'N/A',
         entry.company || 'N/A',
@@ -175,6 +189,7 @@ const Driverpaylist = () => {
                 <th>Trip ID</th>
                 <th>Load #</th>
                 <th>Driver</th>
+                <th>Miles</th>
                 <th>Pay Basis</th>
                 <th>Gross</th>
                 <th>Deductions</th>
@@ -191,6 +206,7 @@ const Driverpaylist = () => {
                     <td><strong>{s.tms_trip_id}</strong></td>
                     <td>{s.loadno || '—'}</td>
                     <td>{s.driver_name || `Driver #${s.driver_user_id || ''}`}</td>
+                    <td>{Number(s.distance_miles || 0) > 0 ? `${Number(s.distance_miles).toFixed(1)} mi` : '—'}</td>
                     <td>{s.pay_type} @ {s.pay_rate}</td>
                     <td>{s.currency} {Number(s.gross_amount || 0).toFixed(2)}</td>
                     <td>{s.currency} {Number(s.deductions || 0).toFixed(2)}</td>
@@ -201,6 +217,17 @@ const Driverpaylist = () => {
                       </span>
                     </td>
                     <td>
+                      {s.settlement_status !== 'PAID' && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-secondary me-1"
+                          disabled={settlementBusyId === s.id}
+                          onClick={() => handleSettlementAction(s.id, 'recalculate')}
+                          title="Recalculate gross/net from trip distance and driver pay rate"
+                        >
+                          Recalc
+                        </button>
+                      )}
                       {s.settlement_status === 'READY' && settlementCaps.canIssue !== false && (
                         <button
                           type="button"
@@ -226,7 +253,7 @@ const Driverpaylist = () => {
                   </tr>
                 ))}
               {settlements.filter((s) => settlementFilter === 'ALL' || s.settlement_status === settlementFilter).length === 0 && (
-                <tr><td colSpan="9" className="text-center text-muted py-3">No settlements in {settlementFilter} queue.</td></tr>
+                <tr><td colSpan="10" className="text-center text-muted py-3">No settlements in {settlementFilter} queue.</td></tr>
               )}
             </tbody>
           </table>
@@ -273,8 +300,9 @@ const Driverpaylist = () => {
             <th>Company</th>
             <th>Pickup Address</th>
             <th>Delivery Address</th>
-            <th onClick={() => handleSort('deliver_date')} style={{ cursor: 'pointer' }}>Delivery Date {sortField === 'deliver_date' ? (sortOrder === 'asc' ? '↑' : '↓') : ''}</th>
+            <th>Delivery Date</th>
             <th>Delivery Time</th>
+            <th>Miles</th>
             <th onClick={() => handleSort('rate')} style={{ cursor: 'pointer' }}>Rate {sortField === 'rate' ? (sortOrder === 'asc' ? '↑' : '↓') : ''}</th>
             <th>Trailer Type</th>
             <th>Action</th>
@@ -284,7 +312,7 @@ const Driverpaylist = () => {
           {filteredData.length > 0 ? (
             filteredData.map((entry, index) => (
               <tr key={index}>
-                <td>{`${entry.driver_fname} ${entry.driver_lname}`}</td>
+                <td>{formatDriverName(entry)}</td>
                 <td>{entry.accountno || 'N/A'}</td>
                 <td>{entry.payment_method || 'N/A'}</td>
                 <td>{entry.company || 'N/A'}</td>
@@ -292,6 +320,7 @@ const Driverpaylist = () => {
                 <td>{entry.delivery_address || 'N/A'}</td>
                 <td>{entry.deliver_date || 'N/A'}</td>
                 <td>{entry.deliverytime || 'N/A'}</td>
+                <td>{Number(entry.distance || 0) > 0 ? `${Number(entry.distance).toFixed(1)} mi` : '—'}</td>
                 <td>{entry.rate || 'N/A'}</td>
                 <td>{entry.trailortype || 'N/A'}</td>
                 <td> {entry.tmsTriptId && <Link to={`/tripviewer/${entry.tmsTriptId}`} className="btn btn-primary  btn-xs">

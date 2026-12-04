@@ -3,37 +3,142 @@ import axios from "axios";
 import { BASE_URL } from "../../config";
 import AssignForm from "./AssignForm";
 
+const DOC_TYPES = [
+  "Commercial Invoice",
+  "Bill of Lading",
+  "Packing List",
+  "Certificate of Origin",
+  "Customs Invoice (B3 / CI1)",
+  "POD",
+  "BOL",
+  "Other",
+];
+
+const PaperThumb = ({ doc, onPreview }) => {
+  const [blobUrl, setBlobUrl] = useState(null);
+  const [mime, setMime] = useState("");
+  const [failed, setFailed] = useState(false);
+
+  const needsAuth =
+    Boolean(doc.requires_auth) ||
+    String(doc.custom_paper || "").includes("maps/trip/document/");
+
+  useEffect(() => {
+    let active = true;
+    let createdUrl = null;
+    setFailed(false);
+    setBlobUrl(null);
+    if (!doc.custom_paper || !needsAuth) return undefined;
+
+    axios
+      .get(doc.custom_paper, { responseType: "blob", withCredentials: true })
+      .then((res) => {
+        if (!active) return;
+        const type = res.data?.type || "";
+        setMime(type);
+        createdUrl = URL.createObjectURL(res.data);
+        setBlobUrl(createdUrl);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+
+    return () => {
+      active = false;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [doc.custom_paper, needsAuth]);
+
+  const src = needsAuth ? blobUrl : doc.custom_paper;
+  const isPdf =
+    mime.includes("pdf") ||
+    String(doc.custom_paper || "").toLowerCase().endsWith(".pdf");
+
+  if (!doc.custom_paper) return <span className="text-muted small">—</span>;
+  if (failed) {
+    return (
+      <a
+        href={doc.custom_paper}
+        target="_blank"
+        rel="noreferrer"
+        className="btn btn-outline-secondary btn-sm"
+      >
+        Open
+      </a>
+    );
+  }
+  if (needsAuth && !src) {
+    return <span className="text-muted small">Loading...</span>;
+  }
+  if (isPdf) {
+    return (
+      <button
+        type="button"
+        className="btn btn-outline-primary btn-sm"
+        onClick={() => onPreview(src, true, doc)}
+      >
+        View PDF
+      </button>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={doc.type || "Paperwork"}
+      style={{
+        width: "60px",
+        height: "60px",
+        objectFit: "cover",
+        cursor: "pointer",
+        borderRadius: "4px",
+        border: "1px solid #dee2e6",
+      }}
+      onClick={() => onPreview(src, false, doc)}
+    />
+  );
+};
+
 const CustomPaperwork = () => {
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const defaultUserId =
+    (typeof window !== "undefined" &&
+      (localStorage.getItem("user_id") || localStorage.getItem("id"))) ||
+    "1";
+
   const [paperworkList, setPaperworkList] = useState([]);
   const [formData, setFormData] = useState({
-    id: "", // update
+    id: "",
     driver_id: "",
     broker_id: "",
-    forward_date: "",
-    upload_date: "",
-    user_id: "",
-    custom_paper: null, // file
+    forward_date: todayStr,
+    upload_date: todayStr,
+    user_id: defaultUserId,
+    custom_paper: null,
     trip_id: "",
-    type: "", // new
+    type: "",
   });
   const [showModal, setShowModal] = useState(false);
   const [isUpdate, setIsUpdate] = useState(false);
   const [brokers, setBrokers] = useState([]);
-  const [previewImage, setPreviewImage] = useState(null);
+  const [previewState, setPreviewState] = useState({ url: null, isPdf: false, doc: null });
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [drivers, setDrivers] = useState([]);
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [trips, setTrips] = useState([]);
   const [selectedTripFilter, setSelectedTripFilter] = useState("");
-
+  const [sourceFilter, setSourceFilter] = useState("ALL");
   const [selectedTripId, setSelectedTripId] = useState(null);
+  const [selectedDoc, setSelectedDoc] = useState(null);
+  const [ocrLoading, setOcrLoading] = useState(false);
+  const [ocrStatus, setOcrStatus] = useState("");
 
   const fetchDrivers = async () => {
     try {
-      const res = await axios.get(`${BASE_URL}api/fetchdriversProductData`);
-      const data = res.data;
-      if (Array.isArray(data)) {
-        setDrivers(data);
+      const res = await axios.get(`${BASE_URL}api/fetchdriversProductData`, {
+        withCredentials: true,
+      });
+      if (Array.isArray(res.data)) {
+        setDrivers(res.data);
       }
     } catch (err) {
       console.error("Error fetching drivers:", err);
@@ -42,52 +147,54 @@ const CustomPaperwork = () => {
 
   const fetchTrips = async () => {
     try {
-      const res = await axios.get(`${BASE_URL}api/tipsfetchProductData/1`);
-      setTrips(res.data || []);
+      const res = await axios.get(`${BASE_URL}api/tipsfetchProductData/1`, {
+        withCredentials: true,
+      });
+      setTrips(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error("Error fetching trips:", err);
     }
   };
 
-  useEffect(() => {
-    fetchDrivers();
-    fetchPaperworks(); // existing paperwork fetch
-    fetchTrips();
-  }, []);
-
-  const onClose = () => {
-    setShowAssignModal(false);
-
-  }
-
-  // Fetch list
   const fetchPaperworks = async () => {
     try {
-      const res = await axios.get(`${BASE_URL}api/listCustompapers`);
+      const res = await axios.get(`${BASE_URL}api/listCustompapers`, {
+        withCredentials: true,
+      });
       const data = res.data;
-      if (data.status === "success") setPaperworkList(data.data || []);
+      if (data?.status === "success") {
+        setPaperworkList(Array.isArray(data.data) ? data.data : []);
+      }
     } catch (err) {
-      console.error(err);
+      console.error("Error fetching paperwork:", err);
     }
   };
+
   const fetchBrokers = async () => {
     try {
-      const res = await axios.get(`${BASE_URL}api/listBrokers`);
+      const res = await axios.get(`${BASE_URL}api/listBrokers`, {
+        withCredentials: true,
+      });
       const data = res.data;
-      if (data.status === "success") {
-        setBrokers(data.data || []); // data.data should be array of brokers
+      if (data?.status === "success") {
+        setBrokers(Array.isArray(data.data) ? data.data : []);
       }
     } catch (err) {
       console.error("Error fetching brokers:", err);
     }
   };
 
-
   useEffect(() => {
-    fetchPaperworks();
-    fetchBrokers();
     fetchDrivers();
+    fetchPaperworks();
+    fetchTrips();
+    fetchBrokers();
   }, []);
+
+  const onClose = () => {
+    setShowAssignModal(false);
+    setSelectedDoc(null);
+  };
 
   const handleChange = (e) => {
     const { name, value, files } = e.target;
@@ -97,51 +204,136 @@ const CustomPaperwork = () => {
     }));
   };
 
-  const handleTripFilterChange = (e) => {
-    setSelectedTripFilter(e.target.value);
-  };
-
   const resetForm = () => {
     setFormData({
       id: "",
       driver_id: "",
       broker_id: "",
-      forward_date: "",
-      upload_date: "",
-      user_id: "",
+      forward_date: todayStr,
+      upload_date: todayStr,
+      user_id: defaultUserId,
       custom_paper: null,
       trip_id: "",
       type: "",
     });
+    setOcrStatus("");
     setIsUpdate(false);
   };
 
-  // Add / Update
+  const handleOcrScan = async () => {
+    if (!formData.custom_paper || !(formData.custom_paper instanceof File)) {
+      alert("Please select a file first, then click Scan with OCR.");
+      return;
+    }
+    setOcrLoading(true);
+    setOcrStatus("Scanning document with OCR...");
+    try {
+      const fd = new FormData();
+      fd.append("file", formData.custom_paper);
+      fd.append("module_type", "custom_paperwork");
+      fd.append(
+        "prompt",
+        'Extract customs/trip paperwork details into JSON with exact keys: {"document_type":"e.g. Commercial Invoice, Bill of Lading, Packing List, Certificate of Origin, Customs Invoice (B3 / CI1), POD, BOL","trip_id":"Trip ID like PTV_... or ISV_...","load_number":"Load number","order_number":"Order reference","broker_name":"Customs broker company name","driver_name":"Driver full name","upload_date":"YYYY-MM-DD","pars_paps_number":"PARS or PAPS or transaction number","port_of_entry":"Port of entry"}. Return ONLY JSON.'
+      );
+      const res = await axios.post(
+        `${BASE_URL}OCRController/simple_openai_process`,
+        fd,
+        { withCredentials: true }
+      );
+      const extracted = res.data?.gpt_response?.structured_json || {};
+      if (!res.data?.success || !Object.keys(extracted).length) {
+        setOcrStatus(res.data?.error || "OCR completed but no structured fields matched.");
+        return;
+      }
+
+      const rawDocType = String(extracted.document_type || "").toLowerCase();
+      const matchedType =
+        DOC_TYPES.find((t) => rawDocType && t.toLowerCase().includes(rawDocType)) ||
+        (rawDocType.includes("b3") || rawDocType.includes("ci1") || rawDocType.includes("custom")
+          ? "Customs Invoice (B3 / CI1)"
+          : rawDocType.includes("lading") || rawDocType.includes("bol")
+            ? "Bill of Lading"
+            : rawDocType.includes("pod") || rawDocType.includes("delivery")
+              ? "POD"
+              : rawDocType.includes("packing")
+                ? "Packing List"
+                : rawDocType.includes("origin")
+                  ? "Certificate of Origin"
+                  : rawDocType.includes("invoice")
+                    ? "Commercial Invoice"
+                    : "");
+
+      const brokerName = String(extracted.broker_name || "").trim().toLowerCase();
+      const matchedBroker = brokerName
+        ? brokers.find((b) => String(b.Broker || "").toLowerCase().includes(brokerName) || brokerName.includes(String(b.Broker || "").toLowerCase()))
+        : null;
+
+      const driverName = String(extracted.driver_name || "").trim().toLowerCase();
+      const matchedDriver = driverName
+        ? drivers.find((d) => {
+            const full = `${d.fname || ""} ${d.lname || ""}`.trim().toLowerCase();
+            return full && (full.includes(driverName) || driverName.includes(full));
+          })
+        : null;
+
+      const tripNeedles = [extracted.trip_id, extracted.load_number, extracted.order_number]
+        .filter(Boolean)
+        .map((s) => String(s).trim().toLowerCase());
+      const matchedTrip = tripNeedles.length
+        ? trips.find((t) =>
+            [t.id, t.tmsTriptId, t.loadno, t.customer_orderno]
+              .filter(Boolean)
+              .some((v) => tripNeedles.some((n) => String(v).toLowerCase() === n || String(v).toLowerCase().includes(n)))
+          )
+        : null;
+
+      const dateMatch = String(extracted.upload_date || "").match(/\d{4}-\d{2}-\d{2}/);
+
+      setFormData((prev) => ({
+        ...prev,
+        type: matchedType || prev.type,
+        broker_id: matchedBroker ? String(matchedBroker.id) : prev.broker_id,
+        driver_id: matchedDriver ? String(matchedDriver.id) : prev.driver_id,
+        trip_id: matchedTrip ? String(matchedTrip.id) : prev.trip_id,
+        upload_date: dateMatch ? dateMatch[0] : prev.upload_date || todayStr,
+      }));
+
+      const highlights = [
+        matchedType && `Type: ${matchedType}`,
+        matchedBroker && `Broker: ${matchedBroker.Broker}`,
+        matchedTrip && `Trip: ${matchedTrip.tmsTriptId || matchedTrip.loadno || matchedTrip.id}`,
+        matchedDriver && `Driver: ${matchedDriver.fname} ${matchedDriver.lname}`,
+        extracted.pars_paps_number && `PARS/PAPS: ${extracted.pars_paps_number}`,
+      ].filter(Boolean);
+
+      setOcrStatus(
+        highlights.length
+          ? `OCR extracted: ${highlights.join(" | ")}`
+          : "OCR scan completed. Please verify fields below."
+      );
+    } catch (err) {
+      setOcrStatus(err.response?.data?.error || "OCR scan failed. You can still fill fields manually.");
+    } finally {
+      setOcrLoading(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    console.log(formData);
-    if (
-      !formData.driver_id ||
-      !formData.broker_id ||
-      !formData.forward_date ||
-      !formData.upload_date ||
-      !formData.user_id ||
-      (!formData.custom_paper && !isUpdate)
-    ) {
-      alert("Fill all fields & upload file!");
+    if (!formData.custom_paper && !isUpdate) {
+      alert("Please upload a document file.");
       return;
     }
 
     const fd = new FormData();
-    fd.append("driver_id", formData.driver_id);
-    fd.append("broker_id", formData.broker_id);
-    fd.append("forward_date", formData.forward_date);
-    fd.append("upload_date", formData.upload_date);
-    fd.append("user_id", formData.user_id);
-    fd.append("trip_id", formData.trip_id);
-    fd.append("type", formData.type);
+    fd.append("driver_id", formData.driver_id || "0");
+    fd.append("broker_id", formData.broker_id || "0");
+    fd.append("forward_date", formData.forward_date || formData.upload_date || todayStr);
+    fd.append("upload_date", formData.upload_date || todayStr);
+    fd.append("user_id", formData.user_id || defaultUserId);
+    fd.append("trip_id", formData.trip_id || "0");
+    fd.append("type", formData.type || "Customs Paperwork");
 
-    // File upload key must match backend
     if (formData.custom_paper) fd.append("custom_paper", formData.custom_paper);
 
     if (isUpdate) {
@@ -153,227 +345,360 @@ const CustomPaperwork = () => {
     }
 
     try {
-      const res = await axios.post(isUpdate ? `${BASE_URL}api/updateCustompaper` : `${BASE_URL}api/addCustompaper`, fd);
+      const res = await axios.post(
+        isUpdate ? `${BASE_URL}api/updateCustompaper` : `${BASE_URL}api/addCustompaper`,
+        fd,
+        { withCredentials: true }
+      );
       const data = res.data;
-      if (data.status === "success") {
+      if (data?.status === "success") {
         alert(data.message);
         fetchPaperworks();
         resetForm();
         setShowModal(false);
       } else {
-        alert("Error: " + data.message);
+        alert("Error: " + (data?.message || "Failed to save paperwork."));
       }
     } catch (err) {
       console.error(err);
+      alert(err.response?.data?.message || "Failed to save paperwork.");
     }
   };
 
+  const findTripForDoc = (doc) => {
+    const keys = [doc.trip_id, doc.tms_trip_id, doc.loadno]
+      .filter((k) => k !== undefined && k !== null && String(k).trim() !== "" && String(k) !== "0")
+      .map((k) => String(k).trim());
+    return trips.find((t) =>
+      keys.some((k) => String(t.id) === k || String(t.tmsTriptId) === k || String(t.loadno) === k)
+    );
+  };
 
+  const filteredDocs = paperworkList.filter((doc) => {
+    if (sourceFilter !== "ALL" && String(doc.source || "MANUAL") !== sourceFilter) {
+      return false;
+    }
+    if (!selectedTripFilter) return true;
+    const selectedTrip = trips.find((t) => String(t.id) === String(selectedTripFilter));
+    return (
+      String(doc.trip_id) === String(selectedTripFilter) ||
+      (selectedTrip?.tmsTriptId && String(doc.tms_trip_id) === String(selectedTrip.tmsTriptId)) ||
+      (selectedTrip?.loadno && String(doc.loadno) === String(selectedTrip.loadno))
+    );
+  });
+
+  const groupedEntries = (() => {
+    const map = new Map();
+    filteredDocs.forEach((doc) => {
+      const tripInfo = findTripForDoc(doc);
+      const key =
+        tripInfo?.id
+          ? `trip_${tripInfo.id}`
+          : doc.tms_trip_id && String(doc.tms_trip_id) !== "0"
+            ? `tms_${doc.tms_trip_id}`
+            : doc.trip_id && String(doc.trip_id) !== "0"
+              ? `id_${doc.trip_id}`
+              : "unassigned";
+      if (!map.has(key)) {
+        map.set(key, { key, tripInfo, docs: [], maxTs: 0 });
+      }
+      const grp = map.get(key);
+      grp.docs.push(doc);
+      const ts = Number(doc.sort_ts) || (doc.upload_date ? Date.parse(doc.upload_date) / 1000 : 0) || 0;
+      if (ts > grp.maxTs) grp.maxTs = ts;
+    });
+
+    const groups = Array.from(map.values());
+    groups.forEach((g) => {
+      g.docs.sort((a, b) => {
+        const ta = Number(a.sort_ts) || (a.upload_date ? Date.parse(a.upload_date) / 1000 : 0) || 0;
+        const tb = Number(b.sort_ts) || (b.upload_date ? Date.parse(b.upload_date) / 1000 : 0) || 0;
+        return tb - ta;
+      });
+    });
+    groups.sort((a, b) => {
+      if (a.key === "unassigned" && b.key !== "unassigned") return 1;
+      if (b.key === "unassigned" && a.key !== "unassigned") return -1;
+      return b.maxTs - a.maxTs;
+    });
+    return groups;
+  })();
 
   return (
-    <div className="content-wrapper" style={{ minHeight: 440 }}>
-      <h3>Custom Paperwork</h3>
-      <div className="d-flex justify-content-between align-items-center mb-3">
-        <button className="btn btn-success" onClick={() => { resetForm(); setShowModal(true); }}>Add New</button>
-        <div className="d-flex align-items-center">
-          <label className="me-2 mb-0">Filter by Trip:</label>
+    <div className="content-wrapper p-3 p-md-4" style={{ minHeight: 440 }}>
+      <h3 className="mb-3">Custom Paperwork &amp; Trip Documents</h3>
+
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3 p-3 bg-light border rounded">
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          <button
+            type="button"
+            className="btn btn-success"
+            onClick={() => {
+              resetForm();
+              setShowModal(true);
+            }}
+          >
+            + Add New Paperwork
+          </button>
+          <div className="btn-group btn-group-sm" role="group" aria-label="Document source filter">
+            {[
+              { id: "ALL", label: `All (${paperworkList.length})` },
+              { id: "APP", label: "Driver App Uploads" },
+              { id: "MANUAL", label: "Customs / Manual" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={`btn ${sourceFilter === tab.id ? "btn-primary" : "btn-outline-secondary"}`}
+                onClick={() => setSourceFilter(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="d-flex align-items-center gap-2" style={{ minWidth: 260, maxWidth: "100%" }}>
+          <label className="mb-0 text-nowrap fw-semibold">Filter by Trip:</label>
           <select
             className="form-select"
-            style={{ width: "auto" }}
+            style={{ minWidth: 220, maxWidth: 420 }}
             value={selectedTripFilter}
-            onChange={handleTripFilterChange}
+            onChange={(e) => setSelectedTripFilter(e.target.value)}
           >
             <option value="">-- All Trips --</option>
             {trips.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.customer_orderno} - {t.pickup_address} to {t.delivery_address}
+                {t.tmsTriptId || t.customer_orderno} {t.loadno ? `(Load #${t.loadno})` : ""} - {t.pickup_address} to {t.delivery_address}
               </option>
             ))}
           </select>
         </div>
       </div>
 
-      <table className="table table-bordered">
-        <thead>
-          <tr>
-            <th>Trip/Order</th>
-            <th>Driver</th>
-            <th>Broker</th>
-            <th>Document Type</th>
-            <th>File</th>
-            <th>Upload Date</th>
-            <th>Forward Date</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(() => {
-            const filteredDocs = paperworkList.filter(
-              (doc) => !selectedTripFilter || String(doc.trip_id) === String(selectedTripFilter)
-            );
+      <div className="table-responsive">
+        <table className="table table-bordered align-middle">
+          <thead className="table-light">
+            <tr>
+              <th>Trip / Order</th>
+              <th>Source</th>
+              <th>Driver</th>
+              <th>Broker / Company</th>
+              <th>Document Type</th>
+              <th>File</th>
+              <th>Upload Date</th>
+              <th>Forward Date</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {groupedEntries.length === 0 ? (
+              <tr>
+                <td colSpan="9" className="text-center py-4 text-muted">
+                  No documents found
+                </td>
+              </tr>
+            ) : (
+              groupedEntries.map(({ key, tripInfo, docs }) => {
+                const sample = docs[0] || {};
+                const tripLabel = tripInfo
+                  ? `${tripInfo.tmsTriptId || tripInfo.customer_orderno}${tripInfo.loadno ? ` (Load #${tripInfo.loadno})` : ""} — ${tripInfo.pickup_address || ""} to ${tripInfo.delivery_address || ""}`
+                  : sample.tms_trip_id
+                    ? `${sample.tms_trip_id}${sample.loadno ? ` (Load #${sample.loadno})` : ""} — ${sample.pickup_address || ""} to ${sample.delivery_address || ""}`
+                    : "Unassigned / General";
 
-            if (filteredDocs.length === 0) {
-              return (
-                <tr>
-                  <td colSpan="8" className="text-center">No documents</td>
-                </tr>
-              );
-            }
-
-            // Group filteredDocs by trip_id
-            const grouped = filteredDocs.reduce((acc, doc) => {
-              const tripId = doc.trip_id || "unassigned";
-              if (!acc[tripId]) acc[tripId] = [];
-              acc[tripId].push(doc);
-              return acc;
-            }, {});
-
-            return Object.keys(grouped).map((tripId) => {
-              const tripDocs = grouped[tripId];
-              const tripInfo = trips.find((t) => String(t.id) === String(tripId));
-              const tripLabel = tripInfo
-                ? `${tripInfo.customer_orderno} - ${tripInfo.pickup_address} to ${tripInfo.delivery_address}`
-                : "Unassigned / General";
-
-              return (
-                <React.Fragment key={tripId}>
-                  <tr className="table-secondary">
-                    <td colSpan="8" className="fw-bold">
-                      Trip: {tripLabel}
-                    </td>
-                  </tr>
-                  {tripDocs.map((doc) => (
-                    <tr key={doc.id}>
-                      <td>
-                        {tripInfo ? tripInfo.customer_orderno : "N/A"}
-                      </td>
-                      <td>
-                        {(() => {
-                          const driver = drivers.find((d) => String(d.id) === String(doc.driver_id));
-                          return driver ? `${driver.fname} ${driver.lname}` : "Unknown Driver";
-                        })()}
-                      </td>
-
-                      <td>
-                        {(() => {
-                          const broker = brokers.find((b) => String(b.id) === String(doc.broker_id));
-                          return broker ? broker.Broker : "Unknown Broker";
-                        })()}
-                      </td>
-
-                      <td>{doc.type}</td>
-
-                      <td>
-                        {doc.custom_paper && (
-                          <img
-                            src={doc.custom_paper}
-                            alt={doc.custom_paper}
-                            style={{
-                              width: "60px",
-                              height: "60px",
-                              objectFit: "cover",
-                              cursor: "pointer",
-                              borderRadius: "4px",
-                            }}
-                            onClick={() => {
-                              setPreviewImage(doc.custom_paper);
-                              setShowPreviewModal(true);
-                            }}
-                          />
-                        )}
-                      </td>
-                      <td>{doc.upload_date}</td>
-                      <td>{doc.forward_date}</td>
-                      <td>
-                        <button
-                          className="btn btn-warning btn-sm"
-                          onClick={() => {
-                            setSelectedTripId(doc.trip_id); // set trip/document id
-                            setShowAssignModal(true);
-                          }}
-                        >
-                          Assign
-                        </button>
+                return (
+                  <React.Fragment key={key}>
+                    <tr className="table-secondary">
+                      <td colSpan="9" className="fw-bold">
+                        Trip: {tripLabel} <span className="badge bg-dark ms-2">{docs.length}</span>
                       </td>
                     </tr>
-                  ))}
-                </React.Fragment>
-              );
-            });
-          })()}
-        </tbody>
-      </table>
+                    {docs.map((doc) => {
+                      const localDriver = drivers.find((d) => String(d.id) === String(doc.driver_id));
+                      const driverDisplay =
+                        doc.driver_name && doc.driver_name !== "Unknown Driver"
+                          ? doc.driver_name
+                          : localDriver
+                            ? `${localDriver.fname} ${localDriver.lname}`
+                            : "Unknown Driver";
+
+                      const localBroker = brokers.find((b) => String(b.id) === String(doc.broker_id));
+                      const brokerDisplay =
+                        doc.broker_name && doc.broker_name !== "Unknown Broker"
+                          ? doc.broker_name
+                          : localBroker
+                            ? localBroker.Broker
+                            : "Unknown Broker";
+
+                      return (
+                        <tr key={doc.id}>
+                          <td>
+                            <div className="fw-semibold">
+                              {doc.tms_trip_id || tripInfo?.tmsTriptId || tripInfo?.customer_orderno || "N/A"}
+                            </div>
+                            {(doc.loadno || tripInfo?.loadno) && (
+                              <div className="small text-muted">Load #{doc.loadno || tripInfo?.loadno}</div>
+                            )}
+                          </td>
+                          <td>
+                            <span className={`badge ${doc.source === "APP" ? "bg-info text-dark" : "bg-secondary"}`}>
+                              {doc.source === "APP" ? "Driver App" : "Customs / Manual"}
+                            </span>
+                          </td>
+                          <td>{driverDisplay}</td>
+                          <td>{brokerDisplay}</td>
+                          <td>
+                            <div>{doc.type}</div>
+                            {doc.remarks && <div className="small text-muted">{doc.remarks}</div>}
+                          </td>
+                          <td>
+                            <PaperThumb
+                              doc={doc}
+                              onPreview={(url, isPdf, clickedDoc) => {
+                                setPreviewState({ url, isPdf, doc: clickedDoc });
+                                setShowPreviewModal(true);
+                              }}
+                            />
+                          </td>
+                          <td>{doc.upload_date || "—"}</td>
+                          <td>{doc.forward_date || "—"}</td>
+                          <td>
+                            <button
+                              type="button"
+                              className="btn btn-warning btn-sm"
+                              onClick={() => {
+                                setSelectedTripId(doc.tms_trip_id || doc.trip_id);
+                                setSelectedDoc(doc);
+                                setShowAssignModal(true);
+                              }}
+                            >
+                              Assign / Email
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </React.Fragment>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
 
       {showModal && (
-        <div className="modal d-block">
-          <div className="modal-dialog">
+        <div className="modal d-block" style={{ backgroundColor: "rgba(0,0,0,0.45)", zIndex: 1050 }}>
+          <div className="modal-dialog modal-lg">
             <div className="modal-content">
               <div className="modal-header">
-                <h5>{isUpdate ? "Update" : "Add"} Paperwork</h5>
-                <button className="btn-close" onClick={() => setShowModal(false)}></button>
+                <h5 className="modal-title">{isUpdate ? "Update" : "Add"} Paperwork (with OCR)</h5>
+                <button type="button" className="btn-close" onClick={() => setShowModal(false)}></button>
               </div>
               <div className="modal-body">
                 <form onSubmit={handleSubmit}>
-                  <select
-                    className="form-select"
-                    name="driver_id"
-                    value={formData.driver_id}
-                    onChange={handleChange}
-                  >
-                    <option value="">-- Select Driver --</option>
-                    {drivers.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.fname} {d.lname} ({d.company})
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="form-select"
-                    name="broker_id"
-                    value={formData.broker_id}
-                    onChange={handleChange}
-                  >
-                    <option value="">-- Select Broker --</option>
-                    {brokers.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.Broker}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="form-select mb-2"
-                    name="trip_id"
-                    value={formData.trip_id}
-                    onChange={handleChange}
-                  >
-                    <option value="">-- Select Trip --</option>
-                    {trips.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.customer_orderno} ({t.pickup_address})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="mb-3 p-2 border rounded bg-light">
+                    <label className="form-label fw-semibold">1. Upload Document &amp; Optional OCR Auto-Fill</label>
+                    <div className="input-group">
+                      <input
+                        type="file"
+                        name="custom_paper"
+                        accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff"
+                        onChange={handleChange}
+                        className="form-control"
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={handleOcrScan}
+                        disabled={ocrLoading}
+                      >
+                        {ocrLoading ? "Scanning OCR..." : "Scan Paperwork (OCR)"}
+                      </button>
+                    </div>
+                    {ocrStatus && <div className="small text-info mt-1">{ocrStatus}</div>}
+                  </div>
 
-                  <select
-                    className="form-select mb-2"
-                    name="type"
-                    value={formData.type}
-                    onChange={handleChange}
-                  >
-                    <option value="">-- Select Type --</option>
-                    <option value="Commercial Invoice">Commercial Invoice</option>
-                    <option value="Bill of Lading">Bill of Lading</option>
-                    <option value="Packing List">Packing List</option>
-                    <option value="Certificate of Origin">Certificate of Origin</option>
-                    <option value="Customs Invoice (B3 / CI1)">Customs Invoice (B3 / CI1)</option>
-                    <option value="Other">Other</option>
-                  </select>
+                  <div className="row g-2">
+                    <div className="col-md-6">
+                      <label className="form-label small mb-1">Driver</label>
+                      <select
+                        className="form-select"
+                        name="driver_id"
+                        value={formData.driver_id}
+                        onChange={handleChange}
+                      >
+                        <option value="">-- Select Driver --</option>
+                        {drivers.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.fname} {d.lname} {d.company ? `(${d.company})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label small mb-1">Broker</label>
+                      <select
+                        className="form-select"
+                        name="broker_id"
+                        value={formData.broker_id}
+                        onChange={handleChange}
+                      >
+                        <option value="">-- Select Broker --</option>
+                        {brokers.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.Broker}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label small mb-1">Trip / Load</label>
+                      <select
+                        className="form-select"
+                        name="trip_id"
+                        value={formData.trip_id}
+                        onChange={handleChange}
+                      >
+                        <option value="">-- Select Trip --</option>
+                        {trips.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.tmsTriptId || t.customer_orderno} {t.loadno ? `(Load #${t.loadno})` : ""} ({t.pickup_address})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-md-6">
+                      <label className="form-label small mb-1">Document Type</label>
+                      <select
+                        className="form-select"
+                        name="type"
+                        value={formData.type}
+                        onChange={handleChange}
+                      >
+                        <option value="">-- Select Type --</option>
+                        {DOC_TYPES.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-md-4">
+                      <label className="form-label small mb-1">Upload Date</label>
+                      <input type="date" name="upload_date" value={formData.upload_date} onChange={handleChange} className="form-control" />
+                    </div>
+                    <div className="col-md-4">
+                      <label className="form-label small mb-1">Forward Date</label>
+                      <input type="date" name="forward_date" value={formData.forward_date} onChange={handleChange} className="form-control" />
+                    </div>
+                    <div className="col-md-4">
+                      <label className="form-label small mb-1">User ID</label>
+                      <input type="text" placeholder="User ID" name="user_id" value={formData.user_id} onChange={handleChange} className="form-control" />
+                    </div>
+                  </div>
 
-                  <input type="date" name="upload_date" value={formData.upload_date} onChange={handleChange} className="form-control mb-2" />
-                  <input type="date" name="forward_date" value={formData.forward_date} onChange={handleChange} className="form-control mb-2" />
-                  <input type="text" placeholder="User ID" name="user_id" value={formData.user_id} onChange={handleChange} className="form-control mb-2" />
-                  <input type="file" name="custom_paper" onChange={handleChange} className="form-control mb-2" />
-                  <div className="modal-footer">
+                  <div className="modal-footer px-0 pb-0 mt-3">
                     <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
                     <button type="submit" className="btn btn-success">{isUpdate ? "Update" : "Add"}</button>
                   </div>
@@ -385,28 +710,45 @@ const CustomPaperwork = () => {
       )}
 
       {showPreviewModal && (
-        <div className="modal fade show d-block" tabIndex="-1">
+        <div className="modal fade show d-block" tabIndex="-1" style={{ backgroundColor: "rgba(0,0,0,0.6)", zIndex: 1060 }}>
           <div className="modal-dialog modal-dialog-centered modal-lg">
             <div className="modal-content">
               <div className="modal-header">
-                <h5 className="modal-title">Preview</h5>
+                <h5 className="modal-title">
+                  {previewState.doc?.type || "Document Preview"} {previewState.doc?.tms_trip_id ? `— ${previewState.doc.tms_trip_id}` : ""}
+                </h5>
                 <button type="button" className="btn-close" onClick={() => setShowPreviewModal(false)}></button>
               </div>
               <div className="modal-body text-center">
-                <img
-                  src={previewImage}
-                  alt="Preview"
-                  style={{ width: "100%", height: "auto", maxHeight: "80vh", objectFit: "contain" }}
-                />
+                {previewState.isPdf ? (
+                  <iframe
+                    src={previewState.url}
+                    title="PDF Preview"
+                    style={{ width: "100%", height: "75vh", border: "none" }}
+                  />
+                ) : (
+                  <img
+                    src={previewState.url}
+                    alt="Preview"
+                    style={{ width: "100%", height: "auto", maxHeight: "80vh", objectFit: "contain" }}
+                  />
+                )}
+              </div>
+              <div className="modal-footer">
+                {previewState.url && (
+                  <a href={previewState.url} download={`paperwork_${previewState.doc?.id || "doc"}`} className="btn btn-primary btn-sm">
+                    Download
+                  </a>
+                )}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowPreviewModal(false)}>Close</button>
               </div>
             </div>
           </div>
         </div>
       )}
 
-
       {showAssignModal && (
-        <AssignForm onClose={onClose} selectedTripId={selectedTripId} />
+        <AssignForm onClose={onClose} selectedTripId={selectedTripId} selectedDoc={selectedDoc} />
       )}
     </div>
   );

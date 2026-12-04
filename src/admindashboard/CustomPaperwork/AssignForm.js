@@ -3,13 +3,13 @@ import axios from "axios";
 import { BASE_URL } from "../../config";
 import "./AssignForm.css";
 
-const AssignForm = ({ onClose, selectedTripId }) => {
+const AssignForm = ({ onClose, selectedTripId, selectedDoc = null }) => {
   const [brokers, setBrokers] = useState([]);
 
   const [form, setForm] = useState({
-    broker_name: "",
+    broker_name: selectedDoc?.broker_name && selectedDoc.broker_name !== "Unknown Broker" ? selectedDoc.broker_name : "",
     broker_phone: "",
-    broker_email: "",
+    broker_email: selectedDoc?.broker_email || "",
     carrier_name: "",
     carrier_contact: "",
     carrier_email: "",
@@ -21,18 +21,18 @@ const AssignForm = ({ onClose, selectedTripId }) => {
     ssn2: "",
     ssn3: "",
     truck: "",
-    driver_name: "",
+    driver_name: selectedDoc?.driver_name && selectedDoc.driver_name !== "Unknown Driver" ? selectedDoc.driver_name : "",
     portof_entry: "",
     eta: "",
-    documents_attached: "",
+    documents_attached: selectedDoc?.type || "",
     documents: [],
     notes: "",
     sign: "",
     sign_date: "",
-    brokermail: "",
+    brokermail: selectedDoc?.broker_email || "",
     brokermail2: "",
     brokermail3: "",
-    custom_paper: "",
+    custom_paper: selectedDoc?.custom_paper || "",
   });
 
   const handleCheckboxChange = (e) => {
@@ -55,13 +55,15 @@ const AssignForm = ({ onClose, selectedTripId }) => {
       if (!selectedTripId) return;
 
       const res = await axios.get(
-        `${BASE_URL}api/getsingleTrip/${selectedTripId}`
+        `${BASE_URL}api/getsingleTrip/${selectedTripId}`,
+        { withCredentials: true }
       );
       if (res.data?.status === "success") {
         const trip = res.data.data;
         setForm((prev) => ({
           ...prev,
-          carrier: trip.carriers || "N/A", // API से carrier डाल दो
+          carrier_name: prev.carrier_name || trip.company || trip.carriers || "",
+          carrier: trip.carriers || "N/A",
         }));
       }
     } catch (err) {
@@ -75,7 +77,7 @@ const AssignForm = ({ onClose, selectedTripId }) => {
   // fetch brokers
   const fetchBrokers = async () => {
     try {
-      const res = await axios.get(`${BASE_URL}api/listBrokers`);
+      const res = await axios.get(`${BASE_URL}api/listBrokers`, { withCredentials: true });
       const data = res.data;
       if (data.status === "success") {
         setBrokers(data.data || []);
@@ -123,20 +125,22 @@ const AssignForm = ({ onClose, selectedTripId }) => {
         `${BASE_URL}api/addCoversheet`,
         formData,
         {
+          withCredentials: true,
           headers: {
             Accept: "application/json",
-            // Use environment variable for session cookie if present, otherwise fallback
-            Cookie: `ci_session=${process.env.REACT_APP_CI_SESSION || "kbm8vlk1v467g7tdka9ril1j4hsqk865"}`,
           },
         }
       );
 
-      console.log("Response:", res.data);
-      alert("Form submitted successfully!");
+      if (res.data?.status === "error") {
+        alert(res.data.message || "Failed to submit coversheet.");
+        return;
+      }
+      alert(res.data?.message || "Coversheet submitted and emailed successfully!");
       onClose();
     } catch (err) {
       console.error("Error submitting form:", err);
-      alert("Failed to submit form.");
+      alert(err.response?.data?.message || "Failed to submit form.");
     }
   };
 
