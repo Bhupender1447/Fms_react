@@ -9,10 +9,11 @@ const sections = [
     { label: 'Email & Messaging', icon: 'envelope-o', to: '/workspace/email' },
   ] },
   { title: 'Dispatch & Operations', items: [
+    { label: 'Dispatch Board', icon: 'tachometer', to: '/DispatchBoard' },
     { label: 'Loadboard', icon: 'exchange', to: '/loadboard', links: [
       ['Load Board', '/loadboard'], ['Ratex Index', '/loadboard/ratex-index'],
     ] },
-    { label: 'Orders', icon: 'file-text-o', links: [['Manage Orders', '/orderlist'], ['Create Orders', '/createorder']] },
+    { label: 'Orders', icon: 'file-text-o', links: [['Order Board / Manage Orders', '/orderlist'], ['Create Orders', '/createorder']] },
     { label: 'Trips', icon: 'truck', links: [['Manage Trips', '/triplist'], ['Create Trips', '/createtrips'], ['IFTA Reporting', '/ifta']] },
     { label: 'Route', icon: 'road', links: [['Manage Routes', '/routes/manage'], ['Create Route', '/routes/create']] },
     { label: 'Live Update Map', icon: 'map-marker', to: '/tripsmap' },

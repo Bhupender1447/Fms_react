@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
+import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
 import AssignForm from "./AssignForm";
 
@@ -131,6 +132,12 @@ const CustomPaperwork = () => {
   const [selectedDoc, setSelectedDoc] = useState(null);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrStatus, setOcrStatus] = useState("");
+  const [ocrState, setOcrState] = useState("NOT_RUN");
+  const [ocrExtractedJson, setOcrExtractedJson] = useState(null);
+  const [missingByTrip, setMissingByTrip] = useState({});
+  const [ocrEditDoc, setOcrEditDoc] = useState(null);
+  const [ocrEditForm, setOcrEditForm] = useState({ type: "", order_id: "", trip_id: "", review_status: "VERIFIED", review_note: "", extracted_text: "" });
+  const [savingOcrEdit, setSavingOcrEdit] = useState(false);
 
   const fetchDrivers = async () => {
     try {
@@ -164,6 +171,7 @@ const CustomPaperwork = () => {
       const data = res.data;
       if (data?.status === "success") {
         setPaperworkList(Array.isArray(data.data) ? data.data : []);
+        setMissingByTrip(data.missing_by_trip && typeof data.missing_by_trip === "object" ? data.missing_by_trip : {});
       }
     } catch (err) {
       console.error("Error fetching paperwork:", err);
@@ -242,9 +250,13 @@ const CustomPaperwork = () => {
       );
       const extracted = res.data?.gpt_response?.structured_json || {};
       if (!res.data?.success || !Object.keys(extracted).length) {
+        setOcrState("FAILED");
+        setOcrExtractedJson({ raw_error: res.data?.error || "No structured fields extracted" });
         setOcrStatus(res.data?.error || "OCR completed but no structured fields matched.");
         return;
       }
+      setOcrState("PROCESSED");
+      setOcrExtractedJson(extracted);
 
       const rawDocType = String(extracted.document_type || "").toLowerCase();
       const matchedType =
@@ -312,9 +324,50 @@ const CustomPaperwork = () => {
           : "OCR scan completed. Please verify fields below."
       );
     } catch (err) {
+      setOcrState("FAILED");
+      setOcrExtractedJson({ raw_error: err.response?.data?.error || err.message || "OCR request failed" });
       setOcrStatus(err.response?.data?.error || "OCR scan failed. You can still fill fields manually.");
     } finally {
       setOcrLoading(false);
+    }
+  };
+
+  const handleSaveOcrCorrection = async (e) => {
+    e.preventDefault();
+    if (!ocrEditDoc) return;
+    setSavingOcrEdit(true);
+    try {
+      let parsedJson = ocrEditDoc.ocr_extracted_json || {};
+      if (ocrEditForm.extracted_text.trim()) {
+        try {
+          parsedJson = JSON.parse(ocrEditForm.extracted_text);
+        } catch {
+          toast.error("Extracted JSON must be valid JSON.");
+          setSavingOcrEdit(false);
+          return;
+        }
+      }
+      const res = await axios.post(`${BASE_URL}api/custompaper/save-ocr`, {
+        id: ocrEditDoc.id,
+        type: ocrEditForm.type,
+        order_id: ocrEditForm.order_id || null,
+        trip_id: ocrEditForm.trip_id || null,
+        ocr_status: "CORRECTED",
+        ocr_extracted_json: parsedJson,
+        review_status: ocrEditForm.review_status,
+        review_note: ocrEditForm.review_note,
+      }, { withCredentials: true });
+      if (res.data?.status) {
+        toast.success("OCR extraction & document review saved.");
+        setOcrEditDoc(null);
+        await fetchPaperworks();
+      } else {
+        toast.error(res.data?.message || "Failed to save OCR correction.");
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Error saving OCR correction.");
+    } finally {
+      setSavingOcrEdit(false);
     }
   };
 
@@ -328,6 +381,14 @@ const CustomPaperwork = () => {
     const fd = new FormData();
     fd.append("driver_id", formData.driver_id || "0");
     fd.append("broker_id", formData.broker_id || "0");
+    const matchedTripRow = trips.find((t) => String(t.id) === String(formData.trip_id));
+    if (matchedTripRow?.order_id) {
+      fd.append("order_id", String(matchedTripRow.order_id));
+    }
+    fd.append("ocr_status", ocrState);
+    if (ocrExtractedJson) {
+      fd.append("ocr_extracted_json", JSON.stringify(ocrExtractedJson));
+    }
     fd.append("forward_date", formData.forward_date || formData.upload_date || todayStr);
     fd.append("upload_date", formData.upload_date || todayStr);
     fd.append("user_id", formData.user_id || defaultUserId);
@@ -512,6 +573,12 @@ const CustomPaperwork = () => {
                     <tr className="table-secondary">
                       <td colSpan="9" className="fw-bold">
                         Trip: {tripLabel} <span className="badge bg-dark ms-2">{docs.length}</span>
+                        {(() => {
+                          const miss = missingByTrip[sample.tms_trip_id] || missingByTrip[tripInfo?.tmsTriptId] || [];
+                          return miss.length > 0 ? (
+                            <span className="badge bg-danger ms-2">Missing: {miss.join(", ")}</span>
+                          ) : null;
+                        })()}
                       </td>
                     </tr>
                     {docs.map((doc) => {
@@ -551,6 +618,13 @@ const CustomPaperwork = () => {
                           <td>
                             <div>{doc.type}</div>
                             {doc.remarks && <div className="small text-muted">{doc.remarks}</div>}
+                            {doc.ocr_status && doc.ocr_status !== "NOT_RUN" && (
+                              <div className="mt-1">
+                                <span className={`badge ${doc.ocr_status === "FAILED" ? "bg-danger" : doc.ocr_status === "CORRECTED" ? "bg-success" : "bg-info text-dark"}`}>
+                                  OCR: {doc.ocr_status}
+                                </span>
+                              </div>
+                            )}
                           </td>
                           <td>
                             <PaperThumb
@@ -563,7 +637,7 @@ const CustomPaperwork = () => {
                           </td>
                           <td>{doc.upload_date || "—"}</td>
                           <td>{doc.forward_date || "—"}</td>
-                          <td>
+                          <td className="d-flex flex-wrap gap-1">
                             <button
                               type="button"
                               className="btn btn-warning btn-sm"
@@ -575,6 +649,31 @@ const CustomPaperwork = () => {
                             >
                               Assign / Email
                             </button>
+                            {doc.source !== "APP" && (
+                              <button
+                                type="button"
+                                className="btn btn-outline-primary btn-sm"
+                                onClick={() => {
+                                  setOcrEditDoc(doc);
+                                  let prettyJson = "";
+                                  if (doc.ocr_extracted_json) {
+                                    prettyJson = typeof doc.ocr_extracted_json === "string"
+                                      ? doc.ocr_extracted_json
+                                      : JSON.stringify(doc.ocr_extracted_json, null, 2);
+                                  }
+                                  setOcrEditForm({
+                                    type: doc.type || "",
+                                    order_id: doc.order_id || "",
+                                    trip_id: doc.trip_id || "",
+                                    review_status: doc.review_status || "VERIFIED",
+                                    review_note: doc.review_note || "",
+                                    extracted_text: prettyJson || "{\n  \"document_type\": \"" + (doc.type || "") + "\"\n}",
+                                  });
+                                }}
+                              >
+                                Verify OCR
+                              </button>
+                            )}
                           </td>
                         </tr>
                       );
@@ -749,6 +848,72 @@ const CustomPaperwork = () => {
 
       {showAssignModal && (
         <AssignForm onClose={onClose} selectedTripId={selectedTripId} selectedDoc={selectedDoc} />
+      )}
+
+      {ocrEditDoc && (
+        <div className="modal d-block" style={{ backgroundColor: "rgba(0,0,0,0.45)", zIndex: 1065 }}>
+          <div className="modal-dialog modal-lg">
+            <div className="modal-content">
+              <div className="modal-header">
+                <h5 className="modal-title">Verify &amp; Correct OCR / Paperwork (#{ocrEditDoc.id})</h5>
+                <button type="button" className="btn-close" onClick={() => setOcrEditDoc(null)} />
+              </div>
+              <form onSubmit={handleSaveOcrCorrection}>
+                <div className="modal-body">
+                  <div className="row g-2 mb-2">
+                    <div className="col-md-4">
+                      <label className="form-label small">Document Type</label>
+                      <select className="form-select form-select-sm" value={ocrEditForm.type} onChange={(e) => setOcrEditForm((p) => ({ ...p, type: e.target.value }))}>
+                        <option value="">-- Select --</option>
+                        {DOC_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                      </select>
+                    </div>
+                    <div className="col-md-4">
+                      <label className="form-label small">Trip</label>
+                      <select className="form-select form-select-sm" value={ocrEditForm.trip_id} onChange={(e) => setOcrEditForm((p) => ({ ...p, trip_id: e.target.value }))}>
+                        <option value="">-- Unlinked --</option>
+                        {trips.map((t) => <option key={t.id} value={t.id}>{t.tmsTriptId || t.loadno || `Trip #${t.id}`}</option>)}
+                      </select>
+                    </div>
+                    <div className="col-md-4">
+                      <label className="form-label small">Review Status</label>
+                      <select className="form-select form-select-sm" value={ocrEditForm.review_status} onChange={(e) => setOcrEditForm((p) => ({ ...p, review_status: e.target.value }))}>
+                        <option value="VERIFIED">VERIFIED</option>
+                        <option value="APPROVED">APPROVED</option>
+                        <option value="NEEDS_CORRECTION">NEEDS_CORRECTION</option>
+                        <option value="PENDING">PENDING</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="mb-2">
+                    <label className="form-label small">Extracted OCR JSON Data</label>
+                    <textarea
+                      className="form-control font-monospace"
+                      rows={6}
+                      value={ocrEditForm.extracted_text}
+                      onChange={(e) => setOcrEditForm((p) => ({ ...p, extracted_text: e.target.value }))}
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label small">Review Note</label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      value={ocrEditForm.review_note}
+                      onChange={(e) => setOcrEditForm((p) => ({ ...p, review_note: e.target.value }))}
+                    />
+                  </div>
+                </div>
+                <div className="modal-footer">
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOcrEditDoc(null)}>Cancel</button>
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={savingOcrEdit}>
+                    {savingOcrEdit ? "Saving..." : "Save OCR Verification"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -25,6 +25,8 @@ const Triplist = () => {
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [driverFilter, setDriverFilter] = useState('');
+  const [carrierFilter, setCarrierFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [workflowTrip, setWorkflowTrip] = useState(null);
@@ -221,9 +223,12 @@ const Triplist = () => {
   };
 
   const query = searchTerm.trim().toLowerCase();
+  const driverQ = driverFilter.trim().toLowerCase();
+  const carrierQ = carrierFilter.trim().toLowerCase();
   const filteredTrips = list.filter((trip) => {
     const matchesSearch = !query || [
       trip.customer_orderno,
+      trip.loadno,
       trip.company,
       trip.pickup_address,
       trip.delivery_address,
@@ -231,14 +236,21 @@ const Triplist = () => {
       trip.id,
       trip.tmsTriptId,
       trip.driver_id,
+      trip.driver_name,
+      trip.driver_phone,
+      trip.carrier_name,
+      trip.truck_number,
+      trip.trailer_number,
     ].some((value) => String(value || '').toLowerCase().includes(query));
+    const matchesDriver = !driverQ || String(trip.driver_name || trip.driver || '').toLowerCase().includes(driverQ);
+    const matchesCarrier = !carrierQ || String(trip.carrier_name || trip.carrier || '').toLowerCase().includes(carrierQ);
     const status = String(trip.status || 'ACTIVE').trim().toUpperCase();
     const matchesStatus = statusFilter === 'all'
       || (statusFilter === 'active' && ['ACTIVE', 'IN_PROGRESS'].includes(status))
       || (statusFilter === 'paused' && status === 'PAUSED')
       || (statusFilter === 'completed' && status === 'COMPLETED')
       || (statusFilter === 'cancelled' && ['CANCELLED', 'CANCELED'].includes(status));
-    return matchesSearch && matchesStatus;
+    return matchesSearch && matchesDriver && matchesCarrier && matchesStatus;
   });
 
   const offset = currentPage * itemsPerPage;
@@ -270,9 +282,11 @@ const Triplist = () => {
               <div className="box-body">
                 <div className="iso-workspace-filters">
                   <Input label="Search trips" type="search" placeholder="Order, company, address or trip ID" value={searchTerm} onChange={(e)=>{setSearchTerm(e.target.value);setCurrentPage(0);}} />
+                  <Input label="Filter driver" type="search" placeholder="Driver name..." value={driverFilter} onChange={(e)=>{setDriverFilter(e.target.value);setCurrentPage(0);}} />
+                  <Input label="Filter carrier" type="search" placeholder="Carrier name..." value={carrierFilter} onChange={(e)=>{setCarrierFilter(e.target.value);setCurrentPage(0);}} />
                   <Select label="Trip status" value={statusFilter} onChange={(e)=>{setStatusFilter(e.target.value);setCurrentPage(0);}}><option value="all">All statuses</option><option value="active">Active or in progress</option><option value="paused">Paused</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></Select>
                   <Select label="Rows per page" value={itemsPerPage} onChange={handleItemsPerPageChange}><option value={10}>10</option><option value={25}>25</option><option value={50}>50</option><option value={100}>100</option></Select>
-                  <div className="iso-workspace-filter-actions"><Button variant="secondary" onClick={()=>{setSearchTerm('');setStatusFilter('all');setCurrentPage(0);}} disabled={!searchTerm && statusFilter==='all'}>Clear filters</Button></div>
+                  <div className="iso-workspace-filter-actions"><Button variant="secondary" onClick={()=>{setSearchTerm('');setDriverFilter('');setCarrierFilter('');setStatusFilter('all');setCurrentPage(0);}} disabled={!searchTerm && !driverFilter && !carrierFilter && statusFilter==='all'}>Clear filters</Button></div>
                 </div>
                 <div
                   id="manageTable_wrapper"
@@ -293,28 +307,47 @@ const Triplist = () => {
                             <th scope="col">Trip / order</th>
                             <th scope="col">Customer</th>
                             <th scope="col">Route</th>
-                            <th scope="col">Driver / schedule</th>
+                            <th scope="col">Driver & contact</th>
+                            <th scope="col">Carrier & equipment</th>
                             <th scope="col">Status</th>
                             <th scope="col">Documents</th>
                             <th style={{ width: 200 }}>Action</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {loading && <tr><td colSpan={7} className="text-center text-muted p-4"><i className="fa fa-spinner fa-spin" /> Loading trips…</td></tr>}
+                          {loading && <tr><td colSpan={8} className="text-center text-muted p-4"><i className="fa fa-spinner fa-spin" /> Loading trips…</td></tr>}
                           {!loading && !loadError && currentItems.length === 0 && (
-                            <tr><td colSpan={7} className="text-center text-muted p-4">No trips match these filters. Adjust the search or clear filters.</td></tr>
+                            <tr><td colSpan={8} className="text-center text-muted p-4">No trips match these filters. Adjust the search or clear filters.</td></tr>
                           )}
                           {!loading && !loadError && currentItems.map((item) => (
                             <tr
                               role="row"
                               key={item.id}
                             >
-                              <td><strong>{item.customer_orderno || item.loadno || `Trip ${item.id}`}</strong><div className="small text-muted">Trip ID {item.tmsTriptId || item.id}</div></td>
-                              <td>{item.company || '—'}<div className="small text-muted">Shipment {item.shipment_type || item.trailortype || '—'}</div></td>
-                              <td style={{ minWidth: 260 }}><div><i className="fa fa-circle text-success" /> {item.pickup_address || 'Pickup not set'}</div><div className="small text-muted mt-1"><i className="fa fa-map-marker text-danger" /> {item.delivery_address || 'Delivery not set'}</div></td>
-                              <td>{item.driver_name || item.driver || (item.driver_id && String(item.driver_id) !== '0' ? `Driver ${item.driver_id}` : 'Unassigned')}<div className="small text-muted">{item.pickup_date ? `Pickup ${String(item.pickup_date).slice(0, 10)}` : 'No pickup date'}{item.deliver_date && ` · Delivery ${String(item.deliver_date).slice(0, 10)}`}</div></td>
+                              <td><strong>{item.customer_orderno || item.loadno || `Trip ${item.id}`}</strong><div className="small text-muted">Trip ID {item.tmsTriptId || item.id}{item.order_id ? ` · Order #${item.order_id}` : ''}</div></td>
+                              <td>{item.company || item.customer_name || '—'}<div className="small text-muted">Shipment {item.shipment_type || item.trailortype || '—'}</div></td>
+                              <td style={{ minWidth: 240 }}><div><i className="fa fa-circle text-success" /> {item.pickup_address || 'Pickup not set'}</div><div className="small text-muted mt-1"><i className="fa fa-map-marker text-danger" /> {item.delivery_address || 'Delivery not set'}</div></td>
+                              <td>
+                                {item.driver_name || item.driver || (item.driver_id && String(item.driver_id) !== '0' ? `Driver ${item.driver_id}` : 'Unassigned')}
+                                {item.driver_record_id && (
+                                  <div><Link to={`/driveredit/${item.driver_record_id}`} className="small">View driver</Link></div>
+                                )}
+                                {item.driver_phone && <div className="small text-muted">{item.driver_phone}</div>}
+                                <div className="small text-muted">{item.pickup_date ? `Pickup ${String(item.pickup_date).slice(0, 10)}` : 'No pickup date'}{item.deliver_date && ` · Delivery ${String(item.deliver_date).slice(0, 10)}`}</div>
+                                {item.assigned_date && <div className="small text-muted">Assigned: {String(item.assigned_date).slice(0, 10)}</div>}
+                              </td>
+                              <td>
+                                <div>
+                                  {item.carrier_name ? (
+                                    item.carrier_id ? <Link to={`/carriers/edit/${item.carrier_id}`}><strong>{item.carrier_name}</strong></Link> : <strong>{item.carrier_name}</strong>
+                                  ) : <span className="text-muted">Not Assigned</span>}
+                                </div>
+                                <div className="small text-muted">Truck: {item.truck_number || item.truckunitnumber || '—'}</div>
+                                <div className="small text-muted">Trailer: {item.trailer_number || item.trailortype || '—'}</div>
+                              </td>
                               <td>
                                 <span className={`label ${String(item.status || 'ACTIVE').toUpperCase() === 'COMPLETED' ? 'label-success' : ['CANCELLED', 'CANCELED'].includes(String(item.status || '').toUpperCase()) ? 'label-danger' : String(item.status || 'ACTIVE').toUpperCase() === 'PAUSED' ? 'label-warning' : 'label-primary'}`}>{item.status || 'ACTIVE'}</span>
+                                {item.is_delayed && <span className="label label-danger ml-1">DELAYED</span>}
                                 {item.dispatch_status && (
                                   <div className="small text-muted mt-1">Milestone: <strong>{item.dispatch_status}</strong></div>
                                 )}

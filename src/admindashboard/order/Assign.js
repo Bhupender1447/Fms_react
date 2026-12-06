@@ -1,78 +1,177 @@
 /* eslint-disable jsx-a11y/no-redundant-roles */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import axios from 'axios';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { toast } from 'react-toastify';
 import { BASE_URL } from '../../config';
 
 const Assignorder = () => {
-  // Initial state for the form
   const { id } = useParams();
+  const navigate = useNavigate();
   const [formData, setFormData] = useState({
     mode: '',
     carriers: '',
     remarks: 'na',
     msg: 'na',
-    rate: 5200,
+    rate: '',
     cur: 'USD',
-    scaleticketno: 'ISV-ORD1042',
-    pickupLocation: '8008 Herb Kelleher Way, Dallas, TX 75235, USA',
-    deliveryLocation: '815 Gana Ct, Mississauga, ON L5S 1P2, Canada',
-    pickupDate: '07/25/2023',
-    deliveryDate: '07/28/2023',
+    scaleticketno: '',
+    pickupLocation: '',
+    deliveryLocation: '',
+    pickupDate: '',
+    deliveryDate: '',
   });
 
   const [carriersList, setCarriersList] = useState([]);
   const [showCarriers, setShowCarriers] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Handle change function for form inputs
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData({
-      ...formData,
-      [name]: value,
-    });
-
-    // If 'CARRIER' is selected as transport mode, fetch carriers
-    if (name === 'mode' && value === 'CARRIER') {
-      setShowCarriers(true);
-      fetchCarriers(); // Fetch carriers when "CARRIER" mode is selected
-    } else if (name === 'mode') {
-      setShowCarriers(false);
-    }
-  };
-
-  // Function to fetch carriers from API
+  // Function to fetch carriers from API fallback
   const fetchCarriers = async () => {
     try {
-      const response = await axios.get(`${BASE_URL}api/getOrderData`);
-      const carriersData = response.data; // Assuming the API returns the list of carriers
-
-      setCarriersList(carriersData.carriers);
+      const response = await axios.get(`${BASE_URL}api/getOrderData`, { withCredentials: true });
+      const carriersData = response.data;
+      setCarriersList(Array.isArray(carriersData?.carriers) ? carriersData.carriers : []);
     } catch (error) {
       console.error('Error fetching carriers:', error);
     }
   };
 
+  useEffect(() => {
+    let active = true;
+    const loadAssignOrder = async () => {
+      setLoading(true);
+      setLoadError('');
+      try {
+        const response = await axios.get(`${BASE_URL}api/assign/${id}`, { withCredentials: true });
+        if (!active) return;
+
+        const carriers = Array.isArray(response.data?.carriers) ? response.data.carriers : [];
+        if (carriers.length > 0) {
+          setCarriersList(carriers);
+        }
+
+        const product = response.data?.product_data;
+        if (!product) {
+          setLoadError('Order details not found.');
+          return;
+        }
+
+        const initialMode = product.mode === 'CARRIER' || product.mode === 'LOG' ? product.mode : '';
+        const initialCarrier = product.carriers && String(product.carriers) !== '0' ? String(product.carriers) : '';
+
+        setFormData({
+          mode: initialMode,
+          carriers: initialMode === 'CARRIER' ? initialCarrier : '',
+          remarks: product.remarks || 'na',
+          msg: product.msg || 'na',
+          rate: product.rate ?? '',
+          cur: product.currency || 'USD',
+          scaleticketno: product.customer_orderno || product.loadno || '',
+          pickupLocation: product.pickuplocation || product.pickup_address || '',
+          deliveryLocation: product.deliverylocation || product.delivery_address || '',
+          pickupDate: product.pickup_date || '',
+          deliveryDate: product.deliver_date || '',
+        });
+        setShowCarriers(initialMode === 'CARRIER');
+
+        if (initialMode === 'CARRIER' && carriers.length === 0) {
+          fetchCarriers();
+        }
+      } catch (error) {
+        if (!active) return;
+        const msg = error.response?.data?.message || error.response?.data?.error || 'Failed to load order details.';
+        setLoadError(msg);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadAssignOrder();
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  // Handle change function for form inputs
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+
+    if (name === 'mode') {
+      const isCarrier = value === 'CARRIER';
+      setFormData((prev) => ({
+        ...prev,
+        mode: value,
+        carriers: isCarrier ? prev.carriers : '',
+      }));
+      setShowCarriers(isCarrier);
+      if (isCarrier && carriersList.length === 0) {
+        fetchCarriers();
+      }
+      return;
+    }
+
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+  };
+
   // Handle form submission
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
-    // Prepare the form data to send via axios
-    const dataToSend = new FormData();
-    dataToSend.append('mode', formData.mode);
-    dataToSend.append('carriers', formData.carriers);
-    dataToSend.append('remarks', formData.remarks);
-    dataToSend.append('msg', formData.msg);
-    dataToSend.append('rate', formData.rate);
-    dataToSend.append('cur', formData.cur);
+    if (!formData.mode) {
+      toast.error('Please select a transport mode.');
+      return;
+    }
+    if (formData.mode === 'CARRIER' && !formData.carriers) {
+      toast.error('Please select a carrier.');
+      return;
+    }
+    if (!String(formData.remarks || '').trim()) {
+      toast.error('Please enter a description.');
+      return;
+    }
 
-    axios.post(`${BASE_URL}api/assign/${id}`, dataToSend)
-      .then((response) => {
-        console.log('Order successfully submitted:', response.data);
-      })
-      .catch((error) => {
-        console.error('Error submitting the order:', error);
+    setIsSubmitting(true);
+    try {
+      const dataToSend = new FormData();
+      dataToSend.append('mode', formData.mode);
+      dataToSend.append('carriers', formData.mode === 'CARRIER' ? formData.carriers : '');
+      dataToSend.append('remarks', formData.remarks);
+      dataToSend.append('msg', formData.msg);
+      dataToSend.append('rate', formData.rate);
+      dataToSend.append('cur', formData.cur);
+
+      const response = await axios.post(`${BASE_URL}api/assign/${id}`, dataToSend, {
+        withCredentials: true,
       });
+
+      if (response.data?.success) {
+        toast.success(response.data.message || 'Order assigned successfully.');
+        if (formData.mode === 'CARRIER' && response.data.url) {
+          const opened = window.open(response.data.url, '_blank', 'noopener,noreferrer');
+          if (!opened) {
+            window.location.href = response.data.url;
+            return;
+          }
+          navigate('/orderlist');
+        } else {
+          navigate('/triplist');
+        }
+      } else {
+        toast.error(response.data?.error || response.data?.message || 'Failed to assign order.');
+      }
+    } catch (error) {
+      console.error('Error submitting the order:', error);
+      toast.error(error.response?.data?.error || error.response?.data?.message || 'Error submitting the order.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -92,7 +191,17 @@ const Assignorder = () => {
       <section className="content">
         <div className="row">
           <div className="col-md-12 col-xs-12">
+            {loadError && (
+              <div className="alert alert-danger" role="alert">
+                {loadError}
+              </div>
+            )}
             <div className="box">
+              {loading ? (
+                <div className="box-body text-center text-muted" style={{ padding: 24 }}>
+                  <i className="fa fa-spinner fa-spin" /> Loading order details...
+                </div>
+              ) : (
               <form role="form" onSubmit={handleSubmit}>
                 <div className="box-body">
                   <div className="col-md-6 col-xs-12 pull pull-left">
@@ -124,7 +233,7 @@ const Assignorder = () => {
                         >
                           <option value="" disabled>--Select Carrier--</option>
                           {carriersList && carriersList.map((carrier) => (
-                            <option key={carrier.id} value={carrier.id}>
+                            <option key={carrier.id} value={String(carrier.id)}>
                               {carrier.name}
                             </option>
                           ))}
@@ -248,10 +357,13 @@ const Assignorder = () => {
                 </div>
 
                 <div className="box-footer">
-                  <button type="submit" className="btn btn-primary">Confirm Order</button>
-                  <Link to="/trips/" className="btn btn-warning">Cancel Order</Link>
+                  <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
+                    {isSubmitting ? 'Confirming...' : 'Confirm Order'}
+                  </button>
+                  <Link to="/orderlist" className="btn btn-warning" style={{ marginLeft: 8 }}>Cancel Order</Link>
                 </div>
               </form>
+              )}
             </div>
           </div>
         </div>

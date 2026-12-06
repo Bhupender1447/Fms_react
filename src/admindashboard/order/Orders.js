@@ -14,7 +14,8 @@ const Orders = () => {
   const [filteredOrders, setFilteredOrders] = useState([]);
   const [currentPage, setCurrentPage] = useState(0);
   const [emailOrder, setEmailOrder] = useState(null);
-  const [emailForm, setEmailForm] = useState({ to: '', cc: '', subject: '', message: '' });
+  const [emailForm, setEmailForm] = useState({ mode: 'carrier', carrier_id: '', to: '', cc: '', subject: '', message: '', attach_paperwork: true, attach_confirmation: true });
+  const [carriersList, setCarriersList] = useState([]);
   const [sendingEmail, setSendingEmail] = useState(false);
   const [itemsPerPage] = useState(10);
   const [currency, setCurrency] = useState('');
@@ -54,6 +55,12 @@ const Orders = () => {
       .catch(() => {
         // The post endpoint still checks eligibility and prevents duplicate active posts.
       });
+    axios.get(`${BASE_URL}api/fetchCarriers`, { withCredentials: true })
+      .then((res) => {
+        const rows = Array.isArray(res.data) ? res.data : (Array.isArray(res.data?.data) ? res.data.data : []);
+        setCarriersList(rows);
+      })
+      .catch(() => {});
   }, []);
 
   const postOrderAsLoad = async (item) => {
@@ -83,6 +90,10 @@ const Orders = () => {
         order.delivery_address,
         order.status,
         order.driver_id,
+        order.driver_name,
+        order.carrier_name,
+        order.truck_number,
+        order.assignment_status,
       ].some((value) => String(value || '').toLowerCase().includes(query)));
     }
     if (currency) {
@@ -98,7 +109,7 @@ const Orders = () => {
       filtered = filtered.filter((order) => {
         const status = String(order.status || '').trim().toUpperCase();
         const driverId = String(order.driver_id ?? '0').trim().toLowerCase();
-        const assigned = !['', '0', 'na', 'null'].includes(driverId);
+        const assigned = !['', '0', 'na', 'null'].includes(driverId) || Boolean(order.carrier_name);
         const closed = ['CANCELLED', 'CANCELED', 'CLOSED', 'DELIVERED', 'COMPLETED'].includes(status);
         if (statusFilter === 'assigned') return assigned && !closed;
         if (statusFilter === 'unassigned') return !assigned && !closed;
@@ -112,11 +123,16 @@ const Orders = () => {
 
   const openOrderEmailModal = (item) => {
     setEmailOrder(item);
+    const hasCarrier = Boolean(item.carrier_name || item.carrier_id);
     setEmailForm({
-      to: item.customer_email || item.email || '',
+      mode: hasCarrier ? 'carrier' : 'general',
+      carrier_id: item.carrier_id || '',
+      to: (hasCarrier ? (item.carrier_email || '') : (item.customer_email || item.email || '')) || item.carrier_email || item.customer_email || '',
       cc: '',
-      subject: `Order Dispatch / Load Confirmation — ${item.loadno || item.customer_orderno || `#${item.id}`}`,
-      message: `Please find order details for Load #${item.loadno || item.customer_orderno || item.id} (${item.pickup_address || ''} -> ${item.delivery_address || ''}).`,
+      subject: `Load Confirmation — Order #${item.id}${item.loadno ? ` (${item.loadno})` : ''}`,
+      message: `Please find load confirmation & attached paperwork for Order #${item.id} (${item.pickup_address || ''} -> ${item.delivery_address || ''}).`,
+      attach_paperwork: true,
+      attach_confirmation: true,
     });
   };
 
@@ -128,9 +144,23 @@ const Orders = () => {
     }
     setSendingEmail(true);
     try {
-      const res = await axios.post(`${BASE_URL}api/orders/${emailOrder.id}/send-email`, emailForm, { withCredentials: true });
+      const endpoint = emailForm.mode === 'carrier'
+        ? `${BASE_URL}api/orders/${emailOrder.id}/send-carrier-confirmation`
+        : `${BASE_URL}api/orders/${emailOrder.id}/send-email`;
+      const payload = emailForm.mode === 'carrier'
+        ? {
+            to: emailForm.to,
+            cc: emailForm.cc,
+            carrier_id: emailForm.carrier_id || emailOrder.carrier_id || '',
+            subject: emailForm.subject,
+            message: emailForm.message,
+            attach_paperwork: emailForm.attach_paperwork,
+            attach_confirmation: emailForm.attach_confirmation,
+          }
+        : emailForm;
+      const res = await axios.post(endpoint, payload, { withCredentials: true });
       if (res.data?.status) {
-        toast.success(res.data.message || 'Order email sent.');
+        toast.success(res.data.message || 'Email sent and logged.');
         setEmailOrder(null);
       } else {
         toast.error(res.data?.message || 'Failed to send order email.');
@@ -155,8 +185,9 @@ const Orders = () => {
     const driverId = String(order.driver_id ?? '0').trim().toLowerCase();
     const closed = ['CANCELLED', 'CANCELED', 'CLOSED', 'DELIVERED', 'COMPLETED'].includes(status);
     counts.total += 1;
-    if (!closed && !['', '0', 'na', 'null'].includes(driverId)) counts.assigned += 1;
-    if (!closed && ['', '0', 'na', 'null'].includes(driverId)) counts.unassigned += 1;
+    const isAssigned = !['', '0', 'na', 'null'].includes(driverId) || Boolean(order.carrier_name);
+    if (!closed && isAssigned) counts.assigned += 1;
+    if (!closed && !isAssigned) counts.unassigned += 1;
     if (closed) counts.closed += 1;
     return counts;
   }, { total: 0, assigned: 0, unassigned: 0, closed: 0 }), [list]);
@@ -219,24 +250,35 @@ const Orders = () => {
                 <div className="table-responsive"><table className="table table-hover table-striped align-middle">
                   <thead>
                     <tr className="active">
-                      <th scope="col">Order</th><th scope="col">Customer / shipment</th><th scope="col">Pickup</th><th scope="col">Delivery</th><th scope="col">Schedule</th><th scope="col">Assignment</th><th scope="col">Value currency</th><th style={{ minWidth: 320 }}>Actions</th>
+                      <th scope="col">Order</th><th scope="col">Customer / shipment</th><th scope="col">Carrier & equipment</th><th scope="col">Pickup</th><th scope="col">Delivery</th><th scope="col">Schedule</th><th scope="col">Assignment & status</th><th scope="col">Value currency</th><th style={{ minWidth: 320 }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {loading && <tr><td colSpan={8} className="text-center text-muted p-4"><i className="fa fa-spinner fa-spin" /> Loading orders…</td></tr>}
+                    {loading && <tr><td colSpan={9} className="text-center text-muted p-4"><i className="fa fa-spinner fa-spin" /> Loading orders…</td></tr>}
                     {!loading && !loadError && currentItems.length === 0 && (
                       <tr>
-                        <td colSpan={8} className="text-center text-muted p-4">No orders match these filters. Adjust the search or clear filters.</td>
+                        <td colSpan={9} className="text-center text-muted p-4">No orders match these filters. Adjust the search or clear filters.</td>
                       </tr>
                     )}
                     {!loading && !loadError && currentItems.map((item) => (
                       <tr key={item.id}>
-                        <td><strong>{item.customer_orderno || item.loadno || `Order ${item.id}`}</strong><div className="small text-muted">Internal ID {item.id}</div></td>
-                        <td>{item.company || '—'}<div className="small text-muted">{item.shipment_type || item.trailortype || 'Shipment type not set'}</div></td>
+                        <td><strong>{item.customer_orderno || item.loadno || `Order ${item.id}`}</strong><div className="small text-muted">Order #{item.id}{item.tmsTriptId ? ` · ${item.tmsTriptId}` : ''}</div></td>
+                        <td>{item.company || item.customer_name || '—'}<div className="small text-muted">{item.shipment_type || item.trailortype || 'Shipment type not set'}</div></td>
+                        <td>
+                          <div>{item.carrier_name ? <strong>{item.carrier_name}</strong> : <span className="label label-default">Not Assigned</span>}</div>
+                          {item.driver_name && <div className="small text-muted">Driver: {item.driver_name}</div>}
+                          {item.truck_number && <div className="small text-muted">Truck: {item.truck_number}</div>}
+                        </td>
                         <td style={{ minWidth: 180 }}>{item.pickup_address || 'Address not set'}</td>
                         <td style={{ minWidth: 180 }}>{item.delivery_address || 'Address not set'}</td>
                         <td><div><i className="fa fa-arrow-up text-success" /> {item.pickup_date ? String(item.pickup_date).slice(0, 10) : '—'}</div><div className="small text-muted"><i className="fa fa-arrow-down" /> {item.delivery_date || item.deliver_date ? String(item.delivery_date || item.deliver_date).slice(0, 10) : '—'}</div></td>
-                        <td><span className={`label ${['', '0', 'na', 'null'].includes(String(item.driver_id ?? '0').trim().toLowerCase()) ? 'label-warning' : 'label-success'}`}>{['', '0', 'na', 'null'].includes(String(item.driver_id ?? '0').trim().toLowerCase()) ? 'Unassigned' : 'Assigned'}</span><div className="small text-muted">Status: {item.status || 'Open'}</div></td>
+                        <td>
+                          <span className={`label ${!item.carrier_name && ['', '0', 'na', 'null'].includes(String(item.driver_id ?? '0').trim().toLowerCase()) ? 'label-warning' : 'label-success'}`}>
+                            {item.assignment_status || (!['', '0', 'na', 'null'].includes(String(item.driver_id ?? '0').trim().toLowerCase()) ? 'Assigned' : 'Not Assigned')}
+                          </span>
+                          <div className="small text-muted">Status: {item.status || 'Open'}</div>
+                          <div className="small text-muted">Trip: {item.has_trip ? 'Created' : 'No trip yet'}</div>
+                        </td>
                         <td>{item.gross_amount ? `${item.gross_amount} ` : ''}{item.currency || '—'}</td>
                         <td>
                           <Link
@@ -328,6 +370,40 @@ const Orders = () => {
               <form onSubmit={handleSendOrderEmail}>
                 <div className="modal-body">
                   <div className="form-group mb-2">
+                    <label>Email Type</label>
+                    <select
+                      className="form-control"
+                      value={emailForm.mode}
+                      onChange={(e) => setEmailForm((p) => ({ ...p, mode: e.target.value }))}
+                    >
+                      <option value="carrier">Broker-to-Carrier Load Confirmation (with Paperwork)</option>
+                      <option value="general">General Order Email</option>
+                    </select>
+                  </div>
+                  {emailForm.mode === 'carrier' && (
+                    <div className="form-group mb-2">
+                      <label>Select Carrier</label>
+                      <select
+                        className="form-control"
+                        value={emailForm.carrier_id}
+                        onChange={(e) => {
+                          const cid = e.target.value;
+                          const matched = carriersList.find((c) => String(c.id) === String(cid));
+                          setEmailForm((p) => ({
+                            ...p,
+                            carrier_id: cid,
+                            to: matched?.email || p.to,
+                          }));
+                        }}
+                      >
+                        <option value="">{emailOrder.carrier_name ? `Current: ${emailOrder.carrier_name}` : 'Select carrier (optional)'}</option>
+                        {carriersList.map((c) => (
+                          <option key={c.id} value={c.id}>{c.name}{c.email ? ` (${c.email})` : ''}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <div className="form-group mb-2">
                     <label>To Email(s)</label>
                     <input
                       type="text"
@@ -366,6 +442,28 @@ const Orders = () => {
                       onChange={(e) => setEmailForm((p) => ({ ...p, message: e.target.value }))}
                     />
                   </div>
+                  {emailForm.mode === 'carrier' && (
+                    <div className="mt-2">
+                      <label className="d-block small">
+                        <input
+                          type="checkbox"
+                          className="mr-1"
+                          checked={Boolean(emailForm.attach_confirmation)}
+                          onChange={(e) => setEmailForm((p) => ({ ...p, attach_confirmation: e.target.checked }))}
+                        />
+                        Attach Load Confirmation PDF
+                      </label>
+                      <label className="d-block small">
+                        <input
+                          type="checkbox"
+                          className="mr-1"
+                          checked={Boolean(emailForm.attach_paperwork)}
+                          onChange={(e) => setEmailForm((p) => ({ ...p, attach_paperwork: e.target.checked }))}
+                        />
+                        Auto-attach linked Order / Trip Paperwork documents
+                      </label>
+                    </div>
+                  )}
                 </div>
                 <div className="modal-footer">
                   <button type="button" className="btn btn-secondary" onClick={() => setEmailOrder(null)}>Cancel</button>

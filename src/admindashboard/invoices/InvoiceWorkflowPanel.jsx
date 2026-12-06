@@ -23,6 +23,26 @@ export default function InvoiceWorkflowPanel({ records, readyOrders = [], readyE
   const [notice, setNotice] = useState('');
   const [history, setHistory] = useState(null);
   const [historyError, setHistoryError] = useState('');
+  const [templates, setTemplates] = useState([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [showTplManager, setShowTplManager] = useState(false);
+  const [tplDraft, setTplDraft] = useState({
+    name: '',
+    layout_style: 'classic',
+    accent_color: '#1e3a8a',
+    company_name: '',
+    company_address: '',
+    company_phone: '',
+    company_email: '',
+    logo_url: '',
+    payment_terms: 'Net 30 days. Reference Invoice # when remitting.',
+    footer_text: 'Thank you for your business.',
+    show_carrier_info: true,
+    show_trip_details: true,
+    show_load_description: true,
+    is_default: false,
+  });
   const manageHeading = useRef(null);
   const requestKey = useRef(newRequestKey());
   const inFlight = useRef(false);
@@ -31,7 +51,27 @@ export default function InvoiceWorkflowPanel({ records, readyOrders = [], readyE
     if (initialOrderId) setOrderId(initialOrderId);
     else if (initialTripKey) { const linked = readyOrders.filter(order => order.tripId === initialTripKey); setOrderId(linked.length === 1 ? linked[0].id : ''); }
   }, [initialOrderId, initialTripKey, readyOrders]);
+  const loadTemplates = () => {
+    axios.get(`${BASE_URL}api/invoice-templates`, { withCredentials: true })
+      .then(({ data }) => {
+        if (data?.status && Array.isArray(data.templates)) {
+          setTemplates(data.templates);
+        }
+      })
+      .catch(() => {});
+  };
+  useEffect(() => {
+    loadTemplates();
+  }, []);
   const selected = records?.find(row => row.id === selectedId);
+  useEffect(() => {
+    if (selected?.templateId) {
+      setSelectedTemplateId(String(selected.templateId));
+    } else if (templates.length) {
+      const def = templates.find(t => Number(t.is_default) === 1) || templates[0];
+      setSelectedTemplateId(def ? String(def.id) : '');
+    }
+  }, [selected, templates]);
   useEffect(() => { if (selectedId) { manageHeading.current?.focus({ preventScroll: true }); manageHeading.current?.scrollIntoView?.({ block: 'start', behavior: 'auto' }); } }, [selectedId]);
   useEffect(() => { requestKey.current = newRequestKey(); setAmount(''); setReference(''); setReason(''); setError(''); setDueDate(defaultDueDate()); setPaymentDate(todayDate()); }, [selectedId]);
   useEffect(() => {
@@ -57,14 +97,97 @@ export default function InvoiceWorkflowPanel({ records, readyOrders = [], readyE
     if (inFlight.current) return;
     inFlight.current = true; setBusy(true); setError('');
     try {
-      const response = await axios.get(`${BASE_URL}api/invoices/${encodeURIComponent(selected.id)}/pdf`, { withCredentials: true, responseType: 'blob' });
+      const tplQuery = selectedTemplateId ? `?template_id=${encodeURIComponent(selectedTemplateId)}` : '';
+      const response = await axios.get(`${BASE_URL}api/invoices/${encodeURIComponent(selected.id)}/pdf${tplQuery}`, { withCredentials: true, responseType: 'blob' });
       if (!response.headers?.['content-type']?.includes('application/pdf')) throw new Error('The server did not return an invoice PDF.');
       const url = URL.createObjectURL(response.data); const link = document.createElement('a'); link.href = url; link.download = `${selected.number}.pdf`; document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (failure) { setError(errorMessage(failure)); }
     finally { inFlight.current = false; setBusy(false); }
   };
+  const assignInvoiceTemplate = async (tplId) => {
+    setSelectedTemplateId(tplId);
+    if (!selected) return;
+    try {
+      const { data } = await axios.post(`${BASE_URL}api/invoices/${encodeURIComponent(selected.id)}/template`, { template_id: Number(tplId) }, { withCredentials: true });
+      if (data?.status) {
+        setNotice(`Invoice template saved for ${selected.number}.`);
+        onRefresh();
+      }
+    } catch (failure) {
+      setError(errorMessage(failure));
+    }
+  };
+  const setCompanyDefaultTemplate = async (tplId) => {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const { data } = await axios.post(`${BASE_URL}api/invoice-templates/${encodeURIComponent(tplId)}/default`, {}, { withCredentials: true });
+      if (data?.status) {
+        setNotice(data.message || 'Default invoice template updated.');
+        loadTemplates();
+      }
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally { setBusy(false); }
+  };
+  const saveNewTemplate = async (event) => {
+    event.preventDefault();
+    if (!tplDraft.name.trim()) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const { data } = await axios.post(`${BASE_URL}api/invoice-templates`, tplDraft, { withCredentials: true });
+      if (data?.status) {
+        setNotice(data.message || 'Invoice template saved.');
+        setTplDraft((p) => ({ ...p, name: '' }));
+        loadTemplates();
+      }
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally { setBusy(false); }
+  };
   return <section className="billing-ledger billing-workflow" aria-label="Invoice workflow" aria-busy={busy}>
-    <h2>Prepare & manage invoices</h2>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+      <h2>Prepare & manage invoices</h2>
+      <Button variant="secondary" type="button" onClick={() => setShowTplManager(v => !v)}>
+        {showTplManager ? 'Hide Invoice Templates Settings' : `Invoice Templates (${templates.length})`}
+      </Button>
+    </div>
+    {showTplManager && (
+      <div className="billing-action-form" style={{ background: '#f8fafc', padding: 14, borderRadius: 8, marginBottom: 14 }}>
+        <h3>Company Invoice Formats &amp; Default Template</h3>
+        <p>Select the company default format or add custom branded invoice templates.</p>
+        {templates.length > 0 && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, marginBottom: 12 }}>
+            {templates.map(tpl => (
+              <div key={tpl.id} style={{ background: '#fff', border: Number(tpl.is_default) === 1 ? `2px solid ${tpl.accent_color || '#1e3a8a'}` : '1px solid #cbd5e1', borderRadius: 8, padding: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong>{tpl.name}</strong>
+                  <span style={{ fontSize: 11, background: tpl.accent_color || '#1e3a8a', color: '#fff', padding: '2px 6px', borderRadius: 999 }}>{tpl.layout_style}</span>
+                </div>
+                <div style={{ fontSize: 12, color: '#475569', margin: '4px 0 8px' }}>{tpl.description || tpl.company_name || 'Custom template'}</div>
+                {Number(tpl.is_default) === 1 ? (
+                  <span style={{ fontSize: 12, fontWeight: 700, color: '#166534' }}>Company Default</span>
+                ) : (
+                  <Button type="button" variant="secondary" disabled={busy} onClick={() => setCompanyDefaultTemplate(tpl.id)}>Set Default</Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        <form onSubmit={saveNewTemplate} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8, alignItems: 'end' }}>
+          <Input label="New template name" value={tplDraft.name} onChange={e => setTplDraft(p => ({ ...p, name: e.target.value }))} placeholder="Client Custom Format" required />
+          <Select label="Layout style" value={tplDraft.layout_style} onChange={e => setTplDraft(p => ({ ...p, layout_style: e.target.value }))}>
+            <option value="classic">Executive Classic</option>
+            <option value="modern">Modern Freight</option>
+            <option value="detailed">Detailed Logistics</option>
+          </Select>
+          <Input label="Company header name" value={tplDraft.company_name} onChange={e => setTplDraft(p => ({ ...p, company_name: e.target.value }))} placeholder="Isovia Freight" />
+          <Input label="Accent hex color" value={tplDraft.accent_color} onChange={e => setTplDraft(p => ({ ...p, accent_color: e.target.value }))} />
+          <Input label="Logo image URL (optional)" value={tplDraft.logo_url} onChange={e => setTplDraft(p => ({ ...p, logo_url: e.target.value }))} placeholder="https://..." />
+          <Input label="Payment terms" value={tplDraft.payment_terms} onChange={e => setTplDraft(p => ({ ...p, payment_terms: e.target.value }))} />
+          <Button type="submit" disabled={busy || !tplDraft.name.trim()}>Save New Template</Button>
+        </form>
+      </div>
+    )}
     {error && <Alert tone="danger" title="Invoice action failed">{error}</Alert>}
     {notice && <p role="status" className="billing-success">{notice}</p>}
     {capabilities.canDraft && <form className="billing-action-form" onSubmit={event => { event.preventDefault(); save('draft', { order_id: orderId }, 'Draft prepared. Review it before issuing.', () => setOrderId('')); }}>
@@ -80,7 +203,30 @@ export default function InvoiceWorkflowPanel({ records, readyOrders = [], readyE
     {selected && <div className="billing-manage" aria-label={`Manage ${selected.number}`}>
       <div className="billing-manage-heading"><h3 ref={manageHeading} tabIndex={-1}>{selected.number}</h3><Button variant="secondary" disabled={busy} onClick={() => onSelect(null)}>Close invoice</Button></div>
       <p>{selected.customer} - {selected.currency} - {selected.documentStatus === 'issued' ? `Balance ${formatMoney(invoiceBalance(selected).toString(), selected.currency)}` : selected.documentStatus}</p>
-      {capabilities.canDownloadPdf && <Button variant="secondary" disabled={busy} onClick={download}>Download PDF</Button>}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'end', marginBottom: 10 }}>
+        {templates.length > 0 && (
+          <Select label="Invoice PDF Template" value={selectedTemplateId} onChange={e => assignInvoiceTemplate(e.target.value)}>
+            {templates.map(t => (
+              <option key={t.id} value={String(t.id)}>{t.name}{Number(t.is_default) === 1 ? ' (Default)' : ''}</option>
+            ))}
+          </Select>
+        )}
+        {capabilities.canDownloadPdf && (
+          <>
+            <Button variant="secondary" disabled={busy} onClick={() => setPreviewOpen(v => !v)}>{previewOpen ? 'Hide PDF Preview' : 'Preview PDF'}</Button>
+            <Button variant="secondary" disabled={busy} onClick={download}>Download PDF</Button>
+          </>
+        )}
+      </div>
+      {previewOpen && capabilities.canDownloadPdf && (
+        <div style={{ border: '1px solid #cbd5e1', borderRadius: 8, overflow: 'hidden', marginBottom: 12 }}>
+          <iframe
+            title={`Preview ${selected.number}`}
+            src={`${BASE_URL}api/invoices/${encodeURIComponent(selected.id)}/pdf?preview=1${selectedTemplateId ? `&template_id=${encodeURIComponent(selectedTemplateId)}` : ''}`}
+            style={{ width: '100%', height: 520, border: 0 }}
+          />
+        </div>
+      )}
       {capabilities.canIssue && ['draft', 'approved'].includes(selected.documentStatus) && <form className="billing-action-form" onSubmit={event => { event.preventDefault(); save(`${selected.id}/issue`, { due_date: dueDate }, 'Invoice issued.'); }}>
         <h4>Review and issue</h4><p>Issuing confirms the saved billing total of {formatMoney(selected.totalMinor, selected.currency)}.</p>
         <Input label="Invoice due date" type="date" value={dueDate} min={todayDate()} required onChange={event => setDueDate(event.target.value)} />

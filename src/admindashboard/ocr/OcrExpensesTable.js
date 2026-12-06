@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
-import {Link } from 'react-router-dom';
+import { BASE_URL } from "../../config";
 
 
 const OcrExpensesTable = () => {
@@ -40,7 +40,7 @@ const OcrExpensesTable = () => {
     try {
       setLoading(true);
       const res = await axios.get(
-        "https://isovia.ca/fms_api/OCRController/list_expenses",
+        `${BASE_URL}OCRController/list_expenses`,
         { withCredentials: true }
       );
       setData(res.data.data || []);
@@ -112,13 +112,15 @@ const OcrExpensesTable = () => {
                   <td>{row.amount}</td>
                   <td>{row.ocr_json?.invoice?.mileage || "-"}</td>
                   <td>
-                    <Link
-                      to={`https://isovia.ca/fms_api/${row.file_path}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      View
-                    </Link>
+                    {row.file_path ? (
+                      <a
+                        href={`${BASE_URL}${row.file_path}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        View
+                      </a>
+                    ) : "—"}
                   </td>
                 </tr>
               ))
