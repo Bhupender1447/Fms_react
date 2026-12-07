@@ -190,8 +190,9 @@ const TripViewer = () => {
       let stopCoords = [];
       if (tripData.stops && tripData.stops.length > 0) {
         for (const stop of tripData.stops) {
-          if (!stop.coords && !stop.location) continue;
-          const coords = stop.coords ? stop.coords : await MapService.geocode(stop.location);
+          const stopAddr = stop.full_address || stop.location || stop.address1;
+          if (!stop.coords && !stopAddr) continue;
+          const coords = stop.coords ? stop.coords : await MapService.geocode(stopAddr);
           stopCoords.push(coords);
         }
       }

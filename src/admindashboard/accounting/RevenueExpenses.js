@@ -9,7 +9,7 @@ const RevenueExpenses = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const response = await axios.get(`${BASE_URL}api/getRevenueExpenses`);
+        const response = await axios.get(`${BASE_URL}api/getRevenueExpenses`, { withCredentials: true });
         const rows = Array.isArray(response.data) ? response.data : [];
         setActivity(rows.map((row) => ({
           ...row,

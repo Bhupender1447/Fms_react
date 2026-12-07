@@ -1,138 +1,129 @@
-import axios from 'axios';
-import { BASE_URL } from '../../config';
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import ReactPaginate from 'react-paginate';
-import CarriersEmailpopup from './CarriersEmailpopup';
+import React, { useCallback, useEffect, useState } from "react";
+import axios from "axios";
+import { toast } from "react-toastify";
+import { BASE_URL } from "../../config";
+import EntityManagementWorkspace from "../../design-system/EntityManagementWorkspace";
+import CarriersEmailpopup from "./CarriersEmailpopup";
 
 const Carriers = () => {
-  const [data, setData] = useState([]);
-  const [currentPage, setCurrentPage] = useState(0);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [selectedCarrier, setSelectedCarrier] = useState(null);
 
-  useEffect(() => {
-    axios.get(`${BASE_URL}api/fetchcarriersProductData`)
-      .then(res => setData(res.data.data))
-      .catch(error => console.log(error));
+  const loadCarriers = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await axios.get(`${BASE_URL}api/fetchcarriersProductData`, { withCredentials: true });
+      const rows = Array.isArray(res.data) ? res.data : res.data?.data || [];
+      setItems(rows);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || "Could not load carriers.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const handlePageClick = (event) => {
-    setCurrentPage(event.selected);
-  };
+  useEffect(() => {
+    loadCarriers();
+  }, [loadCarriers]);
 
-  const handleRemove = async (id) => {
+  const handleRemove = async (item) => {
+    if (!window.confirm(`Remove carrier "${item.name || item.company || item.id}"?`)) return;
     try {
       await axios.post(
         `${BASE_URL}api/remove`,
-        new URLSearchParams({
-          id: id,
-          type: 'fms_carriers'
-        }).toString(),
-        {
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'Cookie': 'ci_session=06vlfcjjenfs9pp507kpsbcetr7h8va3'
-          }
-        }
+        new URLSearchParams({ id: item.id, type: "fms_carriers" }).toString(),
+        { headers: { "Content-Type": "application/x-www-form-urlencoded" }, withCredentials: true }
       );
-      setData(data.filter(item => item.id !== id));
-    } catch (error) {
-      console.error("Error removing item:", error);
+      setItems((prev) => prev.filter((r) => String(r.id) !== String(item.id)));
+      toast.success("Carrier removed.");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to remove carrier.");
     }
   };
 
-  const handleSendAgreementClick = (carrier) => {
-    setSelectedCarrier(carrier);
-  };
-
-  const closeModal = () => {
-    setSelectedCarrier(null);
-  };
-
-  const offset = currentPage * itemsPerPage;
-  const currentData = data.slice(offset, offset + itemsPerPage);
-
   return (
-    <div className="content-wrapper" style={{ minHeight: 440 }}>
-      <section className="content-header">
-        <h1>Manage <small>Carrier</small></h1>
-      </section>
-
-      <section className="content">
-        <div className="row">
-          <div className="col-md-12 col-xs-12">
-            <Link to={'/carriers/create'} className="btn btn-primary">Add Carriers</Link>
-            <br /> <br />
-            <div className="box">
-              <div className="box-body">
-                <table className="table table-bordered table-striped">
-                  <thead>
-                    <tr>
-                      <th>Name</th>
-                      <th>Country</th>
-                      <th>State</th>
-                      <th>Yard</th>
-                      <th>Region</th>
-                      <th>Company</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {currentData.map(item => (
-                      <tr key={item.id}>
-                        <td>{item.name}</td>
-                        <td>{item.country}</td>
-                        <td>{item.state}</td>
-                        <td>{item.yard}</td>
-                        <td>{item.region}</td>
-                        <td>{item.company}</td>
-                        <td>
-                          <button
-                            className="btn btn-danger btn-xs"
-                            onClick={() => handleSendAgreementClick(item)}
-                          >
-                            Send Agreement
-                          </button>
-                          <Link to={`/carriers/update/${item.id}`} className="btn btn-default btn-sm">
-                            <i className="fa fa-pencil" />
-                          </Link>
-                          <button
-                            type="button"
-                            className="btn btn-default btn-sm"
-                            onClick={() => handleRemove(item.id)}
-                          >
-                            <i className="fa fa-trash" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <ReactPaginate
-                  previousLabel={"Previous"}
-                  nextLabel={"Next"}
-                  breakLabel={"..."}
-                  pageCount={Math.ceil(data.length / itemsPerPage)}
-                  onPageChange={handlePageClick}
-                  containerClassName={"pagination"}
-                  activeClassName={"active"}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Render the modal only when selectedCarrier is set */}
+    <>
+      <EntityManagementWorkspace
+        entityKey="carriers"
+        eyebrow="IFM / Fleet & Partners"
+        title="Carrier Management"
+        subtitle="Manage partner carriers, MC/USDOT/CVOR credentials, agreements, and risk profiles."
+        singularLabel="Carrier"
+        pluralLabel="Carriers"
+        items={items}
+        loading={loading}
+        error={error}
+        onRefresh={loadCarriers}
+        addRoute="/carriers/create"
+        addLabel="Add Carrier"
+        editRoutePrefix="/carriers/update"
+        onDelete={handleRemove}
+        secondaryLinks={[
+          { label: "Carriers Upload", to: "/carriers/updateupload" },
+          { label: "Autosuspend Rules", to: "/carriers/autosuspend" },
+        ]}
+        searchPlaceholder="Carrier name, MC#, USDOT#, CVOR, state..."
+        primaryFilterLabel="Risk Rating"
+        getPrimaryFilterValue={(c) => c.risk_rating || c.status || "Active"}
+        secondaryFilterLabel="Country"
+        getSecondaryFilterValue={(c) => c.country || ""}
+        exportFileName="IFM_Carriers_Report"
+        exportColumns={[
+          { header: "ID", key: "id", accessor: (r) => r.id },
+          { header: "Name", key: "name", accessor: (r) => r.name },
+          { header: "Company", key: "company", accessor: (r) => r.company },
+          { header: "MC #", key: "mcno", accessor: (r) => r.mcno },
+          { header: "USDOT #", key: "usdot", accessor: (r) => r.usdot || r.dotno },
+          { header: "State", key: "state", accessor: (r) => r.state },
+          { header: "Country", key: "country", accessor: (r) => r.country },
+          { header: "Risk", key: "risk_rating", accessor: (r) => r.risk_rating },
+        ]}
+        renderCustomActions={(c) => (
+          <button
+            type="button"
+            className="btn btn-sm btn-danger"
+            onClick={() => setSelectedCarrier(c)}
+          >
+            Send Agreement
+          </button>
+        )}
+        getCardConfig={(c) => ({
+          eyebrow: `CARRIER ${c.id}${c.mcno ? ` / MC ${c.mcno}` : ""}`,
+          title: c.name || c.legal || `Carrier #${c.id}`,
+          subtitle: c.phone || c.email || c.company || "Partner Carrier",
+          status: c.risk_rating ? `${c.risk_rating} Risk` : c.status || "Active",
+          facts: [
+            { label: "Company", value: c.company || c.legal },
+            { label: "MC / USDOT", value: [c.mcno, c.usdot && c.usdot !== "na" ? c.usdot : c.dotno].filter(Boolean).join(" / ") || "—" },
+            { label: "Region / Yard", value: [c.region, c.yard].filter(Boolean).join(" · ") || "—" },
+            { label: "State / Country", value: [c.state, c.country].filter(Boolean).join(", ") || "—" },
+            { label: "Compliance Score", value: c.compliance_score ? `${c.compliance_score}%` : "—" },
+          ],
+          footerNote: Number(c.signed) === 1 ? "Carrier agreement signed" : "Agreement pending signature",
+          details: [
+            { label: "Carrier Name", value: c.name },
+            { label: "Legal / Company", value: [c.legal, c.company].filter(Boolean).join(" / ") },
+            { label: "Email / Phone", value: [c.email, c.phone].filter(Boolean).join(" · ") },
+            { label: "Address", value: [c.address1, c.city, c.state, c.zip, c.country].filter(Boolean).join(", ") },
+            { label: "MC # / DOT # / CVOR", value: [c.mcno, c.dotno || c.usdot, c.cvorno].filter(Boolean).join(" / ") },
+            { label: "Payment Method / Currency", value: [c.payment_method, c.currency].filter(Boolean).join(" · ") },
+            { label: "Region / Yard", value: [c.region, c.yard].filter(Boolean).join(" / ") },
+            { label: "Operating Status", value: c.operating_status },
+            { label: "Risk / Score", value: `${c.risk_rating || "Low"} (${c.compliance_score || 0}%)` },
+          ],
+        })}
+      />
       {selectedCarrier && (
         <CarriersEmailpopup
           pdfLink={`${BASE_URL}pdf/agreement.php?id=${selectedCarrier.id}`}
           carrierId={selectedCarrier.id}
-          onClose={closeModal}
+          onClose={() => setSelectedCarrier(null)}
         />
       )}
-    </div>
+    </>
   );
 };
 

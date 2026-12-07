@@ -1,4 +1,4 @@
-﻿import Header from "./websitefiles/Header";
+import Header from "./websitefiles/Header";
 import Home from "./websitefiles/Home";
 import Footer from "./websitefiles/Footer";
 import { Route, Routes, useLocation } from "react-router-dom";
@@ -171,6 +171,9 @@ import OrderTripIncomeList from "./admindashboard/finance/OrderTripIncomeList";
 import Expense from "./admindashboard/finance/Expense";
 import Iftalisting from "./admindashboard/ifta/Iftalisting";
 import Ifta from "./admindashboard/ifta/Ifta";
+import IftaMileageCalculation from "./admindashboard/ifta/IftaMileageCalculation";
+import IftaFuelCalculation from "./admindashboard/ifta/IftaFuelCalculation";
+import IftaFinalReport from "./admindashboard/ifta/IftaFinalReport";
 import AceTripForm from "./admindashboard/borderconnect/AceTripForm";
 import AciTripForm from "./admindashboard/borderconnect/AciTripForm";
 import CustomsManifestReview from "./admindashboard/borderconnect/CustomsManifestReview";
@@ -441,6 +444,9 @@ function App() {
         <Route path="/gettripIncome" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><TripIncome /><Footeradmin /></div>} />
         <Route path="/iftalist" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Iftalisting /><Footeradmin /></div>} />
         <Route path="/ifta" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Ifta /><Footeradmin /></div>} />
+        <Route path="/ifta/mileage" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><IftaMileageCalculation /><Footeradmin /></div>} />
+        <Route path="/ifta/fuel" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><IftaFuelCalculation /><Footeradmin /></div>} />
+        <Route path="/ifta/report" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><IftaFinalReport /><Footeradmin /></div>} />
         <Route path="/borderconnect/acetripform" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><AceTripForm /><Footeradmin /></div>} />
         <Route path="/borderconnect/acitripform" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><AciTripForm /><Footeradmin /></div>} />
         <Route path="/customs/review" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><CustomsManifestReview /><Footeradmin /></div>} />

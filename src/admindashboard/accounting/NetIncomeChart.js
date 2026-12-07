@@ -11,7 +11,7 @@ const NetIncomeChart = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const response = await axios.get(`${BASE_URL}api/getlocationIncome`);
+        const response = await axios.get(`${BASE_URL}api/getlocationIncome`, { withCredentials: true });
 
         const rawData = Array.isArray(response.data) ? response.data : [];
         const formattedData = rawData

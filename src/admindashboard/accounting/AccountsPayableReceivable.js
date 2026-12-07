@@ -9,7 +9,7 @@ const AccountsPayableReceivableChart = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const response = await axios.get(`${BASE_URL}api/getpayableReceivable`);
+        const response = await axios.get(`${BASE_URL}api/getpayableReceivable`, { withCredentials: true });
         const totals = (Array.isArray(response.data) ? response.data : []).reduce((summary, row) => {
           const type = row.type === 'Receivable' ? 'Receivables' : row.type === 'Payable' ? 'Payables' : null;
           if (type) summary[type] += Number(row.amount) || 0;

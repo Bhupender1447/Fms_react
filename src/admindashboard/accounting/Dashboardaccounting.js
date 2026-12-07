@@ -8,6 +8,7 @@ import RevenueExpenses from './RevenueExpenses';
 import NetIncomeChart from './NetIncomeChart';
 import PayrollChart from './PayrollChart';
 import AccountsPayableReceivableChart from './AccountsPayableReceivable';
+import './accounting.css';
 
 const accountViews = [
   { label: 'Accounts receivable', detail: 'Customer balances', icon: 'fa fa-arrow-circle-down', to: '/accountspayablereceivablelist', tone: 'teal' },
@@ -24,6 +25,30 @@ const Dashboardaccounting = () => {
   const [showAlertPopup, setShowAlertPopup] = useState(false);
   const [alertData, setAlertData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [balanceTotals, setBalanceTotals] = useState({
+    receivables: 0,
+    payables: 0,
+    revenue: 0,
+    expenses: 0,
+  });
+
+  useEffect(() => {
+    let active = true;
+    Promise.allSettled([
+      axios.get(`${BASE_URL}api/getpayableReceivable`, { withCredentials: true }),
+      axios.get(`${BASE_URL}api/getRevenueExpenses`, { withCredentials: true }),
+    ]).then(([prRes, reRes]) => {
+      if (!active) return;
+      const prRows = prRes.status === 'fulfilled' && Array.isArray(prRes.value?.data) ? prRes.value.data : [];
+      const reRows = reRes.status === 'fulfilled' && Array.isArray(reRes.value?.data) ? reRes.value.data : [];
+      const receivables = prRows.filter((r) => r.type === 'Receivable').reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const payables = prRows.filter((r) => r.type === 'Payable').reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const revenue = reRows.reduce((s, r) => s + (Number(r.Revenue) || 0), 0);
+      const expenses = reRows.reduce((s, r) => s + (Number(r.Expenses) || 0), 0);
+      setBalanceTotals({ receivables, payables, revenue, expenses });
+    });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     // Check if user just logged in (you might want to use your actual auth logic)
@@ -41,7 +66,7 @@ const Dashboardaccounting = () => {
   const fetchDriverAlerts = async () => {
     try {
       setLoading(true);
-      const response = await axios.get(`${BASE_URL}api/getdriverAlerts`);
+      const response = await axios.get(`${BASE_URL}api/getdriverAlerts`, { withCredentials: true });
 
       if (response.data.status === 'success' && response.data.data.length > 0) {
         setAlertData(response.data);
@@ -280,6 +305,31 @@ const Dashboardaccounting = () => {
           </button>
         </div>
       )}
+
+      <section aria-label="Balance Sheet & Financial Summary" className="accounting-kpi-grid">
+        <div className="accounting-kpi-card">
+          <span>Accounts Receivable (Assets)</span>
+          <strong>$ {balanceTotals.receivables.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+          <small>Active customer receivables</small>
+        </div>
+        <div className="accounting-kpi-card">
+          <span>Accounts Payable (Liabilities)</span>
+          <strong>$ {balanceTotals.payables.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+          <small>Carrier &amp; vendor obligations</small>
+        </div>
+        <div className="accounting-kpi-card">
+          <span>Operating Revenue</span>
+          <strong>$ {balanceTotals.revenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+          <small>YTD gross order revenue</small>
+        </div>
+        <div className="accounting-kpi-card">
+          <span>Net Balance Position</span>
+          <strong style={{ color: (balanceTotals.receivables + balanceTotals.revenue - balanceTotals.payables - balanceTotals.expenses) >= 0 ? '#15803d' : '#b91c1c' }}>
+            $ {(balanceTotals.receivables + balanceTotals.revenue - balanceTotals.payables - balanceTotals.expenses).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </strong>
+          <small>Assets + Revenue minus Payables &amp; Expenses</small>
+        </div>
+      </section>
 
       <section aria-labelledby="account-list-title" className="accounting-account-section">
         <div className="accounting-section-heading">

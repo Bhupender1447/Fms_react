@@ -14,7 +14,14 @@ const sections = [
       ['Load Board', '/loadboard'], ['Ratex Index', '/loadboard/ratex-index'],
     ] },
     { label: 'Orders', icon: 'file-text-o', links: [['Order Board / Manage Orders', '/orderlist'], ['Create Orders', '/createorder']] },
-    { label: 'Trips', icon: 'truck', links: [['Manage Trips', '/triplist'], ['Create Trips', '/createtrips'], ['IFTA Reporting', '/ifta']] },
+    { label: 'Trips', icon: 'truck', links: [['Manage Trips', '/triplist'], ['Create Trips', '/createtrips']] },
+    { label: 'IFTA', icon: 'calculator', to: '/ifta', links: [
+      ['IFTA Dashboard', '/ifta'],
+      ['Mileage Calculation', '/ifta/mileage'],
+      ['Fuel Calculation', '/ifta/fuel'],
+      ['Final IFTA Report', '/ifta/report'],
+      ['Legacy Expense Feed', '/iftalist'],
+    ] },
     { label: 'Route', icon: 'road', links: [['Manage Routes', '/routes/manage'], ['Create Route', '/routes/create']] },
     { label: 'Live Update Map', icon: 'map-marker', to: '/tripsmap' },
     { label: 'Trip/Order History', icon: 'history', to: '/orderhistory' },
@@ -24,11 +31,13 @@ const sections = [
       ['Driver Command Center', '/drivers'], ['Driver Listing', '/drivers/listing'],
       ['Driver Bulk Upload', '/driverbulkupload'], ['Driver pay list', '/driverpaylist'],
     ] },
-    { label: 'Trucks', icon: 'truck', links: [
+    { label: 'Trucks', icon: 'truck', to: '/trucks', links: [
+      ['Truck Management', '/trucks'],
       ['Truck Bulk Upload', '/truckbulk'], ['Truck Faults', '/truckfaults'],
       ['Truck Compliance Checklist', '/truckcompliancechecklist'], ['Truck Expiry Checklist', '/truckexpirychecklist'],
     ] },
-    { label: 'Trailers', icon: 'truck', links: [
+    { label: 'Trailers', icon: 'truck', to: '/trailors', links: [
+      ['Trailer Management', '/trailors'],
       ['Trailer Bulk Upload', '/trailerbulk'], ['Trailer Performance', '/trailerPerformance'], ['Trailer Location', '/addTrailerActivity'],
     ] },
     { label: 'Owner Operator Fleet Summary', icon: 'users', to: '/ownerfleetsummary' },

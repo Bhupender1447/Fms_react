@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
+import { IftaSubNav, loadIftaFilters, saveIftaFilters } from "./iftaState";
 import "./IftaTable.css";
 
 const QUARTER_OPTIONS = [
@@ -22,12 +24,14 @@ const getQuarterDates = (quarter, year) => {
 };
 
 const Ifta = () => {
+  const inRouter = useInRouterContext();
+  const initialFilters = loadIftaFilters();
   const currentYear = new Date().getFullYear();
   const [quarter, setQuarter] = useState("");
-  const [year, setYear] = useState(String(currentYear));
-  const [fromDate, setFromDate] = useState(`${currentYear}-01-01`);
-  const [toDate, setToDate] = useState(`${currentYear}-12-31`);
-  const [selectedUnit, setSelectedUnit] = useState("");
+  const [year, setYear] = useState(initialFilters.year || String(currentYear));
+  const [fromDate, setFromDate] = useState(initialFilters.from_date || `${currentYear}-01-01`);
+  const [toDate, setToDate] = useState(initialFilters.to_date || `${currentYear}-12-31`);
+  const [selectedUnit, setSelectedUnit] = useState(initialFilters.truck_unit || "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [report, setReport] = useState(null);
@@ -90,6 +94,7 @@ const Ifta = () => {
       const [start, end] = getQuarterDates(q, year);
       setFromDate(start);
       setToDate(end);
+      saveIftaFilters({ ...loadIftaFilters(), period_mode: "quarter", quarter: q, year, from_date: start, to_date: end, truck_unit: selectedUnit });
     }
   };
 
@@ -209,19 +214,26 @@ const Ifta = () => {
     <div className="content-wrapper p-3 p-md-4 ifta-container" style={{ minHeight: 540 }}>
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <div>
-          <h2 className="mb-1">IFTA Trip Mileage &amp; Fuel Reporting</h2>
+          <h2 className="mb-1">IFTA Reporting Dashboard</h2>
           <p className="text-muted mb-0">
             Trip Management only · Carrier: <strong>{report?.company_name || "Loading..."}</strong> ·{" "}
             {summary.cross_border_count || 0} cross-border trips detected
           </p>
         </div>
-        <div className="d-flex gap-2">
-          <button type="button" className="btn btn-outline-secondary" onClick={fetchReport} disabled={loading}>
+        <div className="d-flex flex-wrap gap-2">
+          {inRouter && (
+            <>
+              <Link to="/ifta/mileage" className="btn btn-primary btn-sm">Mileage Calculation</Link>
+              <Link to="/ifta/fuel" className="btn btn-outline-primary btn-sm">Fuel Calculation</Link>
+              <Link to="/ifta/report" className="btn btn-outline-dark btn-sm">Final IFTA Report</Link>
+            </>
+          )}
+          <button type="button" className="btn btn-outline-secondary btn-sm" onClick={fetchReport} disabled={loading}>
             {loading ? "Refreshing..." : "Refresh"}
           </button>
           <a
             href={exportUrl}
-            className={`btn btn-success ${!reviewConfirmed && warnings.length > 0 ? "disabled" : ""}`}
+            className={`btn btn-success btn-sm ${!reviewConfirmed && warnings.length > 0 ? "disabled" : ""}`}
             aria-disabled={!reviewConfirmed && warnings.length > 0}
             onClick={(e) => {
               if (!reviewConfirmed && warnings.length > 0) {
@@ -234,6 +246,8 @@ const Ifta = () => {
           </a>
         </div>
       </div>
+
+      <IftaSubNav />
 
       {/* Filters */}
       <div className="card mb-3">
@@ -283,20 +297,20 @@ const Ifta = () => {
       <div className="row g-3 mb-3">
         <div className="col-md-3">
           <div className="card"><div className="card-body">
-            <div className="text-muted small">Total Trip KMs ({summary.trip_count ?? 0} trips)</div>
-            <div className="fs-5 fw-bold">{Number(summary.total_kms || 0).toLocaleString()} km</div>
+            <div className="text-muted small">Total Trip Distance ({summary.trip_count ?? 0} trips)</div>
+            <div className="fs-5 fw-bold">{Number(summary.total_miles || 0).toLocaleString()} mi / {Number(summary.total_kms || 0).toLocaleString()} km</div>
           </div></div>
         </div>
         <div className="col-md-3">
           <div className="card"><div className="card-body">
             <div className="text-muted small">Tax-Paid Fuel Purchased</div>
-            <div className="fs-5 fw-bold">{Number(summary.total_fuel_litres || 0).toLocaleString()} L</div>
+            <div className="fs-5 fw-bold">{Number(summary.total_fuel_litres || 0).toLocaleString()} L ({Number(summary.total_fuel_gallons || 0).toLocaleString()} Gal)</div>
           </div></div>
         </div>
         <div className="col-md-3">
           <div className="card"><div className="card-body">
             <div className="text-muted small">Fleet Average Economy {summary.avg_km_per_l_is_default ? "(Default)" : "(Calculated)"}</div>
-            <div className="fs-5 fw-bold">{summary.avg_km_per_l ?? "2.60"} km/L</div>
+            <div className="fs-5 fw-bold">{summary.avg_mpg ?? "6.12"} MPG ({summary.avg_km_per_l ?? "2.60"} km/L)</div>
           </div></div>
         </div>
         <div className="col-md-3">

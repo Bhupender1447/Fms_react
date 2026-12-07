@@ -10,7 +10,7 @@ const PayrollChart = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const response = await axios.get(`${BASE_URL}api/getdriverpay`);
+        const response = await axios.get(`${BASE_URL}api/getdriverpay`, { withCredentials: true });
         setWorkRows(Array.isArray(response.data) ? response.data : []);
       } catch (error) {
         console.error('Error fetching data:', error);

@@ -35,6 +35,12 @@ describe("Triplist Dispatch Status & Complete Trip workflow", () => {
               company: "ISOVIA Technology Solutions Inc.",
               pickup_address: "Midland, ON",
               delivery_address: "Oakville, ON",
+              pickup_date: "2026-12-06",
+              pickuptime: "08:30",
+              deliver_date: "2026-12-06",
+              deliverytime: "15:45",
+              driver_name: "Arsh Chatha",
+              truck_number: "TRUCK-008",
               status: "ACTIVE",
               dispatch_status: "ACCEPTED",
             },
@@ -108,8 +114,13 @@ describe("Triplist Dispatch Status & Complete Trip workflow", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/PTV_501/)).toBeInTheDocument();
+      expect(screen.getAllByText(/PTV_501/).length).toBeGreaterThan(0);
     });
+    expect(screen.getAllByText(/Arsh Chatha/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/TRUCK-008/).length).toBeGreaterThan(0);
+    expect(screen.getByText("08:30")).toBeInTheDocument();
+    expect(screen.getByText("15:45")).toBeInTheDocument();
+    expect(screen.getByTestId("trip-sync-map-panel")).toBeInTheDocument();
 
     const completeButtons = screen.getAllByRole("button", { name: /Complete Trip/i });
     fireEvent.click(completeButtons[0]);

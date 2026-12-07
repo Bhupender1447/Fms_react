@@ -167,6 +167,7 @@ const Dashboard = () => {
           <span className="cc-quick-label">QUICK ACCESS</span>
           <Link to="/loadboard"><i className="fa fa-exchange" aria-hidden="true" /> Loadboard</Link>
           <Link to="/tripsmap"><i className="fa fa-map-o" aria-hidden="true" /> Fleet map</Link>
+          <Link to="/ifta"><i className="fa fa-calculator" aria-hidden="true" /> IFTA Reporting</Link>
           <Link to="/drivers/listing"><i className="fa fa-users" aria-hidden="true" /> Drivers & HOS</Link>
           <Link to="/accounting"><i className="fa fa-line-chart" aria-hidden="true" /> Accounting</Link>
         </section>

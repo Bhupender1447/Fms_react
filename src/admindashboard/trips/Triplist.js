@@ -8,6 +8,7 @@ import { BASE_URL } from "../../config";
 import { getLoadErrorMessage } from "../../services/loadErrors";
 import { Alert, Button, Input, PageHeader, Select } from "../../design-system/components";
 import WorkspaceSummary from "../../design-system/WorkspaceSummary";
+import TripRouteMapPanel from "./TripRouteMapPanel";
 
 const DISPATCH_MILESTONES = [
   { key: "ARRIVED_PICKUP", label: "Mark Arrived at Pickup" },
@@ -39,13 +40,19 @@ const Triplist = () => {
   const [exceptionReason, setExceptionReason] = useState('');
   const [showMissingDocsPanel, setShowMissingDocsPanel] = useState(false);
   const [workflowSaving, setWorkflowSaving] = useState(false);
+  const [selectedMapTrip, setSelectedMapTrip] = useState(null);
+  const [showSyncMap, setShowSyncMap] = useState(true);
 
   const loadTrips = useCallback(async () => {
     setLoading(true);
     setLoadError('');
     try {
       const response = await axios.get(`${BASE_URL}api/tipsfetchProductData/1`, { withCredentials: true });
-      setList(Array.isArray(response.data) ? response.data : []);
+      const rows = Array.isArray(response.data) ? response.data : [];
+      setList(rows);
+      if (rows.length > 0) {
+        setSelectedMapTrip((curr) => curr || rows.find((r) => r.pickup_address && r.delivery_address) || rows[0]);
+      }
     } catch (error) {
       setLoadError(getLoadErrorMessage(error, 'Trips'));
     } finally {
@@ -286,8 +293,16 @@ const Triplist = () => {
                   <Input label="Filter carrier" type="search" placeholder="Carrier name..." value={carrierFilter} onChange={(e)=>{setCarrierFilter(e.target.value);setCurrentPage(0);}} />
                   <Select label="Trip status" value={statusFilter} onChange={(e)=>{setStatusFilter(e.target.value);setCurrentPage(0);}}><option value="all">All statuses</option><option value="active">Active or in progress</option><option value="paused">Paused</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></Select>
                   <Select label="Rows per page" value={itemsPerPage} onChange={handleItemsPerPageChange}><option value={10}>10</option><option value={25}>25</option><option value={50}>50</option><option value={100}>100</option></Select>
-                  <div className="iso-workspace-filter-actions"><Button variant="secondary" onClick={()=>{setSearchTerm('');setDriverFilter('');setCarrierFilter('');setStatusFilter('all');setCurrentPage(0);}} disabled={!searchTerm && !driverFilter && !carrierFilter && statusFilter==='all'}>Clear filters</Button></div>
+                  <div className="iso-workspace-filter-actions">
+                    <Button variant="secondary" onClick={() => setShowSyncMap((v) => !v)}>
+                      {showSyncMap ? 'Hide Route Map' : 'Show Route Map'}
+                    </Button>
+                    <Button variant="secondary" onClick={()=>{setSearchTerm('');setDriverFilter('');setCarrierFilter('');setStatusFilter('all');setCurrentPage(0);}} disabled={!searchTerm && !driverFilter && !carrierFilter && statusFilter==='all'}>Clear filters</Button>
+                  </div>
                 </div>
+                {showSyncMap && selectedMapTrip && (
+                  <TripRouteMapPanel selectedTrip={selectedMapTrip} onClose={() => setShowSyncMap(false)} />
+                )}
                 <div
                   id="manageTable_wrapper"
                   className="dataTables_wrapper form-inline dt-bootstrap no-footer"
@@ -305,44 +320,61 @@ const Triplist = () => {
                         <thead>
                           <tr role="row">
                             <th scope="col">Trip / order</th>
-                            <th scope="col">Customer</th>
-                            <th scope="col">Route</th>
-                            <th scope="col">Driver & contact</th>
-                            <th scope="col">Carrier & equipment</th>
+                            <th scope="col">Customer &amp; Carrier</th>
+                            <th scope="col">Pickup Date &amp; Time</th>
+                            <th scope="col">Delivery Date &amp; Time</th>
+                            <th scope="col">Assigned Driver</th>
+                            <th scope="col">Assigned Truck</th>
                             <th scope="col">Status</th>
                             <th scope="col">Documents</th>
-                            <th style={{ width: 200 }}>Action</th>
+                            <th style={{ width: 210 }}>Action</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {loading && <tr><td colSpan={8} className="text-center text-muted p-4"><i className="fa fa-spinner fa-spin" /> Loading trips…</td></tr>}
+                          {loading && <tr><td colSpan={9} className="text-center text-muted p-4"><i className="fa fa-spinner fa-spin" /> Loading trips…</td></tr>}
                           {!loading && !loadError && currentItems.length === 0 && (
-                            <tr><td colSpan={8} className="text-center text-muted p-4">No trips match these filters. Adjust the search or clear filters.</td></tr>
+                            <tr><td colSpan={9} className="text-center text-muted p-4">No trips match these filters. Adjust the search or clear filters.</td></tr>
                           )}
-                          {!loading && !loadError && currentItems.map((item) => (
+                          {!loading && !loadError && currentItems.map((item) => {
+                            const isMapSelected = selectedMapTrip && String(selectedMapTrip.id) === String(item.id);
+                            return (
                             <tr
                               role="row"
                               key={item.id}
+                              className={isMapSelected ? "info" : undefined}
+                              style={{ cursor: "pointer" }}
+                              onClick={() => {
+                                setSelectedMapTrip(item);
+                                setShowSyncMap(true);
+                              }}
                             >
                               <td><strong>{item.customer_orderno || item.loadno || `Trip ${item.id}`}</strong><div className="small text-muted">Trip ID {item.tmsTriptId || item.id}{item.order_id ? ` · Order #${item.order_id}` : ''}</div></td>
-                              <td>{item.company || item.customer_name || '—'}<div className="small text-muted">Shipment {item.shipment_type || item.trailortype || '—'}</div></td>
-                              <td style={{ minWidth: 240 }}><div><i className="fa fa-circle text-success" /> {item.pickup_address || 'Pickup not set'}</div><div className="small text-muted mt-1"><i className="fa fa-map-marker text-danger" /> {item.delivery_address || 'Delivery not set'}</div></td>
                               <td>
-                                {item.driver_name || item.driver || (item.driver_id && String(item.driver_id) !== '0' ? `Driver ${item.driver_id}` : 'Unassigned')}
+                                <div>{item.company || item.customer_name || '—'}</div>
+                                <div className="small text-muted">
+                                  {item.carrier_name ? (
+                                    item.carrier_id ? <Link to={`/carriers/edit/${item.carrier_id}`} onClick={(e) => e.stopPropagation()}><strong>{item.carrier_name}</strong></Link> : <strong>{item.carrier_name}</strong>
+                                  ) : 'Carrier not assigned'}
+                                </div>
+                              </td>
+                              <td style={{ minWidth: 210 }}>
+                                <div><strong>{item.pickup_date ? String(item.pickup_date).slice(0, 10) : '—'}</strong> {item.pickuptime ? <span className="badge bg-light text-dark border">{item.pickuptime}</span> : ''}</div>
+                                <div className="small text-muted"><i className="fa fa-circle text-success" /> {item.pickup_address || 'Pickup not set'}</div>
+                              </td>
+                              <td style={{ minWidth: 210 }}>
+                                <div><strong>{item.deliver_date || item.delivery_date ? String(item.deliver_date || item.delivery_date).slice(0, 10) : '—'}</strong> {item.deliverytime ? <span className="badge bg-light text-dark border">{item.deliverytime}</span> : ''}</div>
+                                <div className="small text-muted"><i className="fa fa-map-marker text-danger" /> {item.delivery_address || 'Delivery not set'}</div>
+                              </td>
+                              <td>
+                                <strong>{item.driver_name || item.driver || (item.driver_id && String(item.driver_id) !== '0' ? `Driver ${item.driver_id}` : 'Unassigned')}</strong>
                                 {item.driver_record_id && (
-                                  <div><Link to={`/driveredit/${item.driver_record_id}`} className="small">View driver</Link></div>
+                                  <div onClick={(e) => e.stopPropagation()}><Link to={`/driveredit/${item.driver_record_id}`} className="small">View driver</Link></div>
                                 )}
                                 {item.driver_phone && <div className="small text-muted">{item.driver_phone}</div>}
-                                <div className="small text-muted">{item.pickup_date ? `Pickup ${String(item.pickup_date).slice(0, 10)}` : 'No pickup date'}{item.deliver_date && ` · Delivery ${String(item.deliver_date).slice(0, 10)}`}</div>
                                 {item.assigned_date && <div className="small text-muted">Assigned: {String(item.assigned_date).slice(0, 10)}</div>}
                               </td>
                               <td>
-                                <div>
-                                  {item.carrier_name ? (
-                                    item.carrier_id ? <Link to={`/carriers/edit/${item.carrier_id}`}><strong>{item.carrier_name}</strong></Link> : <strong>{item.carrier_name}</strong>
-                                  ) : <span className="text-muted">Not Assigned</span>}
-                                </div>
-                                <div className="small text-muted">Truck: {item.truck_number || item.truckunitnumber || '—'}</div>
+                                <strong>{item.truck_number || item.truckunitnumber || 'Unassigned'}</strong>
                                 <div className="small text-muted">Trailer: {item.trailer_number || item.trailortype || '—'}</div>
                               </td>
                               <td>
@@ -353,7 +385,17 @@ const Triplist = () => {
                                 )}
                               </td>
                               <td>{item.custom_paper_name || item.custom_paper ? <span className="label label-info">{item.custom_paper_name || item.custom_paper}</span> : <span className="text-muted">No document attached</span>}</td>
-                              <td style={{ opacity: item.status === 'CANCELLED' ? 0.5 : 1 }}>
+                              <td style={{ opacity: item.status === 'CANCELLED' ? 0.5 : 1 }} onClick={(e) => e.stopPropagation()}>
+                                <button
+                                  type="button"
+                                  className={`btn btn-xs ${isMapSelected ? 'btn-primary' : 'btn-default'}`}
+                                  onClick={() => {
+                                    setSelectedMapTrip(item);
+                                    setShowSyncMap(true);
+                                  }}
+                                >
+                                  Show on Map
+                                </button>{' '}
                                 {!['COMPLETED', 'CANCELLED', 'CANCELED'].includes(String(item.status || '').toUpperCase()) && item.tmsTriptId && (
                                   <>
                                     <button
@@ -442,7 +484,8 @@ const Triplist = () => {
                                 )}
                               </td>
                             </tr>
-                          ))}
+                            );
+                          })}
                         </tbody>
                       </table>
                       </div>

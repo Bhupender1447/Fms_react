@@ -1,317 +1,125 @@
-import axios from 'axios';
-import { BASE_URL } from '../../config';
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import ReactPaginate from 'react-paginate';
+import React, { useCallback, useEffect, useState } from "react";
+import axios from "axios";
+import { toast } from "react-toastify";
+import { BASE_URL } from "../../config";
+import EntityManagementWorkspace from "../../design-system/EntityManagementWorkspace";
 
 const Trucks = () => {
-  const [data, setData] = useState([]);
-  const [currentPage, setCurrentPage] = useState(0);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    axios.get(`${BASE_URL}api/fetchtruckProductData`)
-      .then(res => setData(res.data))
-      .catch(error => console.log(error));
+  const loadTrucks = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await axios.get(`${BASE_URL}api/fetchtruckProductData`, { withCredentials: true });
+      const rows = Array.isArray(res.data) ? res.data : res.data?.data || [];
+      setItems(rows);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || "Could not load trucks.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const handlePageClick = (event) => {
-    setCurrentPage(event.selected);
-  };
+  useEffect(() => {
+    loadTrucks();
+  }, [loadTrucks]);
 
-  const offset = currentPage * itemsPerPage;
-  const currentData = data.slice(offset, offset + itemsPerPage);
-
-  const handleRemove = async (id) => {
+  const handleRemove = async (item) => {
+    if (!window.confirm(`Remove truck "${item.truckunitnumber || item.name || item.id}"?`)) return;
     try {
-      const response = await axios.post(
+      await axios.post(
         `${BASE_URL}api/remove`,
-        new URLSearchParams({
-          id: id,
-          type: 'fms_trucks'
-        }).toString(),
-        {
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'Cookie': 'ci_session=06vlfcjjenfs9pp507kpsbcetr7h8va3'
-          }
-        }
+        new URLSearchParams({ id: item.id, type: "fms_trucks" }).toString(),
+        { headers: { "Content-Type": "application/x-www-form-urlencoded" }, withCredentials: true }
       );
-      console.log("Response:", response.data);
-      // Remove the item from the state after successful deletion
-      setData(data.filter(item => item.id !== id));
-    } catch (error) {
-      console.error("Error removing item:", error);
+      setItems((prev) => prev.filter((r) => String(r.id) !== String(item.id)));
+      toast.success("Truck removed.");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to remove truck.");
     }
   };
 
+  const compliantCount = items.filter((t) => String(t.compliance_status || "").toLowerCase() === "compliant").length;
+  const elderCount = items.filter((t) => Boolean(t.samsara_vehicle_id)).length;
+
   return (
-    <div className="content-wrapper" style={{ minHeight: 440 }}>
-      {/* Content Header (Page header) */}
-      <section className="content-header">
-        <h1>
-          Manage
-          <small>Trucks</small>
-        </h1>
-        <ol className="breadcrumb">
-          <li>
-            <Link to="#">
-              <i className="fa fa-dashboard" /> Home
-            </Link>
-          </li>
-          <li className="active">Trucks</li>
-        </ol>
-      </section>
-      {/* Main content */}
-      <section className="content">
-        <div className="row">
-          <div className="col-md-12 col-xs-12">
-            <div id="messages" />
-            <div className="alert alert-success alert-dismissible" role="alert">
-              <button
-                type="button"
-                className="close"
-                data-dismiss="alert"
-                aria-label="Close"
-              >
-                <span aria-hidden="true">×</span>
-              </button>
-              Successfully updated{" "}
-            </div>
-            <Link to={'/trucks/create'} className="btn btn-primary">
-              Add Trucks
-            </Link>
-            <br /> <br />
-            <div className="box">
-              <div className="box-header">
-                <div className="col-md-6 col-xs-12 pull pull-right">
-                  <button id="exportButton" className="btn btn-default">
-                    <span className="fa fa-file-pdf-o" /> Export to PDF
-                  </button>
-                  <button id="exportButtonExcl" className="btn btn-default">
-                    <span className="fa fa-file-excel-o" /> Export to Excel
-                  </button>
-                </div>
-              </div>
-              <div className="box-body">
-                <div
-                  id="manageTable_wrapper"
-                  className="dataTables_wrapper form-inline dt-bootstrap no-footer"
-                >
-                  <div className="row">
-                    <div className="col-sm-6">
-                      <div className="dataTables_length" id="manageTable_length">
-                        <label>
-                          Show{" "}
-                          <select
-                            name="manageTable_length"
-                            aria-controls="manageTable"
-                            className="form-control input-sm"
-                            onChange={(e) => setItemsPerPage(Number(e.target.value))}
-                            value={itemsPerPage}
-                          >
-                            <option value={10}>10</option>
-                            <option value={25}>25</option>
-                            <option value={50}>50</option>
-                            <option value={100}>100</option>
-                          </select>{" "}
-                          entries
-                        </label>
-                      </div>
-                    </div>
-                    <div className="col-sm-6">
-                      <div id="manageTable_filter" className="dataTables_filter">
-                        <label>
-                          Search:
-                          <input
-                            type="search"
-                            className="form-control input-sm"
-                            placeholder=""
-                            aria-controls="manageTable"
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="row">
-                    <div className="col-sm-12">
-                      <table
-                        id="manageTable"
-                        className="table table-bordered table-striped dataTable no-footer"
-                        role="grid"
-                        aria-describedby="manageTable_info"
-                        style={{ width: 1241 }}
-                      >
-                        <thead>
-                          <tr role="row">
-                            <th
-                              className="sorting"
-                              tabIndex={0}
-                              aria-controls="manageTable"
-                              rowSpan={1}
-                              colSpan={1}
-                              aria-label="ID: activate to sort column ascending"
-                              style={{ width: "91.2px" }}
-                            >
-                              ID
-                            </th>
-                            <th
-                              className="sorting"
-                              tabIndex={0}
-                              aria-controls="manageTable"
-                              rowSpan={1}
-                              colSpan={1}
-                              aria-label="Name: activate to sort column ascending"
-                              style={{ width: "119.2px" }}
-                            >
-                              Name
-                            </th>
-                            <th
-                              className="sorting"
-                              tabIndex={0}
-                              aria-controls="manageTable"
-                              rowSpan={1}
-                              colSpan={1}
-                              aria-label="Plateno: activate to sort column ascending"
-                              style={{ width: "134.2px" }}
-                            >
-                              Plateno
-                            </th>
-                            <th
-                              className="sorting"
-                              tabIndex={0}
-                              aria-controls="manageTable"
-                              rowSpan={1}
-                              colSpan={1}
-                              aria-label="Make: activate to sort column ascending"
-                              style={{ width: "104.2px" }}
-                            >
-                              Make
-                            </th>
-                            <th
-                              className="sorting"
-                              tabIndex={0}
-                              aria-controls="manageTable"
-                              rowSpan={1}
-                              colSpan={1}
-                              aria-label="Year: activate to sort column ascending"
-                              style={{ width: "94.2px" }}
-                            >
-                              Year
-                            </th>
-                            <th
-                              className="sorting"
-                              tabIndex={0}
-                              aria-controls="manageTable"
-                              rowSpan={1}
-                              colSpan={1}
-                              aria-label="Country: activate to sort column ascending"
-                              style={{ width: "140.2px" }}
-                            >
-                              Country
-                            </th>
-                            <th
-                              className="sorting"
-                              tabIndex={0}
-                              aria-controls="manageTable"
-                              rowSpan={1}
-                              colSpan={1}
-                              aria-label="State: activate to sort column ascending"
-                              style={{ width: "103.2px" }}
-                            >
-                              State
-                            </th>
-                            <th
-                              className="sorting"
-                              tabIndex={0}
-                              aria-controls="manageTable"
-                              rowSpan={1}
-                              colSpan={1}
-                              aria-label="Action: activate to sort column ascending"
-                              style={{ width: 145 }}
-                            >
-                              Action
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {currentData.map(item => (
-                            <tr role="row" className="odd" key={item.id}>
-                              <td>
-                                <img
-                                  src={`${BASE_URL}${item.image}`}
-                                  alt={item.id}
-                                  className="img-circle"
-                                  width={50}
-                                  height={50}
-                                />
-                              </td>
-                              <td>{item.name}</td>
-                              <td>{item.plateno}</td>
-                              <td>{item.make}</td>
-                              <td>{item.year}</td>
-                              <td>{item.country}</td>
-                              <td>{item.state}</td>
-                              <td>
-                                <Link
-                                  to={`/trucks/update/${item.id}`}
-                                  className="btn btn-default"
-                                >
-                                  <i className="fa fa-pencil" />
-                                </Link>{" "}
-                                <button
-                                  type="button"
-                                  className="btn btn-default"
-                                  onClick={() => handleRemove(item.id)}
-                                >
-                                  <i className="fa fa-trash" />
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                  <div className="row">
-                    <div className="col-sm-5">
-                      <div
-                        className="dataTables_info"
-                        id="manageTable_info"
-                        role="status"
-                        aria-live="polite"
-                      >
-                        Showing {offset + 1} to {offset + currentData.length} of {data.length} entries
-                      </div>
-                    </div>
-                    <div className="col-sm-7">
-                      <ReactPaginate
-                        previousLabel={"Previous"}
-                        nextLabel={"Next"}
-                        breakLabel={"..."}
-                        breakClassName={"break-me"}
-                        pageCount={Math.ceil(data.length / itemsPerPage)}
-                        marginPagesDisplayed={2}
-                        pageRangeDisplayed={5}
-                        onPageChange={handlePageClick}
-                        containerClassName={"pagination"}
-                        subContainerClassName={"pages pagination"}
-                        activeClassName={"active"}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-              {/* /.box-body */}
-            </div>
-            {/* /.box */}
-          </div>
-          {/* col-md-12 */}
-        </div>
-        {/* /.row */}
-      </section>
-      {/* /.content */}
-    </div>
+    <EntityManagementWorkspace
+      entityKey="trucks"
+      eyebrow="IFM / Fleet & Partners"
+      title="Truck Management"
+      subtitle="Manage power units, plates, VINs, ELD odometer links, and compliance expiries."
+      singularLabel="Truck"
+      pluralLabel="Trucks"
+      items={items}
+      loading={loading}
+      error={error}
+      onRefresh={loadTrucks}
+      addRoute="/trucks/create"
+      addLabel="Add Truck"
+      editRoutePrefix="/trucks/update"
+      onDelete={handleRemove}
+      secondaryLinks={[
+        { label: "Bulk Upload", to: "/truckbulk" },
+        { label: "Compliance", to: "/truckcompliancechecklist" },
+        { label: "Truck Faults", to: "/truckfaults" },
+      ]}
+      summaryStats={[
+        ["Total Trucks", loading ? "Loading..." : String(items.length), "Power units registered"],
+        ["Compliant Units", loading ? "—" : String(compliantCount), "Marked compliant"],
+        ["Samsara / ELD Linked", loading ? "—" : String(elderCount), "Connected vehicle IDs"],
+      ]}
+      searchPlaceholder="Unit #, truck name, plate, VIN, make..."
+      primaryFilterLabel="Compliance"
+      getPrimaryFilterValue={(t) => t.compliance_status || "compliant"}
+      secondaryFilterLabel="Country"
+      getSecondaryFilterValue={(t) => t.country || ""}
+      exportFileName="IFM_Trucks_Report"
+      exportColumns={[
+        { header: "ID", key: "id", accessor: (r) => r.id },
+        { header: "Unit #", key: "truckunitnumber", accessor: (r) => r.truckunitnumber || r.unitno || r.name },
+        { header: "Name", key: "name", accessor: (r) => r.name },
+        { header: "Plate", key: "plateno", accessor: (r) => r.plateno },
+        { header: "Make/Model", key: "make", accessor: (r) => `${r.make || ""} ${r.model || ""}`.trim() },
+        { header: "Year", key: "year", accessor: (r) => r.year },
+        { header: "State", key: "state", accessor: (r) => r.state },
+        { header: "Country", key: "country", accessor: (r) => r.country },
+      ]}
+      getCardConfig={(t) => {
+        const unitLabel = t.truckunitnumber || t.unitno || t.name || `Truck ${t.id}`;
+        return {
+          eyebrow: `TRUCK ${t.id}${t.unitno ? ` / UNIT ${t.unitno}` : ""}`,
+          title: unitLabel,
+          subtitle: t.vin ? `VIN: ${t.vin}` : t.company || "Fleet Power Unit",
+          image: t.image,
+          status: t.compliance_status || (String(t.active) === "0" ? "Inactive" : "Active"),
+          facts: [
+            { label: "Plate #", value: t.plateno },
+            { label: "Make / Model", value: `${t.make || ""} ${t.model || ""}`.trim() || "—" },
+            { label: "Year / Fuel", value: [t.year, t.fueltype].filter(Boolean).join(" · ") || "—" },
+            { label: "State / Country", value: [t.state, t.country].filter(Boolean).join(", ") || "—" },
+            { label: "Odometer", value: t.odometer ? `${t.odometer}` : "—" },
+          ],
+          footerNote: t.ifta === "yes" || t.ifta === "1" ? "IFTA registered unit" : `Fleet: ${t.fleet || "Main Fleet"}`,
+          details: [
+            { label: "Truck Name", value: t.name },
+            { label: "Unit Number", value: t.truckunitnumber || t.unitno },
+            { label: "Plate Number", value: t.plateno },
+            { label: "VIN", value: t.vin },
+            { label: "Make / Model / Year", value: [t.make, t.model, t.year].filter(Boolean).join(" ") },
+            { label: "Company / Owner", value: [t.company, t.owner].filter(Boolean).join(" / ") },
+            { label: "State / Country", value: [t.state, t.country].filter(Boolean).join(", ") },
+            { label: "Odometer / Last ELD Sync", value: [t.odometer, t.last_eld_sync].filter(Boolean).join(" · ") },
+            { label: "Safety Expiry", value: t.safety_expiry },
+            { label: "Registration Expiry", value: t.registration_expiry },
+            { label: "Insurance Expiry", value: t.insurance_expiry },
+            { label: "IFTA Expiry", value: t.ifta_expiry },
+          ],
+        };
+      }}
+    />
   );
 };
 
