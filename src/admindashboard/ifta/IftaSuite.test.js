@@ -207,4 +207,123 @@ describe("Interconnected IFTA Suite (Mileage, Fuel, Final Report)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Monthly \/ Period Breakdown/i }));
     expect(screen.getByText("2026-12")).toBeInTheDocument();
   });
+
+  test("Fuel Calculation uploads multi-page statement PDF, auto-sorts by state, and bulk imports IFTA fuel rows", async () => {
+    axios.post
+      .mockResolvedValueOnce({
+        data: {
+          status: true,
+          receipt_url: "https://isovia.ca/fms_api/uploads/fuel_receipts/stmt_1.pdf",
+          statement: { vendor_name: "BVD Petroleum", invoice_no: "00536715", statement_date: "2018-08-29" },
+          state_summary: [{ jurisdiction: "ON" }, { jurisdiction: "SK" }],
+          transactions: [
+            {
+              purchase_date: "2018-08-24",
+              truck_unit: "501",
+              driver_name: "NAVJEET SINGH",
+              vendor_name: "BVD",
+              station_city: "NORTH BAY",
+              jurisdiction: "ON",
+              country: "CA",
+              fuel_type: "NO2ULS",
+              raw_quantity: 587.9,
+              quantity_unit: "L",
+              litres: 587.9,
+              gallons: 155.31,
+              total_cost: 709.83,
+              transaction_no: "A236024330",
+              tax_paid: true,
+              include_default: true,
+              source_row_hash: "h_on_1",
+            },
+            {
+              purchase_date: "2018-08-24",
+              truck_unit: "501",
+              driver_name: "NAVJEET SINGH",
+              vendor_name: "BVD",
+              station_city: "NIPIGON",
+              jurisdiction: "ON",
+              country: "CA",
+              fuel_type: "Other",
+              raw_quantity: 0,
+              quantity_unit: "L",
+              litres: 0,
+              gallons: 0,
+              total_cost: 33.99,
+              transaction_no: "A236697384",
+              tax_paid: false,
+              include_default: false,
+              is_non_fuel: true,
+              source_row_hash: "h_on_2",
+            },
+            {
+              purchase_date: "2018-08-22",
+              truck_unit: "502",
+              driver_name: "ISHWAR",
+              vendor_name: "BVD",
+              station_city: "GRENFELL",
+              jurisdiction: "SK",
+              country: "CA",
+              fuel_type: "NO2ULS",
+              raw_quantity: 264.3,
+              quantity_unit: "L",
+              litres: 264.3,
+              gallons: 69.82,
+              total_cost: 288.06,
+              transaction_no: "A234081069",
+              tax_paid: true,
+              include_default: true,
+              source_row_hash: "h_sk_1",
+            },
+          ],
+          message: "Extracted 3 transaction(s) across 2 state(s)/province(s).",
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          status: true,
+          imported: 2,
+          skipped_duplicates: 0,
+          message: "Imported 2 fuel transaction(s) and updated Final IFTA Report.",
+          report: { summary: { total_fuel_litres: 852.2, total_fuel_gallons: 225.13, net_tax_due: 10.5 } },
+        },
+      });
+
+    render(
+      <MemoryRouter initialEntries={["/ifta/fuel"]}>
+        <IftaFuelCalculation />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Upload Fuel Statement/i)).toBeInTheDocument();
+    });
+
+    const input = document.querySelector('input[type="file"][accept*=".pdf"]');
+    const file = new File(["pdf"], "invoice_536715.pdf", { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Statement Parsed & Auto-Sorted by State/i)).toBeInTheDocument();
+    });
+    expect(screen.getByText(/Non-Fuel Charge/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Import 2 Selected & Update IFTA/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Import 2 Selected & Update IFTA/i }));
+
+    await waitFor(() => {
+      expect(axios.post).toHaveBeenCalledWith(
+        expect.stringContaining("distanceapi/bulkSaveFuelRecords"),
+        expect.objectContaining({
+          statement_vendor: "BVD Petroleum",
+          statement_invoice_no: "00536715",
+          transactions: expect.arrayContaining([
+            expect.objectContaining({ jurisdiction: "ON", truck_unit: "501", invoice_no: "A236024330" }),
+            expect.objectContaining({ jurisdiction: "SK", truck_unit: "502", invoice_no: "A234081069" }),
+          ]),
+        }),
+        expect.objectContaining({ withCredentials: true })
+      );
+    });
+  });
 });

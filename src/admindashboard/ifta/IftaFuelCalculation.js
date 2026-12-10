@@ -41,6 +41,10 @@ export default function IftaFuelCalculation() {
   const [fuelForm, setFuelForm] = useState(EMPTY_FUEL);
   const [savingRow, setSavingRow] = useState(false);
   const [ocrScanning, setOcrScanning] = useState(false);
+  const [statementScanning, setStatementScanning] = useState(false);
+  const [statementPreview, setStatementPreview] = useState(null);
+  const [statementSelectedRows, setStatementSelectedRows] = useState([]);
+  const [importingStatement, setImportingStatement] = useState(false);
 
   const loadFuelWorkspace = useCallback(async () => {
     setLoading(true);
@@ -225,6 +229,159 @@ export default function IftaFuelCalculation() {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const handleScanFuelStatement = async (file) => {
+    if (!file || statementScanning) return;
+    setStatementScanning(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await axios.post(`${BASE_URL}ocr/fuel_statement`, fd, { withCredentials: true });
+      if (res.data?.status && Array.isArray(res.data.transactions)) {
+        const txns = res.data.transactions.map((t, i) => ({
+          ...t,
+          _uid: `${t.source_row_hash || "row"}_${i}`,
+        }));
+        setStatementPreview({
+          statement: res.data.statement || {},
+          receipt_url: res.data.receipt_url || "",
+          transactions: txns,
+        });
+        setStatementSelectedRows(
+          txns.filter((t) => Boolean(t.include_default) && !t.already_imported).map((t) => t._uid)
+        );
+        toast.success(res.data.message || `Parsed ${txns.length} statement row(s) sorted by state.`);
+      } else {
+        toast.error(res.data?.error || "Could not parse fuel statement.");
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.error || err.response?.data?.message || "Fuel statement OCR failed.");
+    } finally {
+      setStatementScanning(false);
+    }
+  };
+
+  const updateStatementRow = (uid, field, value) => {
+    setStatementPreview((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        transactions: prev.transactions.map((t) =>
+          t._uid === uid ? { ...t, [field]: field === "jurisdiction" ? String(value).toUpperCase().slice(0, 2) : value } : t
+        ),
+      };
+    });
+  };
+
+  const toggleStatementRow = (uid) => {
+    setStatementSelectedRows((prev) => (prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]));
+  };
+
+  const computedStatementSummary = React.useMemo(() => {
+    if (!statementPreview?.transactions?.length) return [];
+    const map = {};
+    statementPreview.transactions
+      .filter((t) => statementSelectedRows.includes(t._uid))
+      .forEach((t) => {
+        const code = String(t.jurisdiction || "ON").toUpperCase();
+        if (!map[code]) {
+          map[code] = { jurisdiction: code, rows: 0, litres: 0, total_cost: 0 };
+        }
+        map[code].rows += 1;
+        map[code].litres += Number(t.litres || 0);
+        map[code].total_cost += Number(t.total_cost || 0);
+      });
+    return Object.values(map).sort((a, b) => a.jurisdiction.localeCompare(b.jurisdiction));
+  }, [statementPreview, statementSelectedRows]);
+
+  const handleExportStatementCsv = () => {
+    if (!statementPreview?.transactions?.length) return;
+    const rowsToExport = statementPreview.transactions.filter((t) => statementSelectedRows.includes(t._uid));
+    const lines = [
+      ["State/Prov", "Country", "Date", "Truck #", "Driver", "Vendor / Station", "City", "Fuel Type", "Qty", "Unit", "Litres", "US Gal", "Tax-Paid", "Amount", "Transaction #"].join(","),
+      ...rowsToExport.map((t) =>
+        [
+          t.jurisdiction,
+          t.country,
+          t.purchase_date,
+          `"${String(t.truck_unit || "").replace(/"/g, '""')}"`,
+          `"${String(t.driver_name || "").replace(/"/g, '""')}"`,
+          `"${String(t.vendor_name || "").replace(/"/g, '""')}"`,
+          `"${String(t.station_city || "").replace(/"/g, '""')}"`,
+          `"${String(t.fuel_type || "Diesel").replace(/"/g, '""')}"`,
+          t.raw_quantity || t.litres || 0,
+          t.quantity_unit || "L",
+          t.litres || 0,
+          t.gallons || toGallons(t.litres || 0),
+          t.tax_paid ? "YES" : "NO",
+          Number(t.total_cost || 0).toFixed(2),
+          `"${String(t.transaction_no || "").replace(/"/g, '""')}"`,
+        ].join(",")
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `IFTA_Fuel_State_Sorted_${statementPreview.statement?.invoice_no || "statement"}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportStatementRows = async () => {
+    if (!statementPreview || importingStatement) return;
+    const chosen = statementPreview.transactions.filter((t) => statementSelectedRows.includes(t._uid));
+    if (!chosen.length) {
+      toast.warning("Select at least one statement transaction to import.");
+      return;
+    }
+    setImportingStatement(true);
+    try {
+      const res = await axios.post(
+        `${BASE_URL}distanceapi/bulkSaveFuelRecords`,
+        {
+          receipt_url: statementPreview.receipt_url || "",
+          statement_vendor: statementPreview.statement?.vendor_name || "",
+          statement_invoice_no: statementPreview.statement?.invoice_no || "",
+          from_date: filters.from_date,
+          to_date: filters.to_date,
+          truck_unit: filters.truck_unit || "",
+          transactions: chosen.map((t) => ({
+            purchase_date: t.purchase_date,
+            truck_unit: t.truck_unit,
+            driver_name: t.driver_name,
+            vendor_name: t.vendor_name,
+            station_city: t.station_city,
+            jurisdiction: t.jurisdiction,
+            raw_quantity: t.raw_quantity || t.litres,
+            quantity_unit: t.quantity_unit || "L",
+            fuel_type: t.fuel_type || "Diesel",
+            ppu: t.ppu || 0,
+            total_cost: t.total_cost || 0,
+            invoice_no: t.transaction_no || "",
+            tax_paid: Boolean(t.tax_paid),
+            verification_status: t.tax_paid ? "VERIFIED" : "EXCLUDED",
+            source_row_hash: t.source_row_hash || "",
+            note: t.note || "",
+          })),
+        },
+        { withCredentials: true }
+      );
+      if (res.data?.status) {
+        toast.success(res.data.message || `Imported ${res.data.imported} fuel rows.`);
+        if (res.data.report) setCalcReport(res.data.report);
+        setStatementPreview(null);
+        setStatementSelectedRows([]);
+        await loadFuelWorkspace();
+      } else {
+        toast.error(res.data?.message || "Failed to import fuel statement.");
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Error importing statement transactions.");
+    } finally {
+      setImportingStatement(false);
+    }
+  };
+
   return (
     <div className="content-wrapper p-3 p-md-4 ifta-container" style={{ minHeight: 540 }}>
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
@@ -235,6 +392,20 @@ export default function IftaFuelCalculation() {
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
+          <label className={`btn btn-primary mb-0 ${statementScanning ? "disabled" : ""}`} style={{ cursor: "pointer" }}>
+            {statementScanning ? "Scanning Statement..." : "Upload Fuel Statement (PDF / CSV)"}
+            <input
+              type="file"
+              accept=".pdf,.csv,.txt,image/*"
+              hidden
+              disabled={statementScanning}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleScanFuelStatement(f);
+                e.target.value = "";
+              }}
+            />
+          </label>
           <button type="button" className="btn btn-outline-primary" onClick={() => openEditModal(null)}>
             + Add Missing Fuel
           </button>
@@ -261,6 +432,125 @@ export default function IftaFuelCalculation() {
         <div className="alert alert-info py-2 small">
           Synced <strong>{syncInfo.imported}</strong> fuel transaction(s) from IFM Expenses
           {syncInfo.duplicates_flagged > 0 ? ` · Flagged ${syncInfo.duplicates_flagged} potential duplicate(s) for review` : ""}.
+        </div>
+      )}
+
+      {/* Multi-Page Fuel Statement Importer (Auto-Sorted by State / Province) */}
+      {statementPreview && (
+        <div className="card border-primary mb-3">
+          <div className="card-header bg-primary text-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+              <strong>Statement Parsed &amp; Auto-Sorted by State / Province</strong>
+              <div className="small">
+                {statementPreview.statement?.vendor_name || "Fuel Vendor"} · Invoice #{statementPreview.statement?.invoice_no || "N/A"} · Date {statementPreview.statement?.statement_date || "—"} ({statementSelectedRows.length}/{statementPreview.transactions.length} selected)
+              </div>
+            </div>
+            <div className="d-flex flex-wrap gap-2">
+              <button type="button" className="btn btn-sm btn-light" onClick={handleExportStatementCsv} disabled={!statementSelectedRows.length}>
+                Export State-Wise CSV
+              </button>
+              <button type="button" className="btn btn-sm btn-success fw-semibold" onClick={handleImportStatementRows} disabled={importingStatement || !statementSelectedRows.length}>
+                {importingStatement ? "Importing..." : `Import ${statementSelectedRows.length} Selected & Update IFTA`}
+              </button>
+              <button type="button" className="btn btn-sm btn-outline-light" onClick={() => setStatementPreview(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+
+          <div className="card-body">
+            {computedStatementSummary.length > 0 && (
+              <div className="d-flex flex-wrap gap-2 mb-3">
+                {computedStatementSummary.map((st) => (
+                  <div key={st.jurisdiction} className="border rounded px-3 py-2 bg-light">
+                    <div className="fw-bold">{st.jurisdiction} <span className="text-muted fw-normal">({st.rows} txn)</span></div>
+                    <div className="small">{st.litres.toFixed(2)} L · {toGallons(st.litres)} Gal · ${st.total_cost.toFixed(2)}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="table-responsive" style={{ maxHeight: 380, overflowY: "auto" }}>
+              <table className="table table-sm table-bordered align-middle mb-0">
+                <thead className="table-light">
+                  <tr>
+                    <th>Import</th>
+                    <th>State/Prov</th>
+                    <th>Date</th>
+                    <th>Truck #</th>
+                    <th>Driver</th>
+                    <th>Vendor &amp; City</th>
+                    <th>Fuel Type</th>
+                    <th>Qty</th>
+                    <th>Amount ($)</th>
+                    <th>Tax-Paid</th>
+                    <th>Classification / Notice</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {statementPreview.transactions.map((t) => {
+                    const checked = statementSelectedRows.includes(t._uid);
+                    const rowMuted = t.is_ticket_duplicate || t.already_imported || t.is_non_fuel || t.is_dyed;
+                    return (
+                      <tr key={t._uid} className={rowMuted && !checked ? "table-secondary text-muted" : ""}>
+                        <td>
+                          <input type="checkbox" checked={checked} onChange={() => toggleStatementRow(t._uid)} />
+                        </td>
+                        <td style={{ width: 82 }}>
+                          <input
+                            className="form-control form-control-sm text-uppercase fw-bold"
+                            maxLength={2}
+                            value={t.jurisdiction || ""}
+                            onChange={(e) => updateStatementRow(t._uid, "jurisdiction", e.target.value)}
+                          />
+                        </td>
+                        <td>{t.purchase_date}</td>
+                        <td style={{ width: 105 }}>
+                          <input
+                            className="form-control form-control-sm"
+                            value={t.truck_unit || ""}
+                            onChange={(e) => updateStatementRow(t._uid, "truck_unit", e.target.value)}
+                          />
+                        </td>
+                        <td>{t.driver_name || "—"}</td>
+                        <td>
+                          <div>{t.vendor_name || "—"}</div>
+                          <div className="small text-muted">{t.station_city || ""}</div>
+                        </td>
+                        <td>{t.fuel_type}</td>
+                        <td>
+                          <div>{t.raw_quantity || t.litres} {t.quantity_unit || "L"}</div>
+                          <div className="small text-muted">{t.litres} L / {t.gallons || toGallons(t.litres)} Gal</div>
+                        </td>
+                        <td>${Number(t.total_cost || 0).toFixed(2)}</td>
+                        <td className="text-center">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(t.tax_paid)}
+                            onChange={(e) => updateStatementRow(t._uid, "tax_paid", e.target.checked)}
+                          />
+                        </td>
+                        <td>
+                          {t.already_imported ? (
+                            <span className="badge bg-secondary">Already Imported</span>
+                          ) : t.is_ticket_duplicate ? (
+                            <span className="badge bg-danger">Ticket Duplicate</span>
+                          ) : t.is_non_fuel ? (
+                            <span className="badge bg-warning text-dark">Non-Fuel Charge</span>
+                          ) : t.is_dyed ? (
+                            <span className="badge bg-info text-dark">Dyed / Off-Road</span>
+                          ) : (
+                            <span className="badge bg-success">IFTA Fuel</span>
+                          )}
+                          {t.note && <div className="small text-muted">{t.note}</div>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 
