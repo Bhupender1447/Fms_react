@@ -40,6 +40,12 @@ const sections = [
       ['Trailer Management', '/trailors'],
       ['Trailer Bulk Upload', '/trailerbulk'], ['Trailer Performance', '/trailerPerformance'], ['Trailer Location', '/addTrailerActivity'],
     ] },
+    { label: 'Maintenance', icon: 'wrench', to: '/maintenance', links: [
+      ['Maintenance Overview', '/maintenance'],
+      ['Service History & Work Orders', '/maintenance/records'],
+      ['Defects & Inspections', '/maintenance/defects'],
+      ['Schedules & Reminders', '/maintenance/schedules'],
+    ] },
     { label: 'Owner Operator Fleet Summary', icon: 'users', to: '/ownerfleetsummary' },
     { label: 'Carriers', icon: 'ship', links: [
       ['Carriers', '/carriers'], ['Carriers Upload', '/carriers/updateupload'], ['Carriers Autosuspend', '/carriers/autosuspend'],

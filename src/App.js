@@ -225,6 +225,10 @@ import NotificationConfig from "./admindashboard/drivers/NotificationConfig";
 import CommunicationsWorkspace from "./admindashboard/communications/CommunicationsWorkspace";
 import CompanyHosSettings from "./admindashboard/hos/CompanyHosSettings";
 import RatexIndex from "./admindashboard/loadboard/RatexIndex";
+import MaintenanceOverview from "./admindashboard/maintenance/MaintenanceOverview";
+import MaintenanceRecords from "./admindashboard/maintenance/MaintenanceRecords";
+import MaintenanceDefects from "./admindashboard/maintenance/MaintenanceDefects";
+import MaintenanceSchedules from "./admindashboard/maintenance/MaintenanceSchedules";
 
 
 
@@ -460,6 +464,10 @@ function App() {
         <Route path="/truckcompliancechecklist" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><TruckComplianceChecklist /><Footeradmin /></div>} />
         <Route path="/truckexpirychecklist" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><TruckExpiryChecklist /><Footeradmin /></div>} />
         <Route path="/ocrexpensestable" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><OcrExpensesTable /><Footeradmin /></div>} />
+        <Route path="/maintenance" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><MaintenanceOverview /><Footeradmin /></div>} />
+        <Route path="/maintenance/records" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><MaintenanceRecords /><Footeradmin /></div>} />
+        <Route path="/maintenance/defects" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><MaintenanceDefects /><Footeradmin /></div>} />
+        <Route path="/maintenance/schedules" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><MaintenanceSchedules /><Footeradmin /></div>} />
         <Route path="/truckfaults" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><TruckFaults /><Footeradmin /></div>} />
         <Route path="/ownerfleetsummary" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><OwnerFleetSummary /><Footeradmin /></div>} />
         <Route path="/elddashboard" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><EldDashboard /><Footeradmin /></div>} />

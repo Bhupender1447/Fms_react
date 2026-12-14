@@ -2,9 +2,11 @@ import axios from 'axios';
 import { BASE_URL } from '../../config';
 import React, { useEffect, useState } from 'react';
 import ReactPaginate from 'react-paginate';
+import { toast } from 'react-toastify';
 
 const AccountsPayableReceivableList = () => {
   const [data, setData] = useState([]);
+  const [vendorPayables, setVendorPayables] = useState([]);
   const [details, setDetails] = useState([]);
   const [selectedPeriod, setSelectedPeriod] = useState(null);
   const [currentPage, setCurrentPage] = useState(0);
@@ -18,7 +20,37 @@ const AccountsPayableReceivableList = () => {
 
   useEffect(() => {
     fetchSummary();
+    fetchVendorPayables();
   }, [filterType, fromDate, toDate]);
+
+  const fetchVendorPayables = async () => {
+    try {
+      const res = await axios.get(`${BASE_URL}api/expense-ocr/payables`, { withCredentials: true });
+      if (res.data?.status) {
+        setVendorPayables(res.data.payables || []);
+      }
+    } catch (err) {
+      console.error("Error fetching vendor payables:", err);
+    }
+  };
+
+  const handleMarkPayablePaid = async (item) => {
+    const ref = window.prompt(`Payment reference for ${item.vendor_name} (#${item.invoice_number}):`, "");
+    if (ref === null) return;
+    try {
+      const res = await axios.post(`${BASE_URL}api/expense-ocr/payables/pay`, {
+        id: item.id,
+        payment_reference: ref,
+      }, { withCredentials: true });
+      if (res.data?.status) {
+        toast.success("Vendor payable marked paid.");
+        fetchVendorPayables();
+        fetchSummary();
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to update payable.");
+    }
+  };
 
   // Fetch summary data
   const fetchSummary = async () => {
@@ -243,6 +275,65 @@ const AccountsPayableReceivableList = () => {
               </div>
             )}
 
+          </div>
+        </div>
+
+        {/* VENDOR / EXPENSE INVOICE ACCOUNTS PAYABLE */}
+        <div className="box box-warning" style={{ marginTop: 18 }}>
+          <div className="box-header with-border">
+            <h3 className="box-title">Vendor &amp; Expense Invoices (Accounts Payable)</h3>
+          </div>
+          <div className="box-body table-responsive">
+            <table className="table table-bordered table-striped">
+              <thead>
+                <tr>
+                  <th>Vendor</th>
+                  <th>Invoice #</th>
+                  <th>Category</th>
+                  <th>Invoice Date</th>
+                  <th>Due Date</th>
+                  <th>Total</th>
+                  <th>Balance Due</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {vendorPayables.length === 0 ? (
+                  <tr>
+                    <td colSpan="9" className="text-center">No unpaid expense or maintenance invoices in Accounts Payable.</td>
+                  </tr>
+                ) : (
+                  vendorPayables.map((vp) => (
+                    <tr key={vp.id}>
+                      <td><strong>{vp.vendor_name}</strong></td>
+                      <td>{vp.invoice_number || `AP-${vp.id}`}</td>
+                      <td>{vp.category}</td>
+                      <td>{vp.invoice_date || "—"}</td>
+                      <td>{vp.due_date || "—"}</td>
+                      <td>{vp.currency || "CAD"} ${Number(vp.total_amount || 0).toFixed(2)}</td>
+                      <td style={{ color: Number(vp.balance_due) > 0 ? "red" : "green", fontWeight: "bold" }}>
+                        ${Number(vp.balance_due || 0).toFixed(2)}
+                      </td>
+                      <td>
+                        <span className={`label ${vp.status === "PAID" ? "label-success" : vp.status === "PARTIAL" ? "label-warning" : "label-danger"}`}>
+                          {vp.status}
+                        </span>
+                      </td>
+                      <td>
+                        {vp.status !== "PAID" ? (
+                          <button type="button" className="btn btn-success btn-xs" onClick={() => handleMarkPayablePaid(vp)}>
+                            Mark Paid
+                          </button>
+                        ) : (
+                          <small className="text-muted">{vp.payment_reference || "Settled"}</small>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       </section>

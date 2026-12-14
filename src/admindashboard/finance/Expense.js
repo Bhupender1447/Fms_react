@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { BASE_URL } from '../../config';
+import OcrExpensesTable from '../ocr/OcrExpensesTable';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -15,6 +16,7 @@ import { Bar } from 'react-chartjs-2';
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 
 const Expense = () => {
+  const [activeTab, setActiveTab] = useState('ocr');
   const [expenses, setExpenses] = useState([]);
   const [drivers, setDrivers] = useState([]);
   const [trips, setTrips] = useState([]);
@@ -32,12 +34,9 @@ const Expense = () => {
   const [toDate, setToDate] = useState('');
   const [isEditing, setIsEditing] = useState(false);
 
-  const cookie = `ci_session=${process.env.REACT_APP_CI_SESSION || '8ecio0n0r8ive2d86cgrn5cvf93rtj1o'}`; // read from env or fallback
-
   const fetchDrivers = async () => {
     try {
       const res = await axios.get(`${BASE_URL}api/fetchdriversProductData`, {
-        headers: { Cookie: cookie },
         withCredentials: true,
       });
       setDrivers(res.data || []);
@@ -49,7 +48,6 @@ const Expense = () => {
   const fetchTrips = async () => {
     try {
       const res = await axios.get(`${BASE_URL}api/tipsfetchProductData/1`, {
-        headers: { Cookie: cookie },
         withCredentials: true,
       });
       setTrips(res.data || []);
@@ -58,11 +56,10 @@ const Expense = () => {
     }
   };
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps, no-undef
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const fetchExpenses = useCallback(async () => {
     try {
       const res = await axios.get(`${BASE_URL}api/getExpense`, {
-        headers: { Cookie: cookie },
         withCredentials: true,
       });
       if (res.data.status === 'success') {
@@ -90,7 +87,6 @@ const Expense = () => {
 
     try {
       const res = await axios.post(`${BASE_URL}api/deleteExpenses`, form, {
-        headers: { Cookie: cookie },
         withCredentials: true,
       });
       if (res.data.status === 'success') {
@@ -119,7 +115,6 @@ const Expense = () => {
 
     try {
       const res = await axios.post(url, data, {
-        headers: { Cookie: cookie },
         withCredentials: true,
       });
       if (res.data.status === 'success') {
@@ -157,7 +152,6 @@ const Expense = () => {
 
     try {
       const res = await axios.post(`${BASE_URL}api/expenseByDate`, form, {
-        headers: { Cookie: cookie },
         withCredentials: true,
       });
       if (res.data.status === 'success') {
@@ -226,8 +220,31 @@ const Expense = () => {
   };
 
   return (
-    <div className="content-wrapper" style={{ minHeight: 440 }}>
-      <h3>Expense Manager</h3>
+    <div className="content-wrapper" style={{ minHeight: 440, padding: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
+        <h3 style={{ margin: 0 }}>Expense Management &amp; Invoice OCR</h3>
+        <div className="btn-group">
+          <button
+            type="button"
+            className={`btn ${activeTab === 'ocr' ? 'btn-primary' : 'btn-default'}`}
+            onClick={() => setActiveTab('ocr')}
+          >
+            Invoice Upload, OCR &amp; Sync
+          </button>
+          <button
+            type="button"
+            className={`btn ${activeTab === 'manual' ? 'btn-primary' : 'btn-default'}`}
+            onClick={() => setActiveTab('manual')}
+          >
+            Expense Ledger &amp; Chart
+          </button>
+        </div>
+      </div>
+
+      {activeTab === 'ocr' ? (
+        <OcrExpensesTable embedded />
+      ) : (
+        <>
 
       {/* Filter Dates */}
       <div className="row mb-3">
@@ -327,7 +344,7 @@ const Expense = () => {
             <input
               type="file"
               className="form-control"
-              onChange={(e) => setFormData({ ...formData, any_image: e.target.value })}
+              onChange={(e) => setFormData({ ...formData, any_image: e.target.files?.[0] || '' })}
             />
           </div>
           <div className="col">
@@ -414,6 +431,8 @@ const Expense = () => {
           ))}
         </tbody>
       </table>
+        </>
+      )}
     </div>
   );
 };
