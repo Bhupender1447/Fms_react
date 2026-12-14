@@ -173,6 +173,7 @@ import Iftalisting from "./admindashboard/ifta/Iftalisting";
 import Ifta from "./admindashboard/ifta/Ifta";
 import IftaMileageCalculation from "./admindashboard/ifta/IftaMileageCalculation";
 import IftaFuelCalculation from "./admindashboard/ifta/IftaFuelCalculation";
+import IftaValidation from "./admindashboard/ifta/IftaValidation";
 import IftaFinalReport from "./admindashboard/ifta/IftaFinalReport";
 import AceTripForm from "./admindashboard/borderconnect/AceTripForm";
 import AciTripForm from "./admindashboard/borderconnect/AciTripForm";
@@ -182,6 +183,10 @@ import DriverCustomPaperwork from "./Driverdashboard/CustomPaperwork/DriverCusto
 import ListCoversheet from "./admindashboard/listCoversheet/ListCoversheet";
 import RevenueExpensesList from "./admindashboard/accounting/RevenueExpenseslist";
 import AccountsPayableReceivableList from "./admindashboard/accounting/AccountsPayableReceivablelist";
+import BalanceSheet from "./admindashboard/accounting/BalanceSheet";
+import ProfitAndLoss from "./admindashboard/accounting/ProfitAndLoss";
+import GeneralLedger from "./admindashboard/accounting/GeneralLedger";
+import TripReview from "./admindashboard/trips/TripReview";
 import LocationIncomeList from "./admindashboard/accounting/LocationIncomeList";
 import Agentpaylist from "./admindashboard/accounting/Agentpaylist";
 import Bulkuploaddriver from "./admindashboard/drivers/Bulkupload";
@@ -319,6 +324,11 @@ function App() {
         <Route path="/hos-fleet" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><FleetHosRoster /><Footeradmin /></div>} />
         <Route path="/hos/company-settings" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><CompanyHosSettings /><Footeradmin /></div>} />
         <Route path="/accounting" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Dashboardaccounting /><Footeradmin /></div>} />
+        <Route path="/accounting/balance-sheet" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><BalanceSheet /><Footeradmin /></div>} />
+        <Route path="/accounting/profit-loss" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><ProfitAndLoss /><Footeradmin /></div>} />
+        <Route path="/accounting/general-ledger" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><GeneralLedger defaultTab="ledger" /><Footeradmin /></div>} />
+        <Route path="/accounting/trial-balance" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><GeneralLedger defaultTab="trial" /><Footeradmin /></div>} />
+        <Route path="/accounting/chart-of-accounts" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><GeneralLedger defaultTab="coa" /><Footeradmin /></div>} />
         <Route path="/createorder" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Createorder /><Footeradmin /></div>} />
         <Route path="/orderlist" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Orders /><Footeradmin /></div>} />
         <Route path="/orderhistory" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Orderhistory /><Footeradmin /></div>} />
@@ -356,6 +366,7 @@ function App() {
         <Route path="/triplist" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Triplist /><Footeradmin /></div>} />
         <Route path="/trips/update/:id" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Updatetrip /><Footeradmin /></div>} />
         <Route path="trips/assign/:id" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Assigntrip /><Footeradmin /></div>} />
+        <Route path="/trips/review/:tripId" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><TripReview /><Footeradmin /></div>} />
         <Route path="/invoices" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Invoices /><Footeradmin /></div>} />
         <Route path="/profile" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><ProfileInfo /><Footeradmin /></div>} />
         <Route path="/trailors" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Trailors /><Footeradmin /></div>} />
@@ -450,6 +461,7 @@ function App() {
         <Route path="/ifta" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Ifta /><Footeradmin /></div>} />
         <Route path="/ifta/mileage" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><IftaMileageCalculation /><Footeradmin /></div>} />
         <Route path="/ifta/fuel" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><IftaFuelCalculation /><Footeradmin /></div>} />
+        <Route path="/ifta/validation" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><IftaValidation /><Footeradmin /></div>} />
         <Route path="/ifta/report" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><IftaFinalReport /><Footeradmin /></div>} />
         <Route path="/borderconnect/acetripform" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><AceTripForm /><Footeradmin /></div>} />
         <Route path="/borderconnect/acitripform" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><AciTripForm /><Footeradmin /></div>} />

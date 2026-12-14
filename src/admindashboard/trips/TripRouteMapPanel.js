@@ -95,13 +95,25 @@ export default function TripRouteMapPanel({ selectedTrip, onClose }) {
       const allMarkers = [origin, ...stopPoints, dest];
       setMarkers(allMarkers);
 
+      const savedRoute = data?.saved_route;
+      if (savedRoute && savedRoute.is_route_locked && Array.isArray(savedRoute.route_geometry) && savedRoute.route_geometry.length >= 2) {
+        const restoredPath = MapService.parseRoutePath(savedRoute.route_geometry);
+        setRoutePath(restoredPath.length >= 2 ? restoredPath : allMarkers.map((m) => ({ lat: m.lat, lng: m.lng })));
+        setDistanceText(`${savedRoute.planned_miles || 0} mi (${savedRoute.planned_kms || 0} km) · Saved Route`);
+        return;
+      }
+
       const truckId = data.truck_id || selectedTrip?.truck_id || null;
       const routeRes = await MapService.getRoute(
-        { lat: origin.lat, lng: origin.lng },
-        { lat: dest.lat, lng: dest.lng },
-        stopPoints.map((s) => ({ lat: s.lat, lng: s.lng })),
+        { lat: origin.lat, lng: origin.lng, address: originAddr },
+        { lat: dest.lat, lng: dest.lng, address: destAddr },
+        stopPoints.map((s) => ({ lat: s.lat, lng: s.lng, address: s.title })),
         truckId ? { type: "truck", id: truckId } : { type: "car" },
-        "fast"
+        "fast",
+        true,
+        {
+          countryRestriction: data.default_country_restriction || undefined,
+        }
       );
 
       const parsedPath = MapService.parseRoutePath(routeRes?.path);

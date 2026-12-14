@@ -8,29 +8,30 @@ import {
 const OrderIncomeList = () => {
   const [orderIncome, setOrderIncome] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const cookie = 'ci_session=vab8dhqhu68r5elb34ikf13ca60ivfs8';
 
   const fetchAllIncome = async () => {
     setLoading(true);
+    setError('');
     try {
       const res = await axios.post(
         `${BASE_URL}api/getOrderincome`,
         {},
         {
-          headers: { Cookie: cookie },
           withCredentials: true
         }
       );
-      if (res.data.status) {
-        const order = res.data.message;
+      if (res.data?.status === 'success' || res.data?.status === true) {
+        const order = res.data.data || res.data.message;
         setOrderIncome(Array.isArray(order) ? order : []);
       } else {
         setOrderIncome([]);
       }
     } catch (err) {
       console.error('Error fetching all income:', err);
+      setError(err.response?.data?.message || 'Could not load order income records.');
     } finally {
       setLoading(false);
     }
@@ -43,6 +44,7 @@ const OrderIncomeList = () => {
     }
 
     setLoading(true);
+    setError('');
     try {
       const formData = new FormData();
       formData.append('fromdate', fromDate);
@@ -52,19 +54,19 @@ const OrderIncomeList = () => {
         `${BASE_URL}api/orderIncomebyDate`,
         formData,
         {
-          headers: { Cookie: cookie },
           withCredentials: true
         }
       );
 
-      if (res.data.status) {
-        const order = res.data.message;
+      if (res.data?.status === 'success' || res.data?.status === true) {
+        const order = res.data.data || res.data.message;
         setOrderIncome(Array.isArray(order) ? order : []);
       } else {
         setOrderIncome([]);
       }
     } catch (err) {
       console.error('Error fetching filtered income:', err);
+      setError(err.response?.data?.message || 'Could not load filtered order income records.');
     } finally {
       setLoading(false);
     }
@@ -124,6 +126,7 @@ const OrderIncomeList = () => {
       </div>
 
       {/* Table */}
+      {error && <div className="alert alert-danger">{error}</div>}
       {loading ? (
         <p>Loading...</p>
       ) : orderIncome.length === 0 ? (

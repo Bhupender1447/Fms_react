@@ -16,6 +16,8 @@ ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend)
 
 const TripIncome = () => {
   const [incomes, setIncomes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [dateFilter, setDateFilter] = useState({
     fromdate: '',
     todate: ''
@@ -24,48 +26,53 @@ const TripIncome = () => {
   const [selectedDriver, setSelectedDriver] = useState('');
 
   const baseURL = `${BASE_URL}api`;
-  const cookie = 'ci_session=8ecio0n0r8ive2d86cgrn5cvf93rtj1o'; // replace if needed
 
   const fetchDrivers = async () => {
     try {
       const res = await axios.get(`${baseURL}/fetchdriversProductData`, {
-        headers: { Cookie: cookie },
         withCredentials: true,
       });
-      setDrivers(res.data || []);
+      setDrivers(Array.isArray(res.data) ? res.data : (res.data?.data || []));
     } catch (err) {
       console.error('Error fetching drivers:', err);
     }
   };
 
-  const fetchIncomeByDriver = async (driverId) => {
+  const fetchIncomeByDriver = async (driverId = '') => {
+    setLoading(true);
+    setError('');
     const data = new FormData();
-    data.append('driver_id', driverId);
+    if (driverId) data.append('driver_id', driverId);
 
     try {
       const res = await axios.post(`${baseURL}/gettripIncome`, data, {
         withCredentials: true,
       });
 
-      if (res.data.status) {
-        const trips = res.data.message;
+      if (res.data?.status === 'success' || res.data?.status === true) {
+        const trips = res.data.data || res.data.message;
         setIncomes(Array.isArray(trips) ? trips : []);
       } else {
         setIncomes([]);
       }
-    } catch (error) {
-      console.error('Fetch Income Error:', error);
+    } catch (err) {
+      console.error('Fetch Income Error:', err);
+      setError(err.response?.data?.message || 'Could not load trip income records.');
+    } finally {
+      setLoading(false);
     }
   };
 
   const fetchIncomeByDate = async () => {
-    if (!selectedDriver) {
-      alert('Please select a driver first');
+    if (!dateFilter.fromdate || !dateFilter.todate) {
+      setError('Please select both From and To dates to filter by date.');
       return;
     }
 
+    setLoading(true);
+    setError('');
     const data = new FormData();
-    data.append('driver_id', selectedDriver);
+    if (selectedDriver) data.append('driver_id', selectedDriver);
     data.append('fromdate', dateFilter.fromdate);
     data.append('todate', dateFilter.todate);
 
@@ -74,24 +81,24 @@ const TripIncome = () => {
         withCredentials: true,
       });
 
-      if (res.data.status) {
-        setIncomes(res.data.data);
+      if (res.data?.status === 'success' || res.data?.status === true) {
+        const trips = res.data.data || res.data.message;
+        setIncomes(Array.isArray(trips) ? trips : []);
       } else {
         setIncomes([]);
       }
-    } catch (error) {
-      console.error('Date Filter Error:', error);
+    } catch (err) {
+      console.error('Date Filter Error:', err);
+      setError(err.response?.data?.message || 'Could not load filtered trip income.');
+    } finally {
+      setLoading(false);
     }
   };
 
   const handleDriverChange = (e) => {
     const driverId = e.target.value;
     setSelectedDriver(driverId);
-    if (driverId) {
-      fetchIncomeByDriver(driverId);
-    } else {
-      setIncomes([]);
-    }
+    fetchIncomeByDriver(driverId);
   };
 
   const getChartData = () => {
@@ -126,11 +133,14 @@ const TripIncome = () => {
 
   useEffect(() => {
     fetchDrivers();
+    fetchIncomeByDriver('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
-    <div className="content-wrapper" style={{ minHeight: 440 }}>
-      <h2 className="mb-4">Trip Income</h2>
+    <div className="content-wrapper" style={{ minHeight: 440, padding: '20px' }}>
+      <h2 className="mb-4">Trip Income &amp; Revenue</h2>
+      {error && <div className="alert alert-danger">{error}</div>}
 
       <div className="row g-3 mb-4">
         <div className="col-md-4">
@@ -139,7 +149,7 @@ const TripIncome = () => {
             value={selectedDriver}
             onChange={handleDriverChange}
           >
-            <option value="">Select Driver</option>
+            <option value="">All Drivers (Fleet-Wide)</option>
             {drivers.map((driver) => (
               <option key={driver.id} value={driver.id}>
                 {driver.fname} {driver.lname} (ID: {driver.id})
@@ -167,7 +177,6 @@ const TripIncome = () => {
           <button
             className="btn btn-primary w-100"
             onClick={fetchIncomeByDate}
-            disabled={!selectedDriver}
           >
             Filter by Date
           </button>
@@ -193,11 +202,13 @@ const TripIncome = () => {
           </tr>
         </thead>
         <tbody>
-          {incomes.length === 0 ? (
+          {loading ? (
             <tr>
-              <td colSpan="5" className="text-center">
-                {selectedDriver ? 'No records found' : 'Please select a driver to view trip incomes'}
-              </td>
+              <td colSpan="5" className="text-center">Loading trip income records...</td>
+            </tr>
+          ) : incomes.length === 0 ? (
+            <tr>
+              <td colSpan="5" className="text-center">No trip income records found for the selected filter.</td>
             </tr>
           ) : (
             incomes.map((item, index) => (

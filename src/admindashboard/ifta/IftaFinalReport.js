@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
+import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -139,9 +140,15 @@ export default function IftaFinalReport() {
       />
 
       {error && <div className="alert alert-danger">{error}</div>}
-      {warnings.length > 0 && (
-        <div className="alert alert-warning py-2 small">
-          <strong>Review Notices ({warnings.length}):</strong> {warnings.slice(0, 4).join(" · ")}
+      {(warnings.length > 0 || Number(summary.reconciliation_unresolved || 0) > 0) && (
+        <div className="alert alert-warning py-2 small d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <strong>Reconciliation &amp; Review Notices ({summary.reconciliation_unresolved || warnings.length}):</strong>{" "}
+            {warnings.slice(0, 4).join(" · ")}
+          </div>
+          <Link to="/ifta/validation" className="btn btn-sm btn-warning">
+            Review &amp; Reconcile Discrepancies
+          </Link>
         </div>
       )}
 

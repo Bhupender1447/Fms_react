@@ -29,7 +29,7 @@ class MapService {
     return response.data;
   }
 
-  static async getRoute(origin, destination, waypoints = [], vehicle = null, routeChoice = 'fast', includeTolls = false) {
+  static async getRoute(origin, destination, waypoints = [], vehicle = null, routeChoice = 'fast', includeTolls = false, extraOptions = {}) {
     try {
       const payload = {
         origin,
@@ -37,7 +37,8 @@ class MapService {
         waypoints,
         vehicle, // if null, backend defaults to standard car (Google Maps)
         routeChoice,
-        includeTolls
+        includeTolls,
+        ...(extraOptions && typeof extraOptions === 'object' ? extraOptions : {})
       };
       const response = await axios.post(`${BASE_URL}mapsapi/route`, payload, { withCredentials: true });
       if (response.data && response.data.status === false) {
@@ -47,6 +48,23 @@ class MapService {
     } catch (error) {
       console.error("Routing error:", error);
       throw new Error(error.response?.data?.message || error.message || "Failed to calculate route");
+    }
+  }
+
+  static async saveTripRoute(payload) {
+    try {
+      const response = await axios.post(`${BASE_URL}api/trip/route/save`, payload, { withCredentials: true });
+      if (response.data && response.data.status === false) {
+        const err = new Error(response.data.message || "Failed to save trip route");
+        err.response = response;
+        throw err;
+      }
+      return response.data;
+    } catch (error) {
+      console.error("Save route error:", error);
+      const err = new Error(error.response?.data?.message || error.message || "Failed to save trip route");
+      err.response = error.response;
+      throw err;
     }
   }
 

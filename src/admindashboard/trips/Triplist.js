@@ -453,7 +453,7 @@ const Triplist = () => {
                                 )}
                                 <Link to={invoiceTripUrl(item.tmsTriptId)} className="btn btn-warning btn-xs">Invoice</Link>
                                 <Link
-                                  to={`/trips/assign/${item.id}`}
+                                  to={`/trips/assign/${encodeURIComponent(item.tmsTriptId || item.id)}`}
                                   className="btn btn-success btn-xs"
                                 >
                                   Assign
@@ -469,6 +469,12 @@ const Triplist = () => {
                                   className="btn btn-xs btn-info"
                                 >
                                   Add Stop
+                                </Link>
+                                <Link
+                                  to={`/trips/review/${encodeURIComponent(item.tmsTriptId || item.id)}`}
+                                  className="btn btn-xs btn-primary"
+                                >
+                                  Review P&amp;L
                                 </Link>
                                 {/* Safe Cancel — replaces hard delete */}
                                 {item.status !== 'CANCELLED' && item.status !== 'COMPLETED' && (

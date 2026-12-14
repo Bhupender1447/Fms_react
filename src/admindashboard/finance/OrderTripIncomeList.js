@@ -16,31 +16,34 @@ ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend)
 
 const OrderTripIncomeList = () => {
   const [tripIncome, setTripIncome] = useState([]);
-  const [totalnetamount, settotalnetamount] = useState([]);
+  const [totalnetamount, settotalnetamount] = useState('0.00');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
   const fetchTripIncome = async () => {
+    setLoading(true);
+    setError('');
     try {
       const res = await axios.post(
         `${BASE_URL}api/ordertripIncome`,
         {},
         {
-          headers: {
-            'Content-Type': 'application/json',
-            Cookie: 'ci_session=b7ppgpubbm4jt4ogtiv4ci40f1v0u4g2',
-          },
           withCredentials: true,
         }
       );
 
-      if (res.data.status === 'success') {
-        settotalnetamount(res.data.total_net_amount);
-        setTripIncome(res.data.message || []);
+      if (res.data?.status === 'success') {
+        settotalnetamount(res.data.total_net_amount || '0.00');
+        const rows = res.data.data || res.data.message || [];
+        setTripIncome(Array.isArray(rows) ? rows : []);
+      } else {
+        setTripIncome([]);
       }
-    } catch (error) {
-      console.error('Error fetching trip income:', error);
+    } catch (err) {
+      console.error('Error fetching trip income:', err);
+      setError(err.response?.data?.message || 'Could not load order/trip income records.');
     } finally {
       setLoading(false);
     }
@@ -49,6 +52,8 @@ const OrderTripIncomeList = () => {
   const filterByDate = async () => {
     if (!fromDate || !toDate) return alert("Select both dates");
 
+    setLoading(true);
+    setError('');
     const formData = new FormData();
     formData.append('fromdate', fromDate);
     formData.append('todate', toDate);
@@ -58,19 +63,22 @@ const OrderTripIncomeList = () => {
         `${BASE_URL}api/ordertripIncomebydate`,
         formData,
         {
-          headers: {
-            Cookie: 'ci_session=b7ppgpubbm4jt4ogtiv4ci40f1v0u4g2',
-          },
           withCredentials: true,
         }
       );
 
-      if (res.data.status === 'success') {
-        settotalnetamount(res.data.total_net_amount);
-        setTripIncome(res.data.message || []);
+      if (res.data?.status === 'success') {
+        settotalnetamount(res.data.total_net_amount || '0.00');
+        const rows = res.data.data || res.data.message || [];
+        setTripIncome(Array.isArray(rows) ? rows : []);
+      } else {
+        setTripIncome([]);
       }
     } catch (err) {
       console.error('Date filter error:', err);
+      setError(err.response?.data?.message || 'Could not filter order/trip income records.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -144,6 +152,7 @@ const OrderTripIncomeList = () => {
         </div>
       </div>
 
+      {error && <div className="alert alert-danger">{error}</div>}
       {loading ? (
         <p>Loading...</p>
       ) : tripIncome.length === 0 ? (

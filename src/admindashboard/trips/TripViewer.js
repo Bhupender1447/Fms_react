@@ -2,10 +2,11 @@ import React, { useEffect, useState, useRef, useCallback } from "react";
 import axios from "axios";
 import { useParams } from "react-router-dom";
 import { GoogleMap, PolylineF, MarkerF, useJsApiLoader } from '@react-google-maps/api';
+import { toast } from 'react-toastify';
 import MapService from "../../services/MapService";
 import { BASE_URL } from "../../config";
 import { GOOGLE_MAPS_API_KEY, GOOGLE_MAPS_LIBRARIES } from "../../mapConfig";
-import "bootstrap/dist/css/bootstrap.min.css"; 
+import "bootstrap/dist/css/bootstrap.min.css";
 
 const containerStyle = {
   width: '100%',
@@ -54,11 +55,28 @@ const sampleRoute = (path, maxPoints = 10) => {
 const TripViewer = () => {
   const { tripId } = useParams();
   const [error, setError] = useState(null);
+  const [tripDetail, setTripDetail] = useState(null);
+  const [originInfo, setOriginInfo] = useState(null);
+  const [destInfo, setDestInfo] = useState(null);
+  const [orderedStops, setOrderedStops] = useState([]);
+  const [newStopText, setNewStopText] = useState('');
+  const [addingStop, setAddingStop] = useState(false);
+
   const [routePath, setRoutePath] = useState([]);
   const [markers, setMarkers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [provider, setProvider] = useState('ptv');
+  const [isCalculating, setIsCalculating] = useState(false);
+  const [isSavingRoute, setIsSavingRoute] = useState(false);
+
+  const [provider, setProvider] = useState('google');
   const [routeChoice, setRouteChoice] = useState('fast');
+  const [countryRestriction, setCountryRestriction] = useState('AUTO');
+  const [tripScope, setTripScope] = useState('UNKNOWN');
+  const [routeOptions, setRouteOptions] = useState([]);
+  const [selectedOptionIndex, setSelectedOptionIndex] = useState(0);
+  const [savedRouteMeta, setSavedRouteMeta] = useState(null);
+  const [borderConfirmed, setBorderConfirmed] = useState(false);
+
   const [truckId, setTruckId] = useState(null);
   const [conditions, setConditions] = useState(null);
   const [conditionsOpen, setConditionsOpen] = useState(false);
@@ -69,6 +87,7 @@ const TripViewer = () => {
   const [weatherAssessmentLoading, setWeatherAssessmentLoading] = useState(false);
   const [weatherAssessmentError, setWeatherAssessmentError] = useState('');
   const [routeDurationSeconds, setRouteDurationSeconds] = useState(0);
+
   const { isLoaded, loadError } = useJsApiLoader({
     id: 'isovia-google-maps-script',
     googleMapsApiKey: GOOGLE_MAPS_API_KEY || 'missing-google-maps-api-key',
@@ -92,7 +111,7 @@ const TripViewer = () => {
     }
     if (markList && markList.length > 0) {
       markList.forEach(m => {
-        bounds.extend(m);
+        bounds.extend({ lat: m.lat, lng: m.lng });
         hasPoints = true;
       });
     }
@@ -147,7 +166,124 @@ const TripViewer = () => {
     };
   }, [routePath, markers, provider, drawPolylineOnMap, fitBounds]);
 
-  const fetchTripAndCalculateRoute = useCallback(async () => {
+  const calculateRouteOptions = useCallback(async ({
+    origin,
+    destination,
+    stops,
+    activeProvider,
+    activeChoice,
+    activeRestriction,
+    activeTruckId,
+    allowBorder = false,
+    departureInput,
+  }) => {
+    setIsCalculating(true);
+    setError(null);
+    try {
+      const waypoints = stops
+        .filter((s) => Number.isFinite(Number(s.coords?.lat)) && Number.isFinite(Number(s.coords?.lng)))
+        .map((s) => ({
+          lat: Number(s.coords.lat),
+          lng: Number(s.coords.lng),
+          address: s.full_address || s.location || s.address1,
+          country: s.country || undefined,
+        }));
+
+      const resolvedRestriction = activeRestriction === 'AUTO' ? undefined : activeRestriction;
+      let routeResult;
+      try {
+        const vehicleProfile = activeProvider === 'ptv' ? { type: 'truck', id: activeTruckId } : { type: 'car' };
+        routeResult = await MapService.getRoute(
+          origin,
+          destination,
+          waypoints,
+          vehicleProfile,
+          activeChoice,
+          true,
+          { countryRestriction: resolvedRestriction, allowBorderCrossing: allowBorder }
+        );
+      } catch (primaryErr) {
+        if (activeProvider === 'ptv') {
+          routeResult = await MapService.getRoute(
+            origin,
+            destination,
+            waypoints,
+            { type: 'car' },
+            activeChoice,
+            true,
+            { countryRestriction: resolvedRestriction, allowBorderCrossing: allowBorder }
+          );
+          setProvider('google');
+        } else {
+          throw primaryErr;
+        }
+      }
+
+      if (routeResult.tripScope) setTripScope(routeResult.tripScope);
+      if (routeResult.countryRestriction && activeRestriction === 'AUTO') {
+        setCountryRestriction(routeResult.countryRestriction);
+      }
+
+      const primaryOption = {
+        id: 'primary',
+        label: routeResult.label || 'Recommended Domestic / Truck Route',
+        distance: routeResult.distance || 0,
+        distanceMiles: routeResult.distanceMiles || 0,
+        distanceKms: routeResult.distanceKms || 0,
+        duration: routeResult.duration || 0,
+        durationText: routeResult.durationText || '',
+        tolls: routeResult.tolls || { tollAvailable: false },
+        countries: routeResult.countries || [],
+        jurisdictions: routeResult.jurisdictions || [],
+        crossesInternationalBorder: Boolean(routeResult.crossesInternationalBorder),
+        matchesCountryRestriction: routeResult.matchesCountryRestriction !== false,
+        requiresBorderConfirmation: Boolean(routeResult.requiresBorderConfirmation),
+        path: MapService.parseRoutePath(routeResult.path),
+      };
+
+      const alts = Array.isArray(routeResult.alternatives)
+        ? routeResult.alternatives.map((a, idx) => ({
+            ...a,
+            id: a.id || `alt-${idx + 1}`,
+            path: MapService.parseRoutePath(a.path),
+          }))
+        : [];
+
+      const allOpts = [primaryOption, ...alts].filter((o) => o.path && o.path.length >= 2);
+      if (allOpts.length === 0) {
+        throw new Error('Road route geometry is unavailable or invalid.');
+      }
+
+      setRouteOptions(allOpts);
+      setSelectedOptionIndex(0);
+      setRoutePath(allOpts[0].path);
+      setMarkers([origin, ...waypoints, destination]);
+      setBorderConfirmed(false);
+
+      const dur = Number(allOpts[0].duration || 0);
+      setRouteDurationSeconds(Number.isFinite(dur) ? dur : 0);
+
+      if (departureInput) {
+        setWeatherAssessmentLoading(true);
+        try {
+          const weather = await MapService.assessRouteWeather(
+            sampleRoute(allOpts[0].path),
+            new Date(departureInput).toISOString(),
+            Number.isFinite(dur) ? dur : 0
+          );
+          setWeatherAssessment(weather);
+        } catch (weatherErr) {
+          setWeatherAssessmentError(weatherErr.message || 'Weather forecast could not be checked.');
+        } finally {
+          setWeatherAssessmentLoading(false);
+        }
+      }
+    } finally {
+      setIsCalculating(false);
+    }
+  }, []);
+
+  const loadTripAndSavedRoute = useCallback(async () => {
     try {
       setIsLoading(true);
       setError(null);
@@ -157,7 +293,10 @@ const TripViewer = () => {
       setWeatherAssessment(null);
       setWeatherAssessmentError('');
       setRouteDurationSeconds(0);
-      const response = await axios.get(`${BASE_URL}api/trip/${tripId}`);
+
+      const response = await axios.get(`${BASE_URL}api/trip/${encodeURIComponent(tripId)}`, {
+        withCredentials: true,
+      });
       if (response.data && response.data.status === 'error') {
         throw new Error(response.data.message || "Trip not found.");
       }
@@ -165,75 +304,120 @@ const TripViewer = () => {
       if (!tripData || tripData.status === 'error') {
         throw new Error(tripData?.message || "Trip not found.");
       }
+      setTripDetail(tripData);
+
       const departureCandidates = [tripData.pickup_datetime, tripData.departure_time, tripData.pickup_date, tripData.pickupdate];
       const departureInput = departureCandidates.map(toLocalDateTimeInput).find(Boolean) || toLocalDateTimeInput(new Date());
       setPlannedDepartureAt(departureInput);
       const assignedTruck = tripData.truck_id || tripData.truckId || tripData.truckid || tripData.truck?.id || null;
       setTruckId(assignedTruck);
-      
+
       const originAddress = tripData.pickup_address || tripData.origin;
       if (!tripData.origin_coords && !originAddress) {
         throw new Error("Trip origin address is missing.");
       }
-      const originCoords = tripData.origin_coords 
-          ? tripData.origin_coords 
-          : await MapService.geocode(originAddress);
-          
+      const originCoords = tripData.origin_coords
+        ? tripData.origin_coords
+        : await MapService.geocode(originAddress);
+
       const destAddress = tripData.delivery_address || tripData.destination;
       if (!tripData.destination_coords && !destAddress) {
         throw new Error("Trip destination address is missing.");
       }
-      const destCoords = tripData.destination_coords 
-          ? tripData.destination_coords 
-          : await MapService.geocode(destAddress);
-      
-      let stopCoords = [];
-      if (tripData.stops && tripData.stops.length > 0) {
-        for (const stop of tripData.stops) {
-          const stopAddr = stop.full_address || stop.location || stop.address1;
-          if (!stop.coords && !stopAddr) continue;
-          const coords = stop.coords ? stop.coords : await MapService.geocode(stopAddr);
-          stopCoords.push(coords);
+      const destCoords = tripData.destination_coords
+        ? tripData.destination_coords
+        : await MapService.geocode(destAddress);
+
+      const originObj = {
+        lat: parseFloat(originCoords.lat),
+        lng: parseFloat(originCoords.lng),
+        address: originAddress,
+      };
+      const destObj = {
+        lat: parseFloat(destCoords.lat),
+        lng: parseFloat(destCoords.lng),
+        address: destAddress,
+      };
+      setOriginInfo(originObj);
+      setDestInfo(destObj);
+
+      const resolvedStops = [];
+      if (Array.isArray(tripData.stops)) {
+        for (const st of tripData.stops) {
+          const stopAddr = st.full_address || st.location || st.address1;
+          let coords = st.coords;
+          if ((!coords || !Number.isFinite(Number(coords.lat))) && stopAddr) {
+            try {
+              coords = await MapService.geocode(stopAddr);
+            } catch {
+              coords = null;
+            }
+          }
+          resolvedStops.push({
+            ...st,
+            full_address: stopAddr,
+            coords: coords && Number.isFinite(Number(coords.lat))
+              ? { lat: parseFloat(coords.lat), lng: parseFloat(coords.lng) }
+              : null,
+          });
         }
       }
+      setOrderedStops(resolvedStops);
 
-      const origin = { lat: parseFloat(originCoords.lat), lng: parseFloat(originCoords.lng) };
-      const destination = { lat: parseFloat(destCoords.lat), lng: parseFloat(destCoords.lng) };
-      const waypoints = stopCoords.map(c => ({ lat: parseFloat(c.lat), lng: parseFloat(c.lng) }));
-
-      const currentMarkers = [origin, ...waypoints, destination];
-      setMarkers(currentMarkers);
-
-      const vehicleProfile = provider === 'ptv' ? { type: 'truck', id: assignedTruck } : { type: 'car' };
-      const routeResult = await MapService.getRoute(
-          origin, 
-          destination, 
-          waypoints, 
-          vehicleProfile,
-          routeChoice
-      );
-
-      const fullRoadPath = MapService.parseRoutePath(routeResult?.path);
-      if (fullRoadPath.length < 2) {
-        throw new Error("Road route geometry is unavailable or invalid.");
-      }
-
-      setRoutePath(fullRoadPath);
-      setIsLoading(false);
-      const durationSeconds = Number(routeResult?.duration ?? routeResult?.durationSeconds ?? 0);
-      setRouteDurationSeconds(Number.isFinite(durationSeconds) ? durationSeconds : 0);
-      setWeatherAssessmentLoading(true);
-      try {
-        const weather = await MapService.assessRouteWeather(
-          sampleRoute(fullRoadPath),
-          new Date(departureInput).toISOString(),
-          Number.isFinite(durationSeconds) ? durationSeconds : 0
-        );
-        setWeatherAssessment(weather);
-      } catch (weatherErr) {
-        setWeatherAssessmentError(weatherErr.message || 'Weather forecast could not be checked.');
-      } finally {
-        setWeatherAssessmentLoading(false);
+      if (tripData.trip_scope) setTripScope(tripData.trip_scope);
+      const saved = tripData.saved_route;
+      if (saved && saved.is_route_locked && Array.isArray(saved.route_geometry) && saved.route_geometry.length >= 2) {
+        const restoredPath = MapService.parseRoutePath(saved.route_geometry);
+        const restoredOpt = {
+          id: 'saved-route',
+          label: saved.selected_route_label || 'Saved Route',
+          distance: saved.distance_meters || 0,
+          distanceMiles: saved.planned_miles || 0,
+          distanceKms: saved.planned_kms || 0,
+          duration: saved.duration_seconds || 0,
+          durationText: saved.duration_text || '',
+          tolls: saved.estimated_tolls || { tollAvailable: false },
+          countries: saved.countries || [],
+          jurisdictions: saved.jurisdictions || [],
+          crossesInternationalBorder: (saved.countries || []).length > 1,
+          matchesCountryRestriction: true,
+          requiresBorderConfirmation: false,
+          path: restoredPath,
+        };
+        const alts = Array.isArray(saved.alternatives)
+          ? saved.alternatives.map((a, idx) => ({
+              ...a,
+              id: a.id || `saved-alt-${idx}`,
+              path: MapService.parseRoutePath(a.path),
+            }))
+          : [];
+        setSavedRouteMeta(saved);
+        setProvider(saved.provider === 'ptv_truck' ? 'ptv' : 'google');
+        setRouteChoice(saved.route_choice || 'fast');
+        setCountryRestriction(saved.country_restriction || tripData.default_country_restriction || 'AUTO');
+        setBorderConfirmed(Boolean(saved.border_confirmed));
+        setRouteOptions([restoredOpt, ...alts]);
+        setSelectedOptionIndex(0);
+        setRoutePath(restoredPath);
+        const stopWps = resolvedStops
+          .filter((s) => s.coords)
+          .map((s) => ({ lat: s.coords.lat, lng: s.coords.lng }));
+        setMarkers([originObj, ...stopWps, destObj]);
+        setRouteDurationSeconds(Number(saved.duration_seconds || 0));
+      } else {
+        const initialRestriction = tripData.default_country_restriction || 'AUTO';
+        setCountryRestriction(initialRestriction);
+        await calculateRouteOptions({
+          origin: originObj,
+          destination: destObj,
+          stops: resolvedStops,
+          activeProvider: provider,
+          activeChoice: routeChoice,
+          activeRestriction: initialRestriction,
+          activeTruckId: assignedTruck,
+          allowBorder: false,
+          departureInput,
+        });
       }
     } catch (err) {
       console.error("Error loading trip map:", err);
@@ -242,7 +426,159 @@ const TripViewer = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [tripId, provider, routeChoice]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tripId]);
+
+  useEffect(() => {
+    if (tripId) {
+      loadTripAndSavedRoute();
+    }
+  }, [tripId, loadTripAndSavedRoute]);
+
+  const handleSelectOption = (idx) => {
+    const opt = routeOptions[idx];
+    if (!opt) return;
+    setSelectedOptionIndex(idx);
+    setRoutePath(opt.path || []);
+    setRouteDurationSeconds(Number(opt.duration || 0));
+    setBorderConfirmed(false);
+  };
+
+  const handleRecalculate = async () => {
+    if (!originInfo || !destInfo) return;
+    try {
+      await calculateRouteOptions({
+        origin: originInfo,
+        destination: destInfo,
+        stops: orderedStops,
+        activeProvider: provider,
+        activeChoice: routeChoice,
+        activeRestriction: countryRestriction,
+        activeTruckId: truckId,
+        allowBorder: countryRestriction === 'CA,US',
+        departureInput: plannedDepartureAt,
+      });
+      toast.info("Route options updated. Click 'Save Route & Stops' to persist your selection.");
+    } catch (err) {
+      toast.error(err.message || "Could not calculate route options.");
+    }
+  };
+
+  const handleAddIntermediateStop = async () => {
+    const addr = newStopText.trim();
+    if (!addr) return;
+    setAddingStop(true);
+    try {
+      const geo = await MapService.geocode(addr);
+      const newStop = {
+        stoptype: 'Stop',
+        location: addr,
+        address1: addr,
+        country: /canada|,\s*(ON|MB|AB|BC|QC|SK|NB|NS|PE|NL)\b/i.test(addr) ? 'Canada' : 'USA',
+        full_address: addr,
+        coords: { lat: parseFloat(geo.lat), lng: parseFloat(geo.lng) },
+      };
+      const updatedStops = [...orderedStops, newStop];
+      setOrderedStops(updatedStops);
+      setNewStopText('');
+      if (originInfo && destInfo) {
+        await calculateRouteOptions({
+          origin: originInfo,
+          destination: destInfo,
+          stops: updatedStops,
+          activeProvider: provider,
+          activeChoice: routeChoice,
+          activeRestriction: countryRestriction,
+          activeTruckId: truckId,
+          allowBorder: countryRestriction === 'CA,US',
+          departureInput: plannedDepartureAt,
+        });
+      }
+      toast.success("Stop added to route sequence. Save Route & Stops to lock it.");
+    } catch (err) {
+      toast.error(err.message || "Could not geocode the intermediate stop.");
+    } finally {
+      setAddingStop(false);
+    }
+  };
+
+  const moveStop = (index, delta) => {
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= orderedStops.length) return;
+    const copy = [...orderedStops];
+    const [moved] = copy.splice(index, 1);
+    copy.splice(nextIdx, 0, moved);
+    setOrderedStops(copy);
+  };
+
+  const removeStop = (index) => {
+    setOrderedStops((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const handleSaveSelectedRoute = async () => {
+    const chosen = routeOptions[selectedOptionIndex];
+    if (!chosen || !chosen.path || chosen.path.length < 2) {
+      toast.error("Calculate a valid route before saving.");
+      return;
+    }
+    if (chosen.requiresBorderConfirmation && !borderConfirmed) {
+      toast.warning("Please check the border-crossing confirmation box before saving this international shortcut.");
+      return;
+    }
+
+    setIsSavingRoute(true);
+    try {
+      const res = await MapService.saveTripRoute({
+        tms_trip_id: tripDetail?.tmsTriptId || tripId,
+        trip_scope: tripScope,
+        country_restriction: countryRestriction === 'AUTO' ? (tripScope === 'CA_DOMESTIC' ? 'CA' : tripScope === 'US_DOMESTIC' ? 'US' : 'CA,US') : countryRestriction,
+        provider: provider === 'ptv' ? 'ptv_truck' : 'google_routes',
+        selected_route_label: chosen.label,
+        route_choice: routeChoice,
+        include_tolls: true,
+        allow_border_crossing: Boolean(chosen.crossesInternationalBorder),
+        border_confirmed: Boolean(!chosen.requiresBorderConfirmation || borderConfirmed),
+        origin: originInfo,
+        destination: destInfo,
+        stops: orderedStops,
+        replace_stops: true,
+        waypoints: orderedStops.filter((s) => s.coords).map((s) => ({
+          lat: s.coords.lat,
+          lng: s.coords.lng,
+          address: s.full_address || s.location,
+        })),
+        route_geometry: chosen.path,
+        distance_meters: chosen.distance,
+        planned_miles: chosen.distanceMiles,
+        planned_kms: chosen.distanceKms,
+        duration_seconds: chosen.duration,
+        duration_text: chosen.durationText,
+        estimated_tolls: chosen.tolls,
+        countries: chosen.countries,
+        jurisdictions: chosen.jurisdictions,
+        alternatives: routeOptions.filter((_, idx) => idx !== selectedOptionIndex),
+        is_route_locked: true,
+      });
+
+      if (res.saved_route) {
+        setSavedRouteMeta(res.saved_route);
+      }
+      if (Array.isArray(res.stops)) {
+        setOrderedStops(res.stops.map((st) => ({
+          ...st,
+          full_address: st.location || st.address1,
+          coords: (Number.isFinite(Number(st.lat)) && Number.isFinite(Number(st.lng)))
+            ? { lat: Number(st.lat), lng: Number(st.lng) }
+            : null,
+        })));
+      }
+      toast.success("Selected route and ordered intermediate stops saved permanently.");
+    } catch (err) {
+      toast.error(err.message || "Failed to save trip route.");
+    } finally {
+      setIsSavingRoute(false);
+    }
+  };
 
   const reassessWeather = useCallback(async () => {
     if (routePath.length < 2 || !plannedDepartureAt) return;
@@ -303,11 +639,12 @@ const TripViewer = () => {
     ? Math.abs(new Date(weatherAssessment.departureAt).getTime() - new Date(plannedDepartureAt).getTime()) < 1000
     : false;
 
-  useEffect(() => {
-    if (tripId) {
-      fetchTripAndCalculateRoute();
-    }
-  }, [tripId, provider, fetchTripAndCalculateRoute]);
+  const selectedRoute = routeOptions[selectedOptionIndex] || null;
+  const stopsOutOfSyncWithSaved = Boolean(
+    savedRouteMeta &&
+    Array.isArray(savedRouteMeta.waypoints) &&
+    orderedStops.filter((s) => s.coords).length !== savedRouteMeta.waypoints.length
+  );
 
   if (error) {
     return <div className="alert alert-danger m-3">Error loading map: {error.message || "Unknown error"}</div>;
@@ -315,30 +652,152 @@ const TripViewer = () => {
 
   return (
     <div className="content-wrapper p-0 m-0 position-relative">
-      
-      {/* Absolute positioned Provider Switch over Map */}
-      <div className="position-absolute top-0 start-0 m-3 p-3 bg-white shadow rounded z-3" style={{ zIndex: 1000, maxWidth: 420, maxHeight: '90vh', overflowY: 'auto' }}>
-        <h5 className="mb-2">Trip #{tripId} Viewer</h5>
-        <div className="d-flex align-items-center gap-2">
-          <label className="fw-bold m-0 text-nowrap">Map Provider:</label>
-          <select className="form-select form-select-sm" value={provider} onChange={(e) => setProvider(e.target.value)}>
-            <option value="ptv">PTV Maps (Truck)</option>
-            <option value="google">Google Maps (Car, not truck constrained)</option>
+      <div className="position-absolute top-0 start-0 m-3 p-3 bg-white shadow rounded z-3" style={{ zIndex: 1000, width: 440, maxWidth: '94vw', maxHeight: '92vh', overflowY: 'auto' }}>
+        <div className="d-flex justify-content-between align-items-center mb-2">
+          <h5 className="m-0">Trip #{tripId} Route Planner</h5>
+          <span className={`badge ${savedRouteMeta?.is_route_locked ? 'bg-success' : 'bg-secondary'}`}>
+            {savedRouteMeta?.is_route_locked ? 'Saved & Locked' : tripScope}
+          </span>
+        </div>
+
+        {stopsOutOfSyncWithSaved && (
+          <div className="alert alert-warning py-2 px-2 small mb-2">
+            Intermediate stops changed since the last route save. Click <strong>Calculate Routes</strong> and then <strong>Save Route &amp; Stops</strong> to update geometry.
+          </div>
+        )}
+
+        <div className="row g-2 mb-2">
+          <div className="col-6">
+            <label className="form-label small fw-bold mb-1">Map Provider</label>
+            <select className="form-select form-select-sm" value={provider} onChange={(e) => setProvider(e.target.value)}>
+              <option value="google">Google Routes (Multi-Alt)</option>
+              <option value="ptv">PTV Truck Routing</option>
+            </select>
+          </div>
+          <div className="col-6">
+            <label className="form-label small fw-bold mb-1" htmlFor="trip-route-choice">Preference</label>
+            <select id="trip-route-choice" className="form-select form-select-sm" value={routeChoice} onChange={(event) => setRouteChoice(event.target.value)}>
+              <option value="fast">Fastest</option>
+              <option value="shortest">Shortest</option>
+              {provider === 'ptv' && <option value="economic">Economic</option>}
+            </select>
+          </div>
+        </div>
+
+        <div className="mb-2">
+          <label className="form-label small fw-bold mb-1">Country / Border Policy</label>
+          <select className="form-select form-select-sm" value={countryRestriction} onChange={(e) => setCountryRestriction(e.target.value)}>
+            <option value="AUTO">Auto Domestic Policy ({tripScope})</option>
+            <option value="CA">Canada Only (Stay inside Canada)</option>
+            <option value="US">United States Only (Stay inside US)</option>
+            <option value="CA,US">Allow Cross-Border (CA &amp; US)</option>
           </select>
         </div>
-        {provider === 'ptv' && !truckId && <div className="alert alert-warning py-2 px-2 mt-2 mb-2 small">No assigned truck dimensions were found. This route uses a generic truck profile; verify height, weight, and trailer restrictions.</div>}
-        {provider === 'google' && <div className="alert alert-warning py-2 px-2 mt-2 mb-2 small">Car routing does not apply the assigned truck and trailer dimensions. Use the truck profile before dispatch.</div>}
-        <label className="form-label small fw-bold mt-2 mb-1" htmlFor="trip-route-choice">Route preference</label>
-        <select id="trip-route-choice" className="form-select form-select-sm" value={routeChoice} onChange={(event) => setRouteChoice(event.target.value)}>
-          <option value="fast">Fastest</option>
-          <option value="shortest">Shortest</option>
-          {provider === 'ptv' && <option value="economic">Economic</option>}
-        </select>
+
+        <div className="border rounded p-2 mb-2 bg-light">
+          <div className="d-flex justify-content-between align-items-center mb-1">
+            <strong className="small">Ordered Stops &amp; Waypoints ({orderedStops.length})</strong>
+            <span className="small text-muted">Sequence preserved on save</span>
+          </div>
+          {orderedStops.length === 0 ? (
+            <div className="small text-muted mb-2">Direct pickup to delivery (no intermediate stops).</div>
+          ) : (
+            <div className="d-grid gap-1 mb-2">
+              {orderedStops.map((st, idx) => (
+                <div key={st.id || `${st.full_address}-${idx}`} className="d-flex align-items-center justify-content-between bg-white border rounded px-2 py-1 small">
+                  <div className="text-truncate me-2">
+                    <strong>S{idx + 1}.</strong> {st.full_address || st.location || st.address1}
+                  </div>
+                  <div className="btn-group btn-group-sm flex-shrink-0">
+                    <button type="button" className="btn btn-outline-secondary py-0 px-1" disabled={idx === 0} onClick={() => moveStop(idx, -1)}>↑</button>
+                    <button type="button" className="btn btn-outline-secondary py-0 px-1" disabled={idx === orderedStops.length - 1} onClick={() => moveStop(idx, 1)}>↓</button>
+                    <button type="button" className="btn btn-outline-danger py-0 px-1" onClick={() => removeStop(idx)}>×</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="input-group input-group-sm">
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Add stop (e.g. Thunder Bay, ON)"
+              value={newStopText}
+              onChange={(e) => setNewStopText(e.target.value)}
+            />
+            <button type="button" className="btn btn-outline-primary" disabled={addingStop || !newStopText.trim()} onClick={handleAddIntermediateStop}>
+              {addingStop ? '...' : 'Add Stop'}
+            </button>
+          </div>
+        </div>
+
+        <div className="d-flex gap-2 mb-2">
+          <button type="button" className="btn btn-primary btn-sm flex-fill" onClick={handleRecalculate} disabled={isCalculating || isLoading}>
+            {isCalculating ? 'Calculating...' : 'Calculate Routes'}
+          </button>
+          <button type="button" className="btn btn-success btn-sm flex-fill" onClick={handleSaveSelectedRoute} disabled={isSavingRoute || !selectedRoute}>
+            {isSavingRoute ? 'Saving...' : 'Save Route & Stops'}
+          </button>
+        </div>
+
+        {routeOptions.length > 0 && (
+          <div className="mb-2">
+            <div className="small fw-bold mb-1">Route Options ({routeOptions.length})</div>
+            <div className="d-grid gap-2">
+              {routeOptions.map((opt, idx) => {
+                const isSelected = idx === selectedOptionIndex;
+                return (
+                  <button
+                    key={opt.id || idx}
+                    type="button"
+                    onClick={() => handleSelectOption(idx)}
+                    className={`text-start p-2 rounded border ${isSelected ? 'border-primary bg-primary bg-opacity-10' : 'bg-white'}`}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <div className="d-flex justify-content-between align-items-center">
+                      <strong className="small">{opt.label || `Option ${idx + 1}`}</strong>
+                      {opt.requiresBorderConfirmation ? (
+                        <span className="badge bg-warning text-dark">Crosses Border</span>
+                      ) : (
+                        <span className="badge bg-success">{(opt.countries || []).join('+') || 'Route'}</span>
+                      )}
+                    </div>
+                    <div className="small text-muted mt-1">
+                      {opt.distanceMiles} mi ({opt.distanceKms} km) · {opt.durationText || `${Math.round((opt.duration || 0) / 3600)}h`}
+                      {opt.tolls?.amount ? ` · Tolls ~${opt.tolls.currency || 'USD'} ${opt.tolls.amount.toFixed(2)}` : ''}
+                    </div>
+                    {Array.isArray(opt.jurisdictions) && opt.jurisdictions.length > 0 && (
+                      <div className="small text-secondary">
+                        Jurisdictions: {opt.jurisdictions.join(' → ')}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {selectedRoute?.requiresBorderConfirmation && (
+          <div className="alert alert-warning py-2 px-2 small mb-2">
+            <div className="fw-bold mb-1">International Border Crossing Selected</div>
+            <div>This domestic trip route crosses an international border. Dispatcher confirmation is required to save it.</div>
+            <label className="form-check mt-1 mb-0">
+              <input
+                type="checkbox"
+                className="form-check-input"
+                checked={borderConfirmed}
+                onChange={(e) => setBorderConfirmed(e.target.checked)}
+              />
+              <span className="form-check-label">I confirm using an international border crossing for this trip.</span>
+            </label>
+          </div>
+        )}
+
         <label className="form-label small fw-bold mt-2 mb-1" htmlFor="planned-weather-departure">Planned departure</label>
         <input id="planned-weather-departure" className="form-control form-control-sm" type="datetime-local" value={plannedDepartureAt} onChange={(event) => setPlannedDepartureAt(event.target.value)} />
-        <div className="small text-muted mt-1">Confirm the actual local departure time. Weather is matched to estimated passage times at up to 10 points along the route.</div>
         <div className={`alert py-2 px-2 mt-2 mb-2 small ${weatherAssessmentError ? 'alert-danger' : !assessmentMatchesDeparture && weatherAssessment ? 'alert-info' : weatherAssessment?.requiresDispatchReview ? 'alert-warning' : weatherAssessment?.status === 'NO_HAZARDS_FOUND' ? 'alert-success' : 'alert-secondary'}`} role="status" aria-live="polite">
-          {weatherAssessmentLoading ? 'Checking route weather and official alerts…' : (weatherAssessmentError || (!assessmentMatchesDeparture && weatherAssessment)) ? (weatherAssessmentError || 'Departure changed. Reassess weather before dispatch.') : weatherAssessment?.status === 'NO_HAZARDS_FOUND' ? 'No selected weather hazards found in the available forecast.' : weatherAssessment?.requiresDispatchReview ? 'Weather review required before dispatch.' : 'Weather review has not completed.'}
+          {weatherAssessmentLoading ? 'Checking route weather and official alerts…' : (weatherAssessmentError || (!assessmentMatchesDeparture && weatherAssessment)) ? (weatherAssessmentError || 'Departure changed. Reassess weather before dispatch.') : weatherAssessment?.status === 'NO_HAZARDS_FOUND' ? 'No selected weather hazards found in the available forecast.' : weatherAssessment?.requiresDispatchReview ? 'Weather review required before dispatch.' : 'Weather review ready.'}
         </div>
         {weatherAssessment?.hazards?.length > 0 && (
           <ul className="small ps-3 mb-2">
@@ -349,26 +808,17 @@ const TripViewer = () => {
             ))}
           </ul>
         )}
-        {weatherAssessment?.segments?.filter((segment) => segment.forecastAvailable).length > 0 && (
-          <div className="small mb-2">
-            {weatherAssessment.segments.filter((segment) => segment.forecastAvailable).map((segment) => (
-              <div key={`weather-point-${segment.point}`}>
-                Point {segment.point} ({new Date(segment.estimatedPassageAt).toLocaleString()}): {segment.windMph === null ? 'wind unavailable' : `${segment.windMph} mph wind, ${segment.gustMph} mph gust`}; {segment.condition || segment.precipitationType || 'forecast available'}{segment.visibilityMiles !== null ? `; visibility ${segment.visibilityMiles} mi` : ''}
-              </div>
-            ))}
-          </div>
-        )}
-        {weatherAssessment && !weatherAssessment.forecastCoverageComplete && <div className="small text-warning mb-2">Some route points have no matching forecast. Recheck closer to departure.</div>}
-        <div className="small text-muted mb-2">{weatherAssessment?.roadClosureMessage || 'Road closures are not verified by the weather forecast. Check state/provincial 511 before dispatch.'}</div>
-        <button type="button" className="btn btn-outline-warning btn-sm w-100" onClick={reassessWeather} disabled={isLoading || weatherAssessmentLoading || routePath.length < 2 || !plannedDepartureAt}>
-          {weatherAssessmentLoading ? 'Assessing weather…' : 'Reassess for this departure'}
-        </button>
-        <button type="button" className="btn btn-outline-primary btn-sm mt-2 w-100" onClick={loadRouteConditions} disabled={isLoading || markers.length < 2 || conditionsLoading}>
-          {conditionsLoading ? 'Loading route conditions…' : conditionsOpen ? 'Hide route conditions' : 'Show route conditions'}
-        </button>
+        <div className="d-flex gap-2">
+          <button type="button" className="btn btn-outline-warning btn-sm flex-fill" onClick={reassessWeather} disabled={isLoading || weatherAssessmentLoading || routePath.length < 2 || !plannedDepartureAt}>
+            {weatherAssessmentLoading ? 'Assessing…' : 'Check Weather'}
+          </button>
+          <button type="button" className="btn btn-outline-primary btn-sm flex-fill" onClick={loadRouteConditions} disabled={isLoading || markers.length < 2 || conditionsLoading}>
+            {conditionsLoading ? 'Loading…' : conditionsOpen ? 'Hide Conditions' : 'Conditions'}
+          </button>
+        </div>
         {conditionsOpen && (
           <div className="mt-2 border-top pt-2 small" aria-live="polite">
-            {conditionsLoading ? <div className="text-muted">Loading weather and environmental forecasts for both ends of the trip…</div> : null}
+            {conditionsLoading ? <div className="text-muted">Loading forecasts…</div> : null}
             {conditionsError ? <div className="text-danger">{conditionsError}</div> : null}
             {conditions && !conditionsLoading && ['origin', 'destination'].map((key) => {
               const summary = conditionSummary(conditions[key]);
@@ -381,7 +831,6 @@ const TripViewer = () => {
                 </div>
               );
             })}
-            {conditions?.elevation && <div>Route elevation: {conditions.elevation.minimumMeters}–{conditions.elevation.maximumMeters} m sampled</div>}
           </div>
         )}
       </div>
@@ -397,7 +846,7 @@ const TripViewer = () => {
       ) : isLoading || !isLoaded ? (
         <div className="d-flex justify-content-center align-items-center vh-100">
           <div className="spinner-border text-primary me-2" role="status"></div>
-          <p className="text-lg font-weight-bold m-0">Loading Route...</p>
+          <p className="text-lg font-weight-bold m-0">Loading Saved Route &amp; Map...</p>
         </div>
       ) : (
         <GoogleMap
@@ -412,24 +861,24 @@ const TripViewer = () => {
           }}
         >
           {routePath.length > 0 && (
-            <PolylineF 
-              key={`poly-${provider}-${routePath.length}`}
-              path={routePath} 
-              options={{ 
-                strokeColor: provider === 'ptv' ? '#28a745' : '#0055ff', 
+            <PolylineF
+              key={`poly-${provider}-${selectedOptionIndex}-${routePath.length}`}
+              path={routePath}
+              options={{
+                strokeColor: provider === 'ptv' ? '#28a745' : '#0055ff',
                 strokeWeight: 6,
                 strokeOpacity: 0.85
-              }} 
+              }}
             />
           )}
           {markers.map((mark, index) => (
-            <MarkerF 
-              key={`marker-${index}-${mark.lat}-${mark.lng}`} 
-              position={mark} 
+            <MarkerF
+              key={`marker-${index}-${mark.lat}-${mark.lng}`}
+              position={{ lat: mark.lat, lng: mark.lng }}
               label={{
-                text: index === 0 ? "A" : index === markers.length - 1 ? "B" : index.toString(),
+                text: index === 0 ? "A" : index === markers.length - 1 ? "B" : `S${index}`,
                 color: "white"
-              }} 
+              }}
             />
           ))}
         </GoogleMap>

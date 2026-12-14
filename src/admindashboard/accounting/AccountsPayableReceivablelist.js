@@ -7,10 +7,13 @@ import { toast } from 'react-toastify';
 const AccountsPayableReceivableList = () => {
   const [data, setData] = useState([]);
   const [vendorPayables, setVendorPayables] = useState([]);
+  const [arLedger, setArLedger] = useState({ summary: {}, invoices: [] });
+  const [arFilter, setArFilter] = useState('ALL');
+  const [arError, setArError] = useState('');
   const [details, setDetails] = useState([]);
   const [selectedPeriod, setSelectedPeriod] = useState(null);
   const [currentPage, setCurrentPage] = useState(0);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const itemsPerPage = 10;
   const [loading, setLoading] = useState(false);
 
   // Filter states
@@ -21,7 +24,24 @@ const AccountsPayableReceivableList = () => {
   useEffect(() => {
     fetchSummary();
     fetchVendorPayables();
+    fetchArLedger();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterType, fromDate, toDate]);
+
+  const fetchArLedger = async () => {
+    setArError('');
+    try {
+      const res = await axios.get(`${BASE_URL}api/accounting/accounts-receivable`, {
+        params: { from_date: fromDate, to_date: toDate },
+        withCredentials: true,
+      });
+      if (res.data?.status && res.data?.accounts_receivable) {
+        setArLedger(res.data.accounts_receivable);
+      }
+    } catch (err) {
+      setArError(err.response?.data?.message || 'Could not load customer invoice ledger.');
+    }
+  };
 
   const fetchVendorPayables = async () => {
     try {
@@ -59,8 +79,8 @@ const AccountsPayableReceivableList = () => {
       let url = `${BASE_URL}api/getpayableReceivablelist?type=${filterType}`;
       if (fromDate && toDate) url += `&from=${fromDate}&to=${toDate}`;
 
-      const res = await axios.get(url);
-      if (res.data) {
+      const res = await axios.get(url, { withCredentials: true });
+      if (Array.isArray(res.data)) {
         // Format and calculate totals
         const formatted = res.data.map(item => ({
           ...item,
@@ -70,6 +90,8 @@ const AccountsPayableReceivableList = () => {
         setCurrentPage(0);
         setSelectedPeriod(null);
         setDetails([]);
+      } else {
+        setData([]);
       }
     } catch (error) {
       console.error("Error fetching payable/receivable summary:", error);
@@ -81,8 +103,8 @@ const AccountsPayableReceivableList = () => {
   // Fetch detailed transactions for a specific period
   const fetchPeriodDetails = async (period) => {
     try {
-      const res = await axios.get(`${BASE_URL}api/getpayableReceivablelist?type=details&period=${period}`);
-      if (res.data) {
+      const res = await axios.get(`${BASE_URL}api/getpayableReceivablelist?type=details&period=${encodeURIComponent(period)}`, { withCredentials: true });
+      if (Array.isArray(res.data)) {
         setSelectedPeriod(period);
         setDetails(res.data);
       }
@@ -90,6 +112,15 @@ const AccountsPayableReceivableList = () => {
       console.error("Error fetching details:", error);
     }
   };
+
+  const filteredArInvoices = (arLedger.invoices || []).filter((inv) => {
+    if (arFilter === 'ALL') return true;
+    if (arFilter === 'OVERDUE') return inv.is_overdue || inv.status === 'OVERDUE' || inv.status === 'OVERDUE_PARTIAL';
+    if (arFilter === 'UNPAID') return inv.status === 'UNPAID' || inv.status === 'OVERDUE';
+    if (arFilter === 'PARTIAL') return inv.status === 'PARTIALLY_PAID' || inv.status === 'OVERDUE_PARTIAL';
+    if (arFilter === 'PAID') return inv.status === 'PAID';
+    return true;
+  });
 
   const handlePageClick = (event) => setCurrentPage(event.selected);
   const offset = currentPage * itemsPerPage;
@@ -275,6 +306,82 @@ const AccountsPayableReceivableList = () => {
               </div>
             )}
 
+          </div>
+        </div>
+
+        {/* CUSTOMER INVOICES / ACCOUNTS RECEIVABLE LEDGER */}
+        <div className="box box-info" style={{ marginTop: 18 }}>
+          <div className="box-header with-border d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h3 className="box-title">Customer Invoices &amp; Accounts Receivable</h3>
+            <div className="btn-group btn-group-sm">
+              {[
+                ['ALL', `All (${(arLedger.invoices || []).length})`],
+                ['UNPAID', 'Unpaid'],
+                ['PARTIAL', 'Partially Paid'],
+                ['OVERDUE', 'Overdue'],
+                ['PAID', 'Paid'],
+              ].map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`btn ${arFilter === key ? 'btn-primary' : 'btn-default'}`}
+                  onClick={() => setArFilter(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="box-body table-responsive">
+            {arError && <div className="alert alert-danger">{arError}</div>}
+            <div className="row" style={{ marginBottom: 12 }}>
+              <div className="col-sm-3"><strong>Total Invoiced:</strong> ${(arLedger.summary?.total_invoiced || 0).toFixed(2)}</div>
+              <div className="col-sm-3 text-success"><strong>Collected Paid:</strong> ${(arLedger.summary?.total_paid || 0).toFixed(2)}</div>
+              <div className="col-sm-3 text-warning"><strong>Outstanding AR:</strong> ${(arLedger.summary?.total_outstanding || 0).toFixed(2)}</div>
+              <div className="col-sm-3 text-danger"><strong>Overdue Balance:</strong> ${(arLedger.summary?.total_overdue || 0).toFixed(2)}</div>
+            </div>
+            <table className="table table-bordered table-striped">
+              <thead>
+                <tr>
+                  <th>Invoice #</th>
+                  <th>Customer</th>
+                  <th>Trip / Order</th>
+                  <th>Invoice Date</th>
+                  <th>Due Date</th>
+                  <th>Total</th>
+                  <th>Paid</th>
+                  <th>Outstanding</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredArInvoices.length === 0 ? (
+                  <tr>
+                    <td colSpan="9" className="text-center">No customer invoices match the selected filter or date range.</td>
+                  </tr>
+                ) : (
+                  filteredArInvoices.map((inv) => (
+                    <tr key={inv.id}>
+                      <td><strong>{inv.invoice_number}</strong></td>
+                      <td>{inv.customer_name}</td>
+                      <td>{inv.tms_trip_id || (inv.order_id ? `ORD-${inv.order_id}` : '—')}</td>
+                      <td>{inv.invoice_date || '—'}</td>
+                      <td>{inv.due_date || '—'}</td>
+                      <td>{inv.currency} ${Number(inv.total_amount || 0).toFixed(2)}</td>
+                      <td className="text-success">${Number(inv.paid_amount || 0).toFixed(2)}</td>
+                      <td style={{ color: inv.balance_due > 0 ? '#b91c1c' : '#15803d', fontWeight: 'bold' }}>
+                        ${Number(inv.balance_due || 0).toFixed(2)}
+                      </td>
+                      <td>
+                        <span className={`label ${inv.status === 'PAID' ? 'label-success' : inv.is_overdue ? 'label-danger' : inv.status === 'PARTIALLY_PAID' ? 'label-warning' : 'label-info'}`}>
+                          {inv.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
 

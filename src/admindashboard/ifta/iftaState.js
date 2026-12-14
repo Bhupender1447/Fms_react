@@ -78,6 +78,7 @@ const IFTA_TABS = [
   { to: "/ifta", label: "IFTA Dashboard", icon: "fa-dashboard", desc: "Overview & cross-border summary" },
   { to: "/ifta/mileage", label: "Mileage Calculation", icon: "fa-road", desc: "Truck trip sequence, stops & map" },
   { to: "/ifta/fuel", label: "Fuel Calculation", icon: "fa-tint", desc: "Fuel expenses sync, verify & L/Gal" },
+  { to: "/ifta/validation", label: "Reconciliation", icon: "fa-exclamation-triangle", desc: "Fuel/mileage mismatch & audit checks" },
   { to: "/ifta/report", label: "Final IFTA Report", icon: "fa-file-text-o", desc: "Taxable summary, truck report & export" },
 ];
 
@@ -90,7 +91,7 @@ function IftaSubNavInner() {
       {IFTA_TABS.map((tab) => {
         const active = current === tab.to;
         return (
-          <div className="col-6 col-md-3" key={tab.to}>
+          <div className="col-6 col-md" key={tab.to}>
             <Link
               to={tab.to}
               className={`card h-100 text-decoration-none ${active ? "border-primary bg-primary text-white" : "border bg-white text-dark"}`}

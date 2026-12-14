@@ -11,13 +11,18 @@ import AccountsPayableReceivableChart from './AccountsPayableReceivable';
 import './accounting.css';
 
 const accountViews = [
-  { label: 'Accounts receivable', detail: 'Customer balances', icon: 'fa fa-arrow-circle-down', to: '/accountspayablereceivablelist', tone: 'teal' },
+  { label: 'Balance sheet', detail: 'Assets, liabilities & equity', icon: 'fa fa-balance-scale', to: '/accounting/balance-sheet', tone: 'blue' },
+  { label: 'Profit & loss', detail: 'Revenue & expense statement', icon: 'fa fa-line-chart', to: '/accounting/profit-loss', tone: 'green' },
+  { label: 'Accounts receivable', detail: 'Customer invoices & overdue balances', icon: 'fa fa-arrow-circle-down', to: '/accountspayablereceivablelist', tone: 'teal' },
   { label: 'Accounts payable', detail: 'Vendor and driver obligations', icon: 'fa fa-arrow-circle-up', to: '/accountspayablereceivablelist', tone: 'amber' },
+  { label: 'General ledger', detail: 'Double-entry journal & trial balance', icon: 'fa fa-book', to: '/accounting/general-ledger', tone: 'slate' },
+  { label: 'Trial balance', detail: 'Debit vs credit verification', icon: 'fa fa-check-square-o', to: '/accounting/trial-balance', tone: 'teal' },
+  { label: 'Chart of accounts', detail: 'Account codes & balances', icon: 'fa fa-list-alt', to: '/accounting/chart-of-accounts', tone: 'blue' },
   { label: 'Revenue & expenses', detail: 'Operating activity', icon: 'fa fa-exchange', to: '/revenuerxpenseslist', tone: 'green' },
   { label: 'Location income', detail: 'Income by delivery location', icon: 'fa fa-map-marker', to: '/netincometable', tone: 'blue' },
   { label: 'Driver payroll', detail: 'Driver pay records', icon: 'fa fa-id-card-o', to: '/driverpaylist', tone: 'slate' },
   { label: 'Agent payroll', detail: 'Agent pay records', icon: 'fa fa-users', to: '/agentpaylist', tone: 'rose' },
-  { label: 'Trip income', detail: 'Income by trip', icon: 'fa fa-road', to: '/gettripIncome', tone: 'green' },
+  { label: 'Trip income', detail: 'Earned vs invoiced trip revenue', icon: 'fa fa-road', to: '/gettripIncome', tone: 'green' },
   { label: 'Expenses', detail: 'Expense records', icon: 'fa fa-file-text-o', to: '/getexpense', tone: 'amber' },
 ];
 
