@@ -2,6 +2,7 @@ import axios from 'axios'
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ReactPaginate from 'react-paginate';
+import { BASE_URL } from '../../config';
 
 const Location = () => {
   const [data, setData] = useState([]);
@@ -9,8 +10,8 @@ const Location = () => {
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
   useEffect(() => {
-    axios.get('https://isovia.ca/fms_api/api/fetchlocationsProductData')
-      .then(res => setData(res.data))
+    axios.get(`${BASE_URL}api/fetchlocationsProductData`, { withCredentials: true })
+      .then(res => setData(Array.isArray(res.data) ? res.data : []))
       .catch(error => console.log(error))
   }, []);
 
@@ -21,20 +22,19 @@ const Location = () => {
   const handleRemove = async (id) => {
     try {
       const response = await axios.post(
-        'https://isovia.ca/fms_api/api/remove',
+        `${BASE_URL}api/remove`,
         new URLSearchParams({
           id: id,
-          type: 'fms_locations'  // Adjust the type if necessary
+          type: 'fms_locations'
         }).toString(),
         {
+          withCredentials: true,
           headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'Cookie': 'ci_session=06vlfcjjenfs9pp507kpsbcetr7h8va3'
+            'Content-Type': 'application/x-www-form-urlencoded'
           }
         }
       );
       console.log("Response:", response.data);
-      // Remove the item from the state after successful deletion
       setData(data.filter(item => item.id !== id));
     } catch (error) {
       console.error("Error removing item:", error);

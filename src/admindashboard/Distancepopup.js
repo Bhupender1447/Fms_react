@@ -32,17 +32,47 @@ const center = {
   lng: -79.828695
 };
 
-const Distancepopup = ({ places1, places2, places3 = [] }) => {
+const normalizeAddressKey = (value) =>
+  String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+const filterIntermediateStops = (stopsList, originAddr, destAddr) => {
+  const originKey = normalizeAddressKey(originAddr);
+  const destKey = normalizeAddressKey(destAddr);
+  const seen = new Set();
+  return (Array.isArray(stopsList) ? stopsList : []).filter((stop) => {
+    const loc = String(stop?.location || stop?.address || '').trim();
+    const key = normalizeAddressKey(loc);
+    if (!key) return false;
+    if ((originKey && key === originKey) || (destKey && key === destKey)) return false;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+const Distancepopup = ({ places1, places2, places3 = [], onRouteCalculated = null }) => {
   const { isLoaded, loadError } = useJsApiLoader({
     id: 'isovia-google-maps-script',
     googleMapsApiKey: GOOGLE_MAPS_API_KEY || 'missing-google-maps-api-key',
     libraries: GOOGLE_MAPS_LIBRARIES,
   });
 
+  const onRouteCalculatedRef = useRef(onRouteCalculated);
+  useEffect(() => { onRouteCalculatedRef.current = onRouteCalculated; }, [onRouteCalculated]);
+
   const [place1, setPlace1] = useState(places1 || "");
   const [place2, setPlace2] = useState(places2 || "");
-  const [place3, setPlace3] = useState(Array.isArray(places3) ? places3 : []);
-  const [provider, setProvider] = useState('google');
+  const [place3, setPlace3] = useState(() => filterIntermediateStops(places3, places1, places2));
+
+  useEffect(() => { setPlace1(places1 || ""); }, [places1]);
+  useEffect(() => { setPlace2(places2 || ""); }, [places2]);
+  useEffect(() => {
+    setPlace3(filterIntermediateStops(places3, places1, places2));
+  }, [places1, places2, places3]);
+  const [provider, setProvider] = useState('milemaker');
   const [routeChoice, setRouteChoice] = useState('fast');
   const [routeInfo, setRouteInfo] = useState(null);
   const [routeAlternatives, setRouteAlternatives] = useState([]);
@@ -101,7 +131,7 @@ const Distancepopup = ({ places1, places2, places3 = [] }) => {
       const polyline = new window.google.maps.Polyline({
         path: path,
         geodesic: true,
-        strokeColor: currentProvider === 'ptv' ? '#28a745' : '#0055ff',
+        strokeColor: currentProvider === 'milemaker' ? '#28a745' : '#0055ff',
         strokeOpacity: 0.85,
         strokeWeight: 6,
         map: map
@@ -158,6 +188,7 @@ const Distancepopup = ({ places1, places2, places3 = [] }) => {
   };
 
   const calculateDistance = useCallback(async (stopsToRoute = place3) => {
+    const requestedStops = Array.isArray(stopsToRoute) ? stopsToRoute : place3;
     if (!place1 || !place2) return;
     setError(null);
     setRouteInfo(null);
@@ -168,21 +199,27 @@ const Distancepopup = ({ places1, places2, places3 = [] }) => {
       // 1. Geocode all locations using MapService
       const coords1 = await MapService.geocode(place1);
       const coords2 = await MapService.geocode(place2);
-      
+      const origin = { lat: parseFloat(coords1.lat), lng: parseFloat(coords1.lng) };
+      const destination = { lat: parseFloat(coords2.lat), lng: parseFloat(coords2.lng) };
+
+      const nearCoord = (a, b) =>
+        a && b && Math.abs(Number(a.lat) - Number(b.lat)) < 0.0001 && Math.abs(Number(a.lng) - Number(b.lng)) < 0.0001;
+
       const coords3 = [];
-      for (let stop of stopsToRoute) {
-        if (stop.location) {
-           const c = await MapService.geocode(stop.location);
-           coords3.push(c);
+      for (let stop of filterIntermediateStops(requestedStops, place1, place2)) {
+        if (stop.location || stop.address) {
+           const c = await MapService.geocode(stop.location || stop.address);
+           const pt = { lat: parseFloat(c.lat), lng: parseFloat(c.lng) };
+           if (!nearCoord(pt, origin) && !nearCoord(pt, destination) && !coords3.some((prev) => nearCoord(prev, pt))) {
+             coords3.push(c);
+           }
         }
       }
 
       // 2. Fetch Route Data
       const waypoints = coords3.map(c => ({ lat: parseFloat(c.lat), lng: parseFloat(c.lng) }));
-      const origin = { lat: parseFloat(coords1.lat), lng: parseFloat(coords1.lng) };
-      const destination = { lat: parseFloat(coords2.lat), lng: parseFloat(coords2.lng) };
 
-      const vehicleProfile = provider === 'ptv' ? { type: 'truck' } : { type: 'car' };
+      const vehicleProfile = provider === 'milemaker' ? { type: 'truck' } : { type: 'car' };
       const routeResult = await MapService.getRoute(origin, destination, waypoints, vehicleProfile, routeChoice, includeTolls);
       const routeOptions = [routeResult, ...(routeResult.alternatives || [])].map((route, index) => ({
         index,
@@ -198,6 +235,7 @@ const Distancepopup = ({ places1, places2, places3 = [] }) => {
         cost: Number(route.tolls?.amount || 0),
         tollCurrency: route.tolls?.currency || '',
         tollAvailable: route.tolls?.amount !== undefined && route.tolls?.amount !== null,
+        stateMileage: route.stateMileage || route.stateBreakdown || [],
         legs: route.legs || route.stateMileage || [],
       }));
       setRouteAlternatives(routeOptions);
@@ -206,7 +244,7 @@ const Distancepopup = ({ places1, places2, places3 = [] }) => {
       let extractedToll = 0;
       let hasTolls = false;
       
-      // Attempt to extract toll from various common PTV / Trimble formats
+      // Extract toll from MileMaker / Google response formats
       if (routeResult.tolls?.amount !== undefined) { extractedToll = routeResult.tolls.amount; hasTolls = true; }
       else if (routeResult.tolls?.costs?.prices) {
         const usdPrice = routeResult.tolls.costs.prices.find(p => p.currency === 'USD');
@@ -222,7 +260,7 @@ const Distancepopup = ({ places1, places2, places3 = [] }) => {
       // Log routeResult to console so user can inspect if tolls are missing
       console.log("Map Routing Response:", routeResult);
 
-      setRouteInfo({
+      const nextRouteInfo = {
         distance: routeResult.distance,
         distanceMiles: routeResult.distanceMiles,
         distanceKms: routeResult.distanceKms,
@@ -234,7 +272,11 @@ const Distancepopup = ({ places1, places2, places3 = [] }) => {
         tollCurrency: routeResult.tolls?.currency || '',
         tollAvailable: hasTolls || routeResult.tolls?.tollAvailable === true,
         legs: routeResult.legs || routeResult.stateMileage || [],
-      });
+      };
+      setRouteInfo(nextRouteInfo);
+      if (typeof onRouteCalculatedRef.current === 'function') {
+        onRouteCalculatedRef.current(nextRouteInfo);
+      }
 
       // 3. Render Route path
       const fullRoadPath = MapService.parseRoutePath(routeResult?.path);
@@ -262,7 +304,7 @@ const Distancepopup = ({ places1, places2, places3 = [] }) => {
     setRoutePath(route.path);
     setRouteConditions(null);
     setTimeZones(null);
-    setRouteInfo({
+    const nextRouteInfo = {
       distance: route.distance,
       distanceMiles: route.distanceMiles,
       distanceKms: route.distanceKms,
@@ -273,8 +315,12 @@ const Distancepopup = ({ places1, places2, places3 = [] }) => {
       cost: route.cost,
       tollCurrency: route.tollCurrency,
       tollAvailable: route.tollAvailable,
-      stateMileage: route.legs,
-    });
+      stateMileage: route.stateMileage || route.legs || [],
+    };
+    setRouteInfo(nextRouteInfo);
+    if (typeof onRouteCalculatedRef.current === 'function') {
+      onRouteCalculatedRef.current(nextRouteInfo);
+    }
   };
 
   const optimizeStopOrder = async () => {
@@ -432,16 +478,16 @@ const Distancepopup = ({ places1, places2, places3 = [] }) => {
         <div className="d-flex align-items-center gap-2">
           <label className="fw-bold m-0">Map Provider:</label>
           <select className="form-select form-select-sm w-auto" value={provider} onChange={(e) => setProvider(e.target.value)}>
+            <option value="milemaker">MileMaker (Truck)</option>
             <option value="google">Google Maps (Car)</option>
-            <option value="ptv">PTV Maps (Truck)</option>
           </select>
-          {provider === 'ptv' && (
+          {provider === 'milemaker' && (
             <>
               <label className="fw-bold m-0 ms-2">Route:</label>
               <select className="form-select form-select-sm w-auto" value={routeChoice} onChange={(e) => setRouteChoice(e.target.value)}>
-                <option value="fast">Fastest</option>
+                <option value="fast">Practical (Truck)</option>
                 <option value="shortest">Shortest</option>
-                <option value="economic">Economic</option>
+                <option value="fastest">Fastest</option>
               </select>
             </>
           )}
@@ -528,7 +574,7 @@ const Distancepopup = ({ places1, places2, places3 = [] }) => {
               >
                 + Add Stop
               </button>
-              {provider === 'google' && place3.filter((stop) => String(stop.location || '').trim()).length >= 2 && <>
+              {place3.filter((stop) => String(stop.location || '').trim()).length >= 2 && <>
                 <button type="button" className="btn btn-outline-primary btn-sm mt-2 w-100" onClick={optimizeStopOrder} disabled={optimizingStops || isLoading}>
                   <i className={`fa ${optimizingStops ? 'fa-spinner fa-spin' : 'fa-magic'}`} /> {optimizingStops ? 'Comparing route times…' : 'Suggest faster stop order'}
                 </button>
@@ -547,7 +593,10 @@ const Distancepopup = ({ places1, places2, places3 = [] }) => {
           {routeInfo && (
             <div className="mt-4 border p-3 rounded" style={{ background: '#f8f9fa' }}>
               <h4 className="mb-3 border-bottom pb-2">Route Summary</h4>
-              {provider === 'google' && <div className="small text-muted mb-3"><i className="fa fa-clock-o" /> Google traffic-aware route estimate</div>}
+              <div className="small text-muted mb-3">
+                <i className={`fa ${provider === 'google' ? 'fa-clock-o' : 'fa-truck'}`} />{' '}
+                {provider === 'google' ? 'Google traffic-aware route estimate' : 'MileMaker Guide 20 commercial truck route'}
+              </div>
               {routeAlternatives.length > 1 && <div className="mb-3">
                 <div className="fw-bold small mb-2">Choose a route</div>
                 <div className="d-grid gap-2">
@@ -573,9 +622,20 @@ const Distancepopup = ({ places1, places2, places3 = [] }) => {
                 <span className="fw-bold">{routeInfo.tollAvailable ? `${routeInfo.tollCurrency || '$'} ${routeInfo.cost} · ${provider === 'google' ? 'standard vehicle estimate' : 'provider estimate'}` : 'Unavailable'}</span>
               </div>
               {routeInfo.stateMileage && routeInfo.stateMileage.length > 0 && (
-                <div className="d-flex justify-content-between mb-2">
-                  <span className="fw-bold text-muted">State Legs:</span> 
-                  <span className="fw-bold">{routeInfo.stateMileage.length} segments</span>
+                <div className="mb-2">
+                  <div className="d-flex justify-content-between">
+                    <span className="fw-bold text-muted">State / Province Breakdown:</span>
+                    <span className="fw-bold">{routeInfo.stateMileage.length} jurisdictions</span>
+                  </div>
+                  {routeInfo.stateMileage[0]?.stateCode && (
+                    <div className="d-flex flex-wrap gap-1 mt-1">
+                      {routeInfo.stateMileage.map((st, idx) => (
+                        <span key={`${st.stateCode}-${idx}`} className="badge bg-light text-dark border">
+                          {st.stateCode}: {st.miles} mi
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
               {routeInfo.distance > 0 && routeInfo.tollAvailable && routeInfo.cost > 0 && (
@@ -678,7 +738,7 @@ const Distancepopup = ({ places1, places2, places3 = [] }) => {
                     key={`poly-${provider}-${routePath.length}`}
                     path={routePath} 
                     options={{ 
-                      strokeColor: provider === 'ptv' ? '#28a745' : '#0055ff', 
+                      strokeColor: provider === 'milemaker' ? '#28a745' : '#0055ff', 
                       strokeWeight: 6,
                       strokeOpacity: 0.85
                     }} 

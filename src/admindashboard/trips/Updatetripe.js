@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { toast } from 'react-toastify';
 import { BASE_URL } from '../../config';
+import '../../design-system/forms.css';
 import { getOcrErrorMessage, getOcrResponseErrorMessage } from '../../services/ocrErrors';
 
 const Updatetrip = () => {
@@ -478,7 +479,7 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
   }
 
   return (
-    <div className="content-wrapper">
+    <div className="content-wrapper iso-ui iso-form-workspace iso-entry-page" data-iso-theme="light">
       <section className="content-header">
         <div className="form-group">
           <label htmlFor="product_image">Upload Licence / PDF (OCR Auto-fill)</label>

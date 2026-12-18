@@ -1,274 +1,197 @@
-import axios from 'axios';
-import { BASE_URL } from '../../config';
-import React, { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import React, { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import axios from "axios";
+import { toast } from "react-toastify";
+import { BASE_URL } from "../../config";
+import FormPageShell, { FormSection } from "../../design-system/FormPageShell";
+import { getApiErrorMessage, isApiSuccess } from "../../design-system/formConstants";
 
 const Editagent = () => {
   const { agentId } = useParams();
+  const navigate = useNavigate();
   const [formData, setFormData] = useState({
-    username: '',
-    password: '', // This can be optional or not visible depending on your requirements
-    email: '',
-    firstname: '',
-    lastname: '',
-    phone: '',
-    gender: '',
-    store_id: '',
-    percentage: '',
-    hours: '',
-    pay_type: 'percentage',
-    fcm_token: 'test_fcm_token',
-    role: 'user'
+    id: agentId,
+    username: "",
+    password: "",
+    email: "",
+    firstname: "",
+    lastname: "",
+    phone: "",
+    gender: "",
+    store_id: "1",
+    percentage: "",
+    hours: "",
+    pay_type: "percentage",
+    fcm_token: "",
+    role: "agent",
   });
 
-  useEffect(() => {
-    // Fetch the agent details using the agentId when the component mounts
-    axios.get(`${BASE_URL}api/getSingleAgent/${agentId}`)
-      .then(response => {
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
-        const agentData = response.data.data;
-        console.log(agentData)
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError("");
+
+    axios
+      .get(`${BASE_URL}api/getSingleAgent/${agentId}`, { withCredentials: true })
+      .then((res) => {
+        if (!active) return;
+        const d = res.data?.data;
+        if (!d) {
+          setLoadError("Agent record not found.");
+          return;
+        }
         setFormData({
-          username: agentData.username || '',
-          password: '', // Password should not be fetched; allow resetting separately if needed
-          email: agentData.email || '',
-          firstname: agentData.firstname || '',
-          lastname: agentData.lastname || '',
-          phone: agentData.phone || '',
-          gender: agentData.gender || '',
-          store_id: agentData.store_id || '',
-          percentage: agentData.percentage || '',
-          hours: agentData.hours || '',
-          pay_type: agentData.pay_type || 'percentage',
-          fcm_token: agentData.fcm_token || 'test_fcm_token',
-          role: agentData.role || 'user'
+          id: d.id || agentId,
+          username: d.username || "",
+          password: "",
+          email: d.email || "",
+          firstname: d.firstname || "",
+          lastname: d.lastname || "",
+          phone: d.phone || "",
+          gender: d.gender || "",
+          store_id: d.store_id || "1",
+          percentage: d.percentage || "",
+          hours: d.hours || "",
+          pay_type: d.pay_type || "percentage",
+          fcm_token: d.fcm_token || "",
+          role: d.role || "agent",
         });
       })
-      .catch(error => {
-        console.error('There was an error fetching the agent data!', error);
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(getApiErrorMessage(err, "Failed to load agent details."));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
+
+    return () => {
+      active = false;
+    };
   }, [agentId]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prevFormData) => ({
-      ...prevFormData,
-      [name]: value,
-    }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    axios.put(`${BASE_URL}api/register`, formData)
-      .then(response => {
-        alert(response.data.message);
-      })
-      .catch(error => {
-        console.error('There was an error updating the agent!', error);
+    if (isSubmitting) return;
+    setErrorMessage("");
+
+    if (!String(formData.username || "").trim()) {
+      const msg = "Username is required.";
+      setErrorMessage(msg);
+      toast.error(msg);
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const res = await axios.post(`${BASE_URL}api/register`, formData, {
+        withCredentials: true,
+        headers: { "Content-Type": "application/json" },
       });
+
+      if (isApiSuccess(res.data)) {
+        toast.success(res.data?.message || "Agent updated successfully.");
+        navigate("/agentlist");
+      } else {
+        const msg = res.data?.message || "Unable to update agent.";
+        setErrorMessage(msg);
+        toast.error(msg);
+      }
+    } catch (err) {
+      const msg = getApiErrorMessage(err, "Error updating agent.");
+      setErrorMessage(msg);
+      toast.error(msg);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
-    <div className="content-wrapper" style={{ minHeight: 440 }}>
-      <section className="content">
-        <div className="row">
-          <div className="col-8">
-            <div className="mb-5">
-              <h2 className="h3">Edit Agent</h2>
-              <h3 className="fs-6 fw-normal text-secondary m-0">
-                Modify the details of the agent
-              </h3>
-            </div>
+    <FormPageShell
+      title="Edit Agent"
+      subtitle={formData.username || `#${agentId}`}
+      breadcrumbParent="Agents"
+      breadcrumbParentTo="/agentlist"
+      breadcrumbCurrent="Edit Agent"
+      backTo="/agentlist"
+      loading={loading}
+      loadError={loadError}
+      saving={isSubmitting}
+      submitLabel="Update Agent"
+      savingLabel="Saving Changes..."
+      errorMessage={errorMessage}
+      onDismissError={() => setErrorMessage("")}
+      onSubmit={handleSubmit}
+    >
+      <FormSection title="Account Credentials & Profile">
+        <div className="col-md-4">
+          <label className="form-label">Username *</label>
+          <input type="text" className="form-control" name="username" value={formData.username} onChange={handleChange} required />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">New Password (Optional)</label>
+          <input type="password" className="form-control" name="password" placeholder="Leave blank to keep existing" value={formData.password} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Email *</label>
+          <input type="email" className="form-control" name="email" value={formData.email} onChange={handleChange} required />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">First Name</label>
+          <input type="text" className="form-control" name="firstname" value={formData.firstname} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Last Name</label>
+          <input type="text" className="form-control" name="lastname" value={formData.lastname} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Phone</label>
+          <input type="text" className="form-control" name="phone" value={formData.phone} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Role</label>
+          <select className="form-control" name="role" value={formData.role} onChange={handleChange}>
+            <option value="agent">Agent</option>
+            <option value="user">User</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Pay Type</label>
+          <select className="form-control" name="pay_type" value={formData.pay_type} onChange={handleChange}>
+            <option value="percentage">Percentage (%)</option>
+            <option value="hourly">Hourly</option>
+            <option value="salary">Salary</option>
+          </select>
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Commission (%) / Rate</label>
+          <input type="number" step="0.01" className="form-control" name="percentage" value={formData.percentage} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Hours / Gender</label>
+          <div className="d-flex gap-2">
+            <input type="number" step="0.5" className="form-control" name="hours" value={formData.hours} onChange={handleChange} />
+            <select className="form-control" name="gender" value={formData.gender} onChange={handleChange}>
+              <option value="">Gender</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+            </select>
           </div>
         </div>
-        <form onSubmit={handleSubmit}>
-          <div className="row gy-3 gy-md-4 overflow-hidden">
-            <div className="col-8">
-              <label htmlFor="username" className="form-label">
-                Username <span className="text-danger">*</span>
-              </label>
-              <input
-                type="text"
-                className="form-control"
-                name="username"
-                id="username"
-                placeholder="Username"
-                required
-                value={formData.username}
-                onChange={handleChange}
-              />
-            </div>
-            <div className="col-8">
-              <label htmlFor="email" className="form-label">
-                Email <span className="text-danger">*</span>
-              </label>
-              <input
-                type="email"
-                className="form-control"
-                name="email"
-                id="email"
-                placeholder="name@example.com"
-                required
-                value={formData.email}
-                onChange={handleChange}
-              />
-            </div>
-            <div className="col-8">
-              <label htmlFor="firstname" className="form-label">
-                First Name <span className="text-danger">*</span>
-              </label>
-              <input
-                type="text"
-                className="form-control"
-                name="firstname"
-                id="firstname"
-                placeholder="First Name"
-                required
-                value={formData.firstname}
-                onChange={handleChange}
-              />
-            </div>
-            <div className="col-8">
-              <label htmlFor="lastname" className="form-label">
-                Last Name <span className="text-danger">*</span>
-              </label>
-              <input
-                type="text"
-                className="form-control"
-                name="lastname"
-                id="lastname"
-                placeholder="Last Name"
-                required
-                value={formData.lastname}
-                onChange={handleChange}
-              />
-            </div>
-            <div className="col-8">
-              <label htmlFor="phone" className="form-label">
-                Phone <span className="text-danger">*</span>
-              </label>
-              <input
-                type="text"
-                className="form-control"
-                name="phone"
-                id="phone"
-                placeholder="Phone"
-                required
-                value={formData.phone}
-                onChange={handleChange}
-              />
-            </div>
-            <div className="col-8">
-              <label htmlFor="gender" className="form-label">
-                Gender <span className="text-danger">*</span>
-              </label>
-              <select
-                className="form-control"
-                name="gender"
-                id="gender"
-                required
-                value={formData.gender}
-                onChange={handleChange}
-              >
-                <option value="">Select Gender</option>
-                <option value="1">Male</option>
-                <option value="2">Female</option>
-              </select>
-            </div>
-            <div className="col-8">
-              <label htmlFor="store_id" className="form-label">
-                Store ID <span className="text-danger">*</span>
-              </label>
-              <input
-                type="text"
-                className="form-control"
-                name="store_id"
-                id="store_id"
-                placeholder="Store ID"
-                required
-                value={formData.store_id}
-                onChange={handleChange}
-              />
-            </div>
-            <div className="col-8">
-              <label htmlFor="pay_type" className="form-label">
-                Compensation Type <span className="text-danger">*</span>
-              </label>
-              <select
-                className="form-control"
-                name="pay_type"
-                id="pay_type"
-                required
-                value={formData.pay_type}
-                onChange={handleChange}
-              >
-                <option value="percentage">Percentage</option>
-                <option value="fixed">Fixed Salary</option>
-                <option value="hourly">Hourly</option>
-              </select>
-            </div>
-            <div className="col-8">
-              <label htmlFor="percentage" className="form-label">
-                {formData.pay_type === 'percentage' ? 'Percentage (%)' : formData.pay_type === 'hourly' ? 'Pay Rate ($)' : 'Salary Amount ($)'} <span className="text-danger">*</span>
-              </label>
-              <input
-                type="number"
-                className="form-control"
-                name="percentage"
-                id="percentage"
-                placeholder={formData.pay_type === 'percentage' ? 'Percentage %' : formData.pay_type === 'hourly' ? 'Pay Rate $' : 'Salary Amount $'}
-                required
-                value={formData.percentage}
-                onChange={handleChange}
-              />
-            </div>
-            {formData.pay_type === 'hourly' && (
-              <div className="col-8">
-                <label htmlFor="hours" className="form-label">
-                  Hours <span className="text-danger">*</span>
-                </label>
-                <input
-                  type="number"
-                  className="form-control"
-                  name="hours"
-                  id="hours"
-                  placeholder="Hours"
-                  required
-                  value={formData.hours}
-                  onChange={handleChange}
-                />
-              </div>
-            )}
-            <div className="col-8">
-              <label htmlFor="role" className="form-label">
-                Role <span className="text-danger">*</span>
-              </label>
-              <select
-                className="form-control"
-                name="role"
-                id="role"
-                required
-                value={formData.role}
-                onChange={handleChange}
-              >
-                <option value="user">User</option>
-                <option value="agent">Agent</option>
-              </select>
-            </div>
-            <div className="col-8">
-              <input type="hidden" name="fcm_token" value={formData.fcm_token} />
-            </div>
-            <div className="col-8">
-              <div className="d-grid">
-                <button className="btn bsb-btn-xl btn-primary" type="submit">
-                  Update Agent
-                </button>
-              </div>
-            </div>
-          </div>
-        </form>
-      </section>
-    </div>
+      </FormSection>
+    </FormPageShell>
   );
 };
 

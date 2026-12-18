@@ -1,1073 +1,485 @@
-/* eslint-disable jsx-a11y/no-redundant-roles */
-import axios from 'axios';
-import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { toast } from 'react-toastify';
-import { BASE_URL } from '../../config';
-import { getOcrErrorMessage, getOcrResponseErrorMessage } from '../../services/ocrErrors';
+import React, { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import axios from "axios";
+import { toast } from "react-toastify";
+import { BASE_URL } from "../../config";
+import FormPageShell, { FormSection } from "../../design-system/FormPageShell";
+import {
+  COUNTRY_CODES,
+  DRIVER_PAY_TYPES,
+  NA_STATES_PROVINCES,
+  PAYMENT_METHODS,
+  extractApiRecord,
+  extractApiRows,
+  getApiErrorMessage,
+  isApiSuccess,
+  toDateInputValue,
+} from "../../design-system/formConstants";
+import { mergeEntityOcrFields, scanEntityDocument } from "../../services/entityOcrHelper";
 
 const Updatedrivers = () => {
-  const [message, setMessage] = useState('');
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [formData, setFormData] = useState({
+    fname: "",
+    lname: "",
+    employeecode: "",
+    incorporation: "",
+    address1: "",
+    address2: "",
+    country: "CA",
+    state: "",
+    city: "",
+    zip: "",
+    fleet: "",
+    citizenship: "",
+    payrate: "",
+    paytype: "mileage",
+    payment_method: "",
+    accountno: "",
+    remarks: "",
+    company: "",
+    call1: "",
+    call2: "",
+    phone: "",
+    ext: "",
+    fax: "",
+    email: "",
+    dob: "",
+    hiredate: "",
+    termdate: "",
+    fastcardno: "",
+    fastexpdate: "",
+    medicalexpiry: "",
+    csa: "",
+    medical: "",
+    documentno: "",
+    issuingauthority: "",
+    issuingcountry: "CA",
+    issuestate: "",
+    issuedate: "",
+    expiarydate: "",
+    qb: "",
+    status: "active",
+  });
+
+  const [fleets, setFleets] = useState([]);
   const [selectedFile, setSelectedFile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [isOcrLoading, setIsOcrLoading] = useState(false);
-  const [ocrMessage, setOcrMessage] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
-  const flattenObject = (obj, prefix = "", res = {}) => {
-    for (let key in obj) {
-      const value = obj[key];
-      const newKey = prefix ? `${prefix}_${key}` : key;
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError("");
 
-      if (typeof value === "object" && value !== null) {
-        flattenObject(value, newKey, res);
-      } else {
-        res[newKey.toLowerCase()] = String(value);
-      }
+    Promise.all([
+      axios.get(`${BASE_URL}api/updatedrivers/${id}`, { withCredentials: true }),
+      axios.get(`${BASE_URL}api/fetchfleetsProductData`, { withCredentials: true }).catch(() => ({ data: [] })),
+    ])
+      .then(([driverRes, fleetsRes]) => {
+        if (!active) return;
+        setFleets(extractApiRows(fleetsRes.data));
+        const d = extractApiRecord(driverRes.data);
+        if (!d) {
+          setLoadError("Driver record not found.");
+          return;
+        }
+        setFormData({
+          fname: d.fname || "",
+          lname: d.lname || "",
+          employeecode: d.employeecode || "",
+          incorporation: d.incorporation || "",
+          address1: d.address1 || "",
+          address2: d.address2 || "",
+          country: d.country || "CA",
+          state: d.state || "",
+          city: d.city || "",
+          zip: d.zip || "",
+          fleet: d.fleet || "",
+          citizenship: d.citizenship || "",
+          payrate: d.payrate || "",
+          paytype: d.paytype || "mileage",
+          payment_method: d.payment_method || "",
+          accountno: d.accountno || "",
+          remarks: d.remarks || "",
+          company: d.company || "",
+          call1: d.call1 || "",
+          call2: d.call2 || "",
+          phone: d.phone || "",
+          ext: d.ext || "",
+          fax: d.fax || "",
+          email: d.email || "",
+          dob: toDateInputValue(d.dob),
+          hiredate: toDateInputValue(d.hiredate),
+          termdate: toDateInputValue(d.termdate),
+          fastcardno: d.fastcardno || "",
+          fastexpdate: toDateInputValue(d.fastexpdate),
+          medicalexpiry: toDateInputValue(d.medicalexpiry),
+          csa: d.csa || "",
+          medical: d.medical || "",
+          documentno: d.documentno || "",
+          issuingauthority: d.issuingauthority || "",
+          issuingcountry: d.issuingcountry || "CA",
+          issuestate: d.issuestate || "",
+          issuedate: toDateInputValue(d.issuedate),
+          expiarydate: toDateInputValue(d.expiarydate),
+          qb: d.qb || "",
+          status: d.status || "active",
+        });
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(getApiErrorMessage(err, "Failed to load driver details."));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  const handleOcrScan = async () => {
+    if (!selectedFile) {
+      toast.warning("Please select a driver licence or document first.");
+      return;
     }
-    return res;
+    setIsOcrLoading(true);
+    try {
+      const responseData = await scanEntityDocument(
+        selectedFile,
+        "driver",
+        `Extract driver details into strict JSON exactly matching these keys: {"fname":"First name","lname":"Last name","documentno":"Licence number","address1":"Address line 1","city":"City","state":"State/Province","zip":"Zip","country":"Country","dob":"DOB (YYYY-MM-DD)","expiarydate":"Expiry (YYYY-MM-DD)","issuedate":"Issue date (YYYY-MM-DD)","medical":"Medical due (YYYY-MM-DD)","phone":"Phone","email":"Email"}. Return ONLY JSON.`
+      );
+      setFormData((prev) => {
+        const { updated, matchCount } = mergeEntityOcrFields(prev, responseData, {
+          documentno: ["licence", "license", "dl_number"],
+          expiarydate: ["expiry_date", "license_expiry_date"],
+        });
+        if (matchCount > 0) {
+          toast.success(`OCR processed. Mapped ${matchCount} fields.`);
+        } else {
+          toast.warning("OCR processed, but no matching fields were found.");
+        }
+        return updated;
+      });
+    } catch (err) {
+      toast.error(err.message || "Error processing OCR");
+    } finally {
+      setIsOcrLoading(false);
+    }
   };
 
-  const handleOcrUpload = async () => {
-    if (!selectedFile) {
-      toast.error("Please select a file first");
+  const handleChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    setFormData((prev) => ({
+      ...prev,
+      [name]: type === "checkbox" ? (checked ? "YES" : "") : value,
+    }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    setErrorMessage("");
+
+    if (!String(formData.fname || "").trim()) {
+      const msg = "First Name is required.";
+      setErrorMessage(msg);
+      toast.error(msg);
       return;
     }
 
-    const ocrData = new FormData();
-    ocrData.append("file", selectedFile);
-    ocrData.append("module_type", "driver");
-    ocrData.append(
-      "prompt",
-      `Extract driver details into strict JSON exactly matching these keys: {"fname":"First name","lname":"Last name","documentno":"Licence number","address1":"Address line 1","city":"City","state":"State/Province","zip":"Zip","country":"Country","dob":"DOB (YYYY-MM-DD)","expiarydate":"Expiry (YYYY-MM-DD)","issuedate":"Issue date (YYYY-MM-DD)","medical":"Medical due (YYYY-MM-DD)","sex":"Gender"}. Return ONLY JSON.`
-    );
-
+    setIsSubmitting(true);
     try {
-      const response = await axios.post(
-        `${BASE_URL}OCRController/simple_openai_process`,
-        ocrData,
-        { withCredentials: true }
-      );
+      const res = await axios.post(`${BASE_URL}api/updatedrivers/${id}`, formData, {
+        withCredentials: true,
+        headers: { "Content-Type": "application/json" },
+      });
 
-      if (response.data.success) {
-        let matchCount = 0;
-        const gptData = response.data.gpt_response?.structured_json || {};
-        const ocrDataRaw = response.data.data || {};
-        const flatOCR = flattenObject(ocrDataRaw);
-
-        // --- UNIVERSAL MAPPING SOURCE GENERATION ---
-        const combinedSource = { ...flatOCR };
-
-        // 1. Support legacy synonym paths (gpt_name_0, rec_field, etc.)
-        if (gptData.names) gptData.names.forEach((n, i) => combinedSource[`gpt_name_${i}`] = n);
-        if (gptData.addresses) gptData.addresses.forEach((a, i) => combinedSource[`gpt_address_${i}`] = a);
-        if (gptData.dates) Object.entries(gptData.dates).forEach(([k, v]) => combinedSource[`gpt_date_${k}`] = v);
-        if (gptData.numbers) Object.entries(gptData.numbers).forEach(([k, v]) => combinedSource[`gpt_number_${k}`] = v);
-        if (gptData.records?.[0]) {
-          Object.entries(gptData.records[0]).forEach(([k, v]) => combinedSource[`rec_${k}`] = String(v));
-        }
-
-        // 2. Recursive flattening of everything in GPT response for maximum resilience
-        const flatGPT = flattenObject(gptData);
-        Object.entries(flatGPT).forEach(([k, v]) => {
-          combinedSource[`gpt_${k}`] = String(v);
-        });
-
-
-        setFormData(prev => {
-          const updated = { ...prev };
-          const sourceKeys = Object.keys(combinedSource);
-
-          const isFieldEmpty = (val) => {
-            if (val === null || val === undefined) return true;
-            const s = String(val).trim();
-            if (s === "") return true;
-            if (Array.isArray(val)) return val.length === 0 || (val.length === 1 && String(val[0]).trim() === "");
-            return false;
-          };
-
-          const getMatch = (synonyms) => {
-            const key = sourceKeys.find(k => synonyms.some(s => {
-              const kLower = k.toLowerCase();
-              const sLower = s.toLowerCase();
-              return kLower === sLower || kLower === `gpt_${sLower}` || kLower.includes(sLower);
-            }));
-            return key ? combinedSource[key] : null;
-          };
-
-          // Final catch-all for any other empty fields
-          Object.keys(updated).forEach(field => {
-            if (!isFieldEmpty(updated[field]) && field !== 'documentno') return;
-
-            let val = getMatch([field]);
-            
-            if (!val && field === 'documentno') val = getMatch(['licence', 'license']);
-            
-            if (val) {
-              updated[field] = String(val);
-              matchCount++;
-            }
-          });
-
-          if (matchCount > 0) {
-            toast.success(`OCR processed successfully. Mapped ${matchCount} details.`);
-          } else {
-            toast.warning("OCR processed but no matching fields found.");
-          }
-
-          return updated;
-        });
+      if (isApiSuccess(res.data)) {
+        toast.success(res.data?.message || "Driver updated successfully.");
+        navigate("/drivers");
       } else {
-        toast.error(getOcrResponseErrorMessage(response));
+        const msg = res.data?.message || "Unable to update driver.";
+        setErrorMessage(msg);
+        toast.error(msg);
       }
-
-    } catch (error) {
-      console.error("Driver OCR request failed:", error.response?.status || error.message);
-      toast.error(getOcrErrorMessage(error, "Error processing OCR"));
-    }
-  };
-
-  const { id } = useParams();
-
-  const [formData, setFormData] = useState({
-    fname: '',
-    lname: '',
-    employeecode: '',
-    address1: '',
-    address2: '',
-    country: '',
-    state: '',
-    city: '',
-    zip: '',
-    fleet: '',
-    citizenship: '',
-    payrate: '',
-    paytype: '',
-    payment_method: '',
-    incorporation: '',
-    accountno: '',
-    remarks: '',
-    company: '',
-    call1: '',
-    call2: '',
-    phone: '',
-    ext: '',
-    fax: '',
-    email: '',
-    password: '',
-    dob: '',
-    hiredate: '',
-    termdate: '',
-    fastcardno: '',
-    fastexpdate: '',
-    medicalexpiry: '',
-    csa: '',
-    medical: '',
-    documentno: '',
-    issuingauthority: '',
-    issuingcountry: '',
-    issuestate: '',
-    issuedate: '',
-    expiarydate: '',
-    qb: '',
-    product_image: null,
-  });
-
-  // Fetch driver data on component mount
-  useEffect(() => {
-    const fetchDriverData = async () => {
-      try {
-        const response = await axios.get(`${BASE_URL}api/updatedrivers/${id}`);
-        if (response.data.product_data) {
-          const data = response.data.product_data;
-          setFormData({
-            fname: data.fname || '',
-            lname: data.lname || '',
-            employeecode: data.employeecode || '',
-            address1: data.address1 || '',
-            address2: data.address2 || '',
-            country: data.country || 'CA',
-            state: data.state || '',
-            city: data.city || '',
-            zip: data.zip || '',
-            fleet: data.fleet || '',
-            citizenship: data.citizenship || '',
-            payrate: data.payrate || '',
-            paytype: data.paytype || '',
-            payment_method: data.payment_method || '',
-            incorporation: data.incorporation || '',
-            accountno: data.accountno || '',
-            remarks: data.remarks || '',
-            company: data.company || '',
-            call1: data.call1 || '',
-            call2: data.call2 || '',
-            phone: data.phone || '',
-            ext: data.ext || '',
-            fax: data.fax || '',
-            email: data.email || '',
-            password: data.password || '',
-            dob: data.dob || '',
-            hiredate: data.hiredate || '',
-            termdate: data.termdate || '',
-            fastcardno: data.fastcardno || '',
-            fastexpdate: data.fastexpdate || '',
-            medicalexpiry: data.medicalexpiry || '',
-            csa: data.csa || '',
-            medical: data.medical || '',
-            documentno: data.documentno || '',
-            issuingauthority: data.issuingauthority || '',
-            issuingcountry: data.issuingcountry || 'CA',
-            issuestate: data.issuestate || '',
-            issuedate: data.issuedate || '',
-            expiarydate: data.expiarydate || '',
-            qb: data.qb || '',
-            product_image: data.product_image || null,
-          });
-        }
-      } catch (error) {
-        console.error('Error fetching driver data:', error);
-        setMessage('Error fetching driver data');
-      }
-    };
-
-    fetchDriverData();
-  }, [id]);
-
-  // Handle input changes
-  const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-
-    if (type === 'checkbox') {
-      setFormData(prev => ({
-        ...prev,
-        [name]: checked ? 'YES' : ''
-      }));
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        [name]: value
-      }));
-    }
-  };
-
-  // Handle file input change
-  const handleFileChange = (e) => {
-    setSelectedFile(e.target.files[0]);
-  };
-
-  // Handle form submission
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    const formDataToSend = new FormData();
-
-    // Append all form data fields
-    Object.keys(formData).forEach(key => {
-      if (formData[key] !== null && formData[key] !== undefined) {
-        formDataToSend.append(key, formData[key]);
-      }
-    });
-
-    // Append file if selected
-    if (selectedFile) {
-      formDataToSend.append('product_image', selectedFile);
-    }
-
-    try {
-      const response = await axios.post(
-        `${BASE_URL}api/updatedrivers/${id}`,
-        formDataToSend,
-        {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-          },
-        }
-      );
-
-      console.log('Update successful:', response.data);
-      setMessage('Driver updated successfully!');
-
-      // Scroll to top to show success message
-      window.scrollTo(0, 0);
-
-    } catch (error) {
-      console.error('Error updating driver:', error);
-      setMessage('Error updating driver. Please try again.');
-
-      // Scroll to top to show error message
-      window.scrollTo(0, 0);
+    } catch (err) {
+      const msg = getApiErrorMessage(err, "Error updating driver.");
+      setErrorMessage(msg);
+      toast.error(msg);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="content-wrapper" style={{ minHeight: 440 }}>
-      {/* Content Header */}
-      <section className="content-header">
-        <h1>
-          Manage
-          <small>Drivers</small>
-        </h1>
-      </section>
-
-      {/* Main Content */}
-      <section className="content">
-        <div className="row">
-          <div className="col-md-12 col-xs-12">
-            {/* Messages */}
-            {message && (
-              <div className="alert alert-success alert-dismissible" role="alert">
-                <button
-                  type="button"
-                  className="close"
-                  onClick={() => setMessage('')}
-                  aria-label="Close"
-                >
-                  <span aria-hidden="true">×</span>
-                </button>
-                {message}
+    <FormPageShell
+      title="Edit Driver"
+      subtitle={[formData.fname, formData.lname].filter(Boolean).join(" ") || `#${id}`}
+      breadcrumbParent="Drivers"
+      breadcrumbParentTo="/drivers"
+      breadcrumbCurrent="Edit Driver"
+      backTo="/drivers"
+      loading={loading}
+      loadError={loadError}
+      saving={isSubmitting}
+      submitLabel="Update Driver"
+      savingLabel="Saving Changes..."
+      errorMessage={errorMessage}
+      onDismissError={() => setErrorMessage("")}
+      onSubmit={handleSubmit}
+    >
+      <FormSection title="AI Smart Scan (Update from Licence / PDF)">
+        <div className="col-md-8">
+          <div className="iso-smart-scan">
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <div className="flex-grow-1">
+                <label className="form-label mb-1">Upload Updated Driver Document</label>
+                <input
+                  type="file"
+                  className="form-control"
+                  accept="image/*,.pdf"
+                  onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                />
               </div>
-            )}
-
-            {/* OCR UPLOAD SECTION */}
-            <div className="box box-solid" style={{ marginBottom: '10px' }}>
-              <div className="box-body">
-                <div className="form-group">
-                  <label>Upload Licence / PDF (OCR Auto-fill)</label>
-                  <div className="input-group">
-                    <input
-                      type="file"
-                      className="form-control"
-                      onChange={(e) => setSelectedFile(e.target.files[0])}
-                      accept=".pdf,.png,.jpg,.jpeg"
-                    />
-                    <span className="input-group-btn">
-                      <button
-                        type="button"
-                        className="btn btn-success"
-                        onClick={handleOcrUpload}
-                        disabled={isOcrLoading}
-                      >
-                        {isOcrLoading ? (
-                          <>
-                            <i className="fa fa-spinner fa-spin" style={{ marginRight: "5px" }}></i>
-                            Processing...
-                          </>
-                        ) : (
-                          "Scan & Auto-fill"
-                        )}
-                      </button>
-                    </span>
-                  </div>
-                  <p className="help-block">Select a PDF or Image to auto-populate form fields.</p>
-                </div>
-                {ocrMessage && (
-                  <div className={`alert alert-${ocrMessage.status === 'error' ? 'danger' : (ocrMessage.status === 'warning' ? 'warning' : 'success')} alert-dismissible`} role="alert">
-                    <button type="button" className="close" onClick={() => setOcrMessage(null)}>
-                      <span aria-hidden="true">×</span>
-                    </button>
-                    {ocrMessage.message}
-                  </div>
-                )}
-              </div>
-            </div>
-            {/* END OCR UPLOAD SECTION */}
-
-            <div className="box">
-              <div className="box-header">
-                <h3 className="box-title">Edit Driver</h3>
-              </div>
-
-              {/* Form */}
-              <form role="form" onSubmit={handleSubmit}>
-                <div className="box-body">
-                  {/* Left Column */}
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-
-                    {/* Image Upload */}
-                    <div className="col-md-12 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="product_image">Driver Photo</label>
-                        <input
-                          className="form-control"
-                          name="product_image"
-                          id="product_image"
-                          type="file"
-                          onChange={handleFileChange}
-                          accept="image/*"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Personal Information */}
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="fname">First Name *</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="fname"
-                          name="fname"
-                          value={formData.fname}
-                          onChange={handleChange}
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="lname">Last Name *</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="lname"
-                          name="lname"
-                          value={formData.lname}
-                          onChange={handleChange}
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="employeecode">Employee Code</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="employeecode"
-                          name="employeecode"
-                          value={formData.employeecode}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Address Information */}
-                    <div className="col-md-12 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="address1">Address Line 1 *</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="address1"
-                          name="address1"
-                          value={formData.address1}
-                          onChange={handleChange}
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-12 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="address2">Address Line 2</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="address2"
-                          name="address2"
-                          value={formData.address2}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="country">Country</label>
-                        <select
-                          className="form-control"
-                          id="country"
-                          name="country"
-                          value={formData.country}
-                          onChange={handleChange}
-                        >
-                          <option value="CA">Canada</option>
-                          <option value="US">United States</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="state">State/Province *</label>
-                        <select
-                          className="form-control"
-                          id="state"
-                          name="state"
-                          value={formData.state}
-                          onChange={handleChange}
-                          required
-                        >
-                          <option value="">Select State/Province</option>
-                          <option value="AB">Alberta</option>
-                          <option value="BC">British Columbia</option>
-                          <option value="MB">Manitoba</option>
-                          <option value="NB">New Brunswick</option>
-                          <option value="NL">Newfoundland and Labrador</option>
-                          <option value="NT">Northwest Territories</option>
-                          <option value="NS">Nova Scotia</option>
-                          <option value="NU">Nunavut</option>
-                          <option value="ON">Ontario</option>
-                          <option value="PE">Prince Edward Island</option>
-                          <option value="QC">Quebec</option>
-                          <option value="SK">Saskatchewan</option>
-                          <option value="YT">Yukon</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="city">City *</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="city"
-                          name="city"
-                          value={formData.city}
-                          onChange={handleChange}
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="zip">Postal/Zip Code *</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="zip"
-                          name="zip"
-                          value={formData.zip}
-                          onChange={handleChange}
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="fleet">Fleet</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="fleet"
-                          name="fleet"
-                          value={formData.fleet}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="citizenship">Citizenship</label>
-                        <select
-                          className="form-control"
-                          id="citizenship"
-                          name="citizenship"
-                          value={formData.citizenship}
-                          onChange={handleChange}
-                        >
-                          <option value="">Select Citizenship</option>
-                          <option value="CA">Canadian</option>
-                          <option value="US">American</option>
-                          <option value="OTHER">Other</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    {/* Payment Information */}
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="payrate">Pay Rate ($)</label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          className="form-control"
-                          id="payrate"
-                          name="payrate"
-                          value={formData.payrate}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="paytype">Payment Type</label>
-                        <select
-                          className="form-control"
-                          id="paytype"
-                          name="paytype"
-                          value={formData.paytype}
-                          onChange={handleChange}
-                        >
-                          <option value="">Select Type</option>
-                          <option value="Flat">Flat Rate</option>
-                          <option value="PPM">Pay Per Mile</option>
-                          <option value="PPH">Pay per Hour</option>
-                          <option value="Percentage">Percentage</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="payment_method">Payment Method</label>
-                        <select
-                          className="form-control"
-                          id="payment_method"
-                          name="payment_method"
-                          value={formData.payment_method}
-                          onChange={handleChange}
-                        >
-                          <option value="">Select Method</option>
-                          <option value="Cash">Cash</option>
-                          <option value="Cheque">Cheque</option>
-                          <option value="DD">Direct Deposit</option>
-                          <option value="eTransfer">eTransfer</option>
-                          <option value="Credit Card">Credit Card</option>
-                          <option value="Debit Card">Debit Card</option>
-                          <option value="Wire Transfer">Wire Transfer</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="incorporation">Incorporation</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="incorporation"
-                          name="incorporation"
-                          value={formData.incorporation}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="accountno">Account Number</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="accountno"
-                          name="accountno"
-                          value={formData.accountno}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-12 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="remarks">Remarks</label>
-                        <textarea
-                          className="form-control"
-                          id="remarks"
-                          name="remarks"
-                          rows="3"
-                          value={formData.remarks}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                  </div>
-
-                  {/* Right Column */}
-                  <div className="col-md-6 col-xs-12 pull pull-right">
-
-                    {/* Company Information */}
-                    <div className="col-md-12 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="company">Company</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="company"
-                          name="company"
-                          value={formData.company}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Contact Information */}
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="call1">Primary Phone *</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="call1"
-                          name="call1"
-                          value={formData.call1}
-                          onChange={handleChange}
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="call2">Secondary Phone</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="call2"
-                          name="call2"
-                          value={formData.call2}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-4 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="phone">Phone</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="phone"
-                          name="phone"
-                          value={formData.phone}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-4 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="ext">Extension</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="ext"
-                          name="ext"
-                          value={formData.ext}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-4 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="fax">Fax</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="fax"
-                          name="fax"
-                          value={formData.fax}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="email">Email *</label>
-                        <input
-                          type="email"
-                          className="form-control"
-                          id="email"
-                          name="email"
-                          value={formData.email}
-                          onChange={handleChange}
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="password">Password</label>
-                        <input
-                          type="password"
-                          className="form-control"
-                          id="password"
-                          name="password"
-                          value={formData.password}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Dates */}
-                    <div className="col-md-4 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="dob">Date of Birth</label>
-                        <input
-                          type="date"
-                          className="form-control"
-                          id="dob"
-                          name="dob"
-                          value={formData.dob}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-4 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="hiredate">Hire Date</label>
-                        <input
-                          type="date"
-                          className="form-control"
-                          id="hiredate"
-                          name="hiredate"
-                          value={formData.hiredate}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-4 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="termdate">Termination Date</label>
-                        <input
-                          type="date"
-                          className="form-control"
-                          id="termdate"
-                          name="termdate"
-                          value={formData.termdate}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    {/* FAST Card */}
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="fastcardno">FAST Card Number</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="fastcardno"
-                          name="fastcardno"
-                          value={formData.fastcardno}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="fastexpdate">FAST Expiry Date</label>
-                        <input
-                          type="date"
-                          className="form-control"
-                          id="fastexpdate"
-                          name="fastexpdate"
-                          value={formData.fastexpdate}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Checkboxes */}
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-check">
-                        <input
-                          className="form-check-input"
-                          type="checkbox"
-                          id="csa"
-                          name="csa"
-                          checked={formData.csa === 'YES'}
-                          onChange={handleChange}
-                        />
-                        <label className="form-check-label" htmlFor="csa">
-                          CSA Certified
-                        </label>
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-check">
-                        <input
-                          className="form-check-input"
-                          type="checkbox"
-                          id="medical"
-                          name="medical"
-                          checked={formData.medical === 'YES'}
-                          onChange={handleChange}
-                        />
-                        <label className="form-check-label" htmlFor="medical">
-                          Medical Required
-                        </label>
-                      </div>
-                    </div>
-
-                    {/* Medical Expiry */}
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="medicalexpiry">Medical Expiry Date</label>
-                        <input
-                          type="date"
-                          className="form-control"
-                          id="medicalexpiry"
-                          name="medicalexpiry"
-                          value={formData.medicalexpiry}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Driver License Section */}
-                    <div className="col-md-12 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <h4>
-                          <span className="label label-success">
-                            Driver License Details
-                          </span>
-                        </h4>
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="documentno">License Number *</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="documentno"
-                          name="documentno"
-                          value={formData.documentno}
-                          onChange={handleChange}
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="issuingauthority">Issuing Authority</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="issuingauthority"
-                          name="issuingauthority"
-                          value={formData.issuingauthority}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="issuingcountry">Issuing Country</label>
-                        <select
-                          className="form-control"
-                          id="issuingcountry"
-                          name="issuingcountry"
-                          value={formData.issuingcountry}
-                          onChange={handleChange}
-                        >
-                          <option value="CA">Canada</option>
-                          <option value="US">United States</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="issuestate">Issuing State/Province</label>
-                        <select
-                          className="form-control"
-                          id="issuestate"
-                          name="issuestate"
-                          value={formData.issuestate}
-                          onChange={handleChange}
-                        >
-                          <option value="">Select State/Province</option>
-                          <option value="AB">Alberta</option>
-                          <option value="BC">British Columbia</option>
-                          <option value="MB">Manitoba</option>
-                          <option value="NB">New Brunswick</option>
-                          <option value="NL">Newfoundland and Labrador</option>
-                          <option value="NT">Northwest Territories</option>
-                          <option value="NS">Nova Scotia</option>
-                          <option value="NU">Nunavut</option>
-                          <option value="ON">Ontario</option>
-                          <option value="PE">Prince Edward Island</option>
-                          <option value="QC">Quebec</option>
-                          <option value="SK">Saskatchewan</option>
-                          <option value="YT">Yukon</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="issuedate">Issue Date</label>
-                        <input
-                          type="date"
-                          className="form-control"
-                          id="issuedate"
-                          name="issuedate"
-                          value={formData.issuedate}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="expiarydate">Expiry Date</label>
-                        <input
-                          type="date"
-                          className="form-control"
-                          id="expiarydate"
-                          name="expiarydate"
-                          value={formData.expiarydate}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-
-                    {/* QuickBooks Sync */}
-                    <div className="col-md-12 col-xs-12 pull pull-left">
-                      <div className="form-check">
-                        <input
-                          className="form-check-input"
-                          type="checkbox"
-                          id="qb"
-                          name="qb"
-                          checked={formData.qb === 'YES'}
-                          onChange={handleChange}
-                        />
-                        <label className="form-check-label" htmlFor="qb">
-                          Sync to QuickBooks
-                        </label>
-                      </div>
-                    </div>
-
-                  </div>
-                </div>
-
-                {/* Form Actions */}
-                <div className="box-footer">
-                  <button type="submit" className="btn btn-primary">
-                    Update Driver
-                  </button>
-                  <Link
-                    to="https://isovia.ca/fms/drivers/"
-                    className="btn btn-warning ml-2"
-                  >
-                    Back to Drivers
-                  </Link>
-                </div>
-              </form>
+              <button
+                type="button"
+                className="btn btn-primary mt-3 mt-md-4"
+                onClick={handleOcrScan}
+                disabled={isOcrLoading}
+              >
+                {isOcrLoading ? "Scanning..." : "Scan & Auto-Fill"}
+              </button>
             </div>
           </div>
         </div>
-      </section>
-    </div>
+      </FormSection>
+
+      <FormSection title="Personal & Contact Details">
+        <div className="col-md-4">
+          <label className="form-label">First Name *</label>
+          <input type="text" className="form-control" name="fname" value={formData.fname} onChange={handleChange} required />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Last Name</label>
+          <input type="text" className="form-control" name="lname" value={formData.lname} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Employee Code</label>
+          <input type="text" className="form-control" name="employeecode" value={formData.employeecode} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Phone Number</label>
+          <input type="text" className="form-control" name="phone" value={formData.phone} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Email Address</label>
+          <input type="email" className="form-control" name="email" value={formData.email} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Status</label>
+          <select className="form-control" name="status" value={formData.status} onChange={handleChange}>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+            <option value="on_leave">On Leave</option>
+          </select>
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Date of Birth</label>
+          <input type="date" className="form-control" name="dob" value={formData.dob} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Hire Date</label>
+          <input type="date" className="form-control" name="hiredate" value={formData.hiredate} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Termination Date</label>
+          <input type="date" className="form-control" name="termdate" value={formData.termdate} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Citizenship</label>
+          <input type="text" className="form-control" name="citizenship" value={formData.citizenship} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Emergency Contact / Alt Phone 1</label>
+          <input type="text" className="form-control" name="call1" value={formData.call1} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Alt Phone 2</label>
+          <input type="text" className="form-control" name="call2" value={formData.call2} onChange={handleChange} />
+        </div>
+        <div className="col-md-2">
+          <label className="form-label">Ext</label>
+          <input type="text" className="form-control" name="ext" value={formData.ext} onChange={handleChange} />
+        </div>
+        <div className="col-md-2">
+          <label className="form-label">Fax</label>
+          <input type="text" className="form-control" name="fax" value={formData.fax} onChange={handleChange} />
+        </div>
+      </FormSection>
+
+      <FormSection title="Address & Fleet">
+        <div className="col-md-6">
+          <label className="form-label">Address Line 1</label>
+          <input type="text" className="form-control" name="address1" value={formData.address1} onChange={handleChange} />
+        </div>
+        <div className="col-md-6">
+          <label className="form-label">Address Line 2</label>
+          <input type="text" className="form-control" name="address2" value={formData.address2} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">City</label>
+          <input type="text" className="form-control" name="city" value={formData.city} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">State / Province</label>
+          <select className="form-control" name="state" value={formData.state} onChange={handleChange}>
+            <option value="">-- Select State / Province --</option>
+            <optgroup label="Canada">
+              {NA_STATES_PROVINCES.filter((s) => s.country === "CA").map((s) => (
+                <option key={s.value} value={s.value}>{s.label}</option>
+              ))}
+            </optgroup>
+            <optgroup label="United States">
+              {NA_STATES_PROVINCES.filter((s) => s.country === "US").map((s) => (
+                <option key={s.value} value={s.value}>{s.label}</option>
+              ))}
+            </optgroup>
+          </select>
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Country</label>
+          <select className="form-control" name="country" value={formData.country} onChange={handleChange}>
+            {COUNTRY_CODES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Postal / ZIP Code</label>
+          <input type="text" className="form-control" name="zip" value={formData.zip} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Fleet</label>
+          <select className="form-control" name="fleet" value={formData.fleet} onChange={handleChange}>
+            <option value="">-- Select Fleet --</option>
+            {fleets.map((f) => (
+              <option key={f.id} value={f.id}>{f.name || `Fleet #${f.id}`}</option>
+            ))}
+          </select>
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Company / Carrier Name</label>
+          <input type="text" className="form-control" name="company" value={formData.company} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Incorporation #</label>
+          <input type="text" className="form-control" name="incorporation" value={formData.incorporation} onChange={handleChange} />
+        </div>
+      </FormSection>
+
+      <FormSection title="Payroll & Accounting">
+        <div className="col-md-3">
+          <label className="form-label">Pay Type</label>
+          <select className="form-control" name="paytype" value={formData.paytype} onChange={handleChange}>
+            {DRIVER_PAY_TYPES.map((p) => (
+              <option key={p.value} value={p.value}>{p.label}</option>
+            ))}
+          </select>
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Pay Rate</label>
+          <input type="number" step="0.01" className="form-control" name="payrate" value={formData.payrate} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Payment Method</label>
+          <select className="form-control" name="payment_method" value={formData.payment_method} onChange={handleChange}>
+            <option value="">-- Select Method --</option>
+            {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Account / Direct Deposit #</label>
+          <input type="text" className="form-control" name="accountno" value={formData.accountno} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">QuickBooks Vendor ID</label>
+          <input type="text" className="form-control" name="qb" value={formData.qb} onChange={handleChange} />
+        </div>
+        <div className="col-md-12">
+          <label className="form-label">Remarks</label>
+          <textarea className="form-control" rows={2} name="remarks" value={formData.remarks} onChange={handleChange} />
+        </div>
+      </FormSection>
+
+      <FormSection title="Licence, Medical & FAST Compliance">
+        <div className="col-md-4">
+          <label className="form-label">Licence / Document #</label>
+          <input type="text" className="form-control" name="documentno" value={formData.documentno} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Issuing Country</label>
+          <select className="form-control" name="issuingcountry" value={formData.issuingcountry} onChange={handleChange}>
+            {COUNTRY_CODES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Issuing State / Province</label>
+          <select className="form-control" name="issuestate" value={formData.issuestate} onChange={handleChange}>
+            <option value="">-- Select State / Province --</option>
+            <optgroup label="Canada">
+              {NA_STATES_PROVINCES.filter((s) => s.country === "CA").map((s) => (
+                <option key={s.value} value={s.value}>{s.label}</option>
+              ))}
+            </optgroup>
+            <optgroup label="United States">
+              {NA_STATES_PROVINCES.filter((s) => s.country === "US").map((s) => (
+                <option key={s.value} value={s.value}>{s.label}</option>
+              ))}
+            </optgroup>
+          </select>
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Licence Issue Date</label>
+          <input type="date" className="form-control" name="issuedate" value={formData.issuedate} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Licence Expiry Date</label>
+          <input type="date" className="form-control" name="expiarydate" value={formData.expiarydate} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Medical Due Date</label>
+          <input type="date" className="form-control" name="medicalexpiry" value={formData.medicalexpiry} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Issuing Authority</label>
+          <input type="text" className="form-control" name="issuingauthority" value={formData.issuingauthority} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">FAST Card #</label>
+          <input type="text" className="form-control" name="fastcardno" value={formData.fastcardno} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">FAST Expiry Date</label>
+          <input type="date" className="form-control" name="fastexpdate" value={formData.fastexpdate} onChange={handleChange} />
+        </div>
+        <div className="col-md-4 d-flex align-items-end gap-4">
+          <div className="form-check mb-2">
+            <input type="checkbox" className="form-check-input" id="csa" name="csa" checked={formData.csa === "YES"} onChange={handleChange} />
+            <label className="form-check-label" htmlFor="csa">CSA Approved</label>
+          </div>
+          <div className="form-check mb-2">
+            <input type="checkbox" className="form-check-input" id="medical" name="medical" checked={formData.medical === "YES"} onChange={handleChange} />
+            <label className="form-check-label" htmlFor="medical">Medical Certified</label>
+          </div>
+        </div>
+      </FormSection>
+    </FormPageShell>
   );
 };
 

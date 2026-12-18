@@ -61,17 +61,17 @@ const Partners = () => {
               </Link>
             </div>
           </div>
-          {/* PTV */}
+          {/* MileMaker */}
           <div className="col-md-6  partners-section-cols">
             <div className="partner-card h-100">
               <div className="partners-info">
-                <h4 className="fw-semibold text-white mb-3">PTV</h4>
-                <span className="ptv-partner-mark" aria-label="PTV">PTV</span>
+                <h4 className="fw-semibold text-white mb-3">MileMaker (Guide 20)</h4>
+                <span className="ptv-partner-mark" aria-label="MileMaker">MILEMAKER</span>
               </div>
               <p className="text-light mb-4">
-                PTV Maps is referenced in IFM's truck-routing interface for
-                truck-profile routing. Provider configuration and live routing
-                have not been verified in staging.
+                MileMaker API 2.0 (Rand McNally Guide 20) powers commercial truck-legal
+                routing, North American toll calculation, and jurisdiction-wise IFTA
+                state and province mileage across Canada and the United States.
               </p>
               <Link to="#" className="btn btn-outline-light px-4">
                 Visit Our Partner

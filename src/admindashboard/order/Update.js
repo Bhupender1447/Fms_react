@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { toast } from 'react-toastify';
 import { BASE_URL } from '../../config';
+import '../../design-system/forms.css';
 
 const Update = () => {
   const [data, setdata] = useState([])
@@ -498,7 +499,7 @@ const Update = () => {
   }
 
   return (
-    <div className="content-wrapper">
+    <div className="content-wrapper iso-ui iso-form-workspace iso-entry-page" data-iso-theme="light">
       <section className="content-header">
         <div className="form-group">
           <label htmlFor="product_image">Upload Document (OCR Auto-fill)</label>

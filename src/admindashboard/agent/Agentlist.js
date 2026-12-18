@@ -62,17 +62,6 @@ const Agentlist = () => {
         <div className="row">
           <div className="col-md-12 col-xs-12">
             <div id="messages" />
-            <div className="alert alert-success alert-dismissible" role="alert">
-              <button
-                type="button"
-                className="close"
-                data-dismiss="alert"
-                aria-label="Close"
-              >
-                <span aria-hidden="true">×</span>
-              </button>
-              Successfully updated{" "}
-            </div>
             <Link to={'/createagent'} className="btn btn-primary">
               Add Agents
             </Link>

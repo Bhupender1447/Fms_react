@@ -1,82 +1,126 @@
-/* eslint-disable jsx-a11y/no-redundant-roles */
-import axios from 'axios';
-import { BASE_URL } from '../../config';
-import React, { useState } from 'react'
-import { Link } from 'react-router-dom';
-import { toast } from 'react-toastify';
-import { mergeEntityOcrFields, scanEntityDocument } from '../../services/entityOcrHelper';
+import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import axios from "axios";
+import { toast } from "react-toastify";
+import { BASE_URL } from "../../config";
+import FormPageShell, { FormSection } from "../../design-system/FormPageShell";
+import {
+  DIMENSION_UNITS,
+  FUEL_TYPES,
+  NA_STATES_PROVINCES,
+  NORTH_AMERICA_COUNTRIES,
+  TRUCK_TYPES,
+  WEIGHT_UNITS,
+  extractApiRows,
+  getApiErrorMessage,
+  isApiSuccess,
+} from "../../design-system/formConstants";
+import { mergeEntityOcrFields, scanEntityDocument } from "../../services/entityOcrHelper";
 
+const COMPLIANCE_DOCS = [
+  { doc: "registration_doc", expiry: "registration_expiry", label: "Registration / IRP Cab Card" },
+  { doc: "ownership_doc", expiry: "ownership_expiry", label: "Ownership / Title" },
+  { doc: "insurance_doc", expiry: "insurance_expiry", label: "Insurance" },
+  { doc: "safety_doc", expiry: "safety_expiry", label: "Safety Certificate" },
+  { doc: "permit_doc", expiry: "permit_expiry", label: "State Permits" },
+  { doc: "ifta_doc", expiry: "ifta_expiry", label: "IFTA Decal / License" },
+  { doc: "ucr_doc", expiry: "ucr_expiry", label: "UCR" },
+  { doc: "dot_doc", expiry: "dot_expiry", label: "DOT Inspection" },
+  { doc: "irplate_doc", expiry: "irplate_expiry", label: "IRP Plate" },
+  { doc: "inspection_doc", expiry: "inspection_expiry", label: "Annual Inspection" },
+  { doc: "emergency_contact_doc", expiry: null, label: "Emergency Contact Document" },
+];
 
 const Createtrucks = () => {
+  const navigate = useNavigate();
   const [formData, setFormData] = useState({
-    name: '',
-    plateno: '',
-    unitno: '',
-    trucktype: '',
-    vin: '',
-    make: '',
-    model: '',
-    year: '',
-    fleet: '',
-    fueltype: '',
-    fuelcard1: '',
-    fuelcard2: '',
-    fuelcard3: '',
-    driver1: '',
-    driver2: '',
-    stopnotes: '',
-    company: '',
+    name: "",
+    plateno: "",
+    unitno: "",
+    trucktype: "",
+    vin: "",
+    make: "",
+    model: "",
+    year: "",
+    fleet: "",
+    fueltype: "Diesel",
+    fuelcard1: "",
+    fuelcard2: "",
+    fuelcard3: "",
+    driver1: "",
+    driver2: "",
+    stopnotes: "",
+    company: "",
+    country: "Canada",
+    state: "",
+    odometer: "",
+    units: "Miles",
+    owner: "",
+    length: "",
+    lengthunits: "Feet",
+    width: "",
+    widthunits: "Feet",
+    height: "",
+    heightunits: "Feet",
+    weight: "",
+    weightunits: "Pounds",
+    gps: "",
+    color: "",
+    ifta: "",
+    owneroperated: "",
+    status: "active",
     product_image: null,
-    country: '',
-    state: '',
-    odometer: '',
-    units: '',
-    owner: '',
-    length: '',
-    lengthunits: '',
-    width: '',
-    widtunits: '',
-    gps: '',
-    color: '',
-    weight: '',
-    weightunits: '',
-    height: '',
-    heightunits: '',
-    ifta: '',
-    owneroperated: '',
-    // New fields from cURL request
     registration_doc: null,
-    registration_expiry: '',
+    registration_expiry: "",
+    ownership_doc: null,
+    ownership_expiry: "",
     insurance_doc: null,
-    insurance_expiry: '',
+    insurance_expiry: "",
     safety_doc: null,
-    safety_expiry: '',
+    safety_expiry: "",
     permit_doc: null,
-    permit_expiry: '',
+    permit_expiry: "",
     ifta_doc: null,
-    ifta_expiry: '',
+    ifta_expiry: "",
     ucr_doc: null,
-    ucr_expiry: '',
+    ucr_expiry: "",
     dot_doc: null,
-    dot_expiry: '',
+    dot_expiry: "",
     irplate_doc: null,
-    irplate_expiry: '',
+    irplate_expiry: "",
     inspection_doc: null,
-    inspection_expiry: '',
-    emergency_contact_doc: null
+    inspection_expiry: "",
+    emergency_contact_doc: null,
   });
 
   const [selectedFile, setSelectedFile] = useState(null);
-
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isOcrLoading, setIsOcrLoading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [fleets, setFleets] = useState([]);
+  const [drivers, setDrivers] = useState([]);
+  const [owners, setOwners] = useState([]);
+  const [eqpTypes, setEqpTypes] = useState([]);
 
-  const handleFileChange2 = async () => {
+  useEffect(() => {
+    Promise.allSettled([
+      axios.get(`${BASE_URL}api/fetchfleetsProductData`, { withCredentials: true }),
+      axios.get(`${BASE_URL}api/fetchdriversProductData`, { withCredentials: true }),
+      axios.get(`${BASE_URL}api/fetchownersProductData`, { withCredentials: true }),
+      axios.get(`${BASE_URL}api/fetcheqptypesProductData`, { withCredentials: true }),
+    ]).then(([fRes, dRes, oRes, eRes]) => {
+      if (fRes.status === "fulfilled") setFleets(extractApiRows(fRes.value.data));
+      if (dRes.status === "fulfilled") setDrivers(extractApiRows(dRes.value.data));
+      if (oRes.status === "fulfilled") setOwners(extractApiRows(oRes.value.data));
+      if (eRes.status === "fulfilled") setEqpTypes(extractApiRows(eRes.value.data));
+    });
+  }, []);
+
+  const handleOcrScan = async () => {
     if (!selectedFile) {
-      toast.warning("Please select a file first");
+      toast.warning("Please select a registration or insurance file first.");
       return;
     }
-
     setIsOcrLoading(true);
     try {
       const responseData = await scanEntityDocument(
@@ -84,21 +128,20 @@ const Createtrucks = () => {
         "truck",
         `Extract truck details into strict JSON exactly matching these keys: {"name":"Company/Owner Name","plateno":"Plate number","unitno":"Unit number","vin":"VIN","make":"Make/Brand","model":"Model","year":"Year","country":"Country","state":"State","color":"Color","weight":"Weight","length":"Length","registration_expiry":"YYYY-MM-DD","insurance_expiry":"YYYY-MM-DD","safety_expiry":"YYYY-MM-DD","ifta_expiry":"YYYY-MM-DD"}. Return ONLY JSON.`
       );
-      setFormData(prev => {
+      setFormData((prev) => {
         const { updated, matchCount } = mergeEntityOcrFields(prev, responseData, {
-          plateno: ['plate_number', 'plate'],
-          unitno: ['unit_number', 'truck_unit'],
-          state: ['province'],
+          plateno: ["plate_number", "plate"],
+          unitno: ["unit_number", "truck_unit"],
+          state: ["province"],
         });
         if (matchCount > 0) {
-          toast.success(`OCR processed successfully. Mapped ${matchCount} details.`);
+          toast.success(`OCR processed. Mapped ${matchCount} fields.`);
         } else {
-          toast.warning("OCR processed but no matching fields found.");
+          toast.warning("OCR processed, but no matching fields were found.");
         }
         return updated;
       });
     } catch (err) {
-      console.error("Truck OCR request failed:", err.message);
       toast.error(err.message || "Error processing OCR");
     } finally {
       setIsOcrLoading(false);
@@ -107,1002 +150,427 @@ const Createtrucks = () => {
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
-    if (type === 'checkbox') {
-      setFormData({ ...formData, [name]: checked ? 'YES' : '' });
-    } else {
-      setFormData({ ...formData, [name]: value });
-    }
+    setFormData((prev) => ({
+      ...prev,
+      [name]: type === "checkbox" ? (checked ? "YES" : "") : value,
+    }));
   };
 
   const handleFileChange = (e) => {
     const { name, files } = e.target;
-    setFormData({ ...formData, [name]: files[0] });
+    setFormData((prev) => ({ ...prev, [name]: files?.[0] || null }));
   };
 
-  const handleImageChange = (e) => {
-    setFormData({ ...formData, product_image: e.target.files[0] });
-  };
-
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setIsSubmitting(true);
+    if (isSubmitting) return;
+    setErrorMessage("");
 
-    const data = new FormData();
-    for (let key in formData) {
-      if (formData[key] !== null && formData[key] !== '') {
-        data.append(key, formData[key]);
-      }
+    if (!String(formData.name || formData.unitno || "").trim()) {
+      const msg = "Truck Name or Unit # is required.";
+      setErrorMessage(msg);
+      toast.error(msg);
+      return;
     }
 
-    axios.post(`${BASE_URL}api/createtrucks`, data, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      }
-    })
-      .then(response => {
-        console.log('Success:', response.data);
-        toast.success('Truck created successfully!');
-      })
-      .catch(error => {
-        console.error('Error:', error);
-        toast.error('Error creating truck. Please try again.');
-      })
-      .finally(() => {
-        setIsSubmitting(false);
+    setIsSubmitting(true);
+    try {
+      const payload = new FormData();
+      Object.entries(formData).forEach(([key, val]) => {
+        if (val !== null && val !== undefined && val !== "") {
+          payload.append(key, val);
+        }
       });
+      if (!formData.name && formData.unitno) {
+        payload.set("name", formData.unitno);
+      }
+      payload.append("remarks", formData.stopnotes || "");
+      payload.append("weigthunits", formData.weightunits || "Pounds");
+
+      const res = await axios.post(`${BASE_URL}api/createtrucks`, payload, {
+        withCredentials: true,
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+
+      if (isApiSuccess(res.data)) {
+        toast.success(res.data?.message || "Truck created successfully.");
+        navigate("/trucks");
+      } else {
+        const msg = res.data?.message || "Unable to create truck.";
+        setErrorMessage(msg);
+        toast.error(msg);
+      }
+    } catch (err) {
+      const msg = getApiErrorMessage(err, "Error creating truck.");
+      setErrorMessage(msg);
+      toast.error(msg);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
+  const truckTypeOptions = eqpTypes.length > 0
+    ? eqpTypes.map((e) => e.name).filter(Boolean)
+    : TRUCK_TYPES;
+
   return (
-    <div className="content-wrapper" style={{ minHeight: 440 }}>
-      {/* Content Header (Page header) */}
-      <section className="content-header">
-        <h1>
-          Manage
-          <small>Trucks</small>
-        </h1>
-        <ol className="breadcrumb">
-          <li>
-            <Link to="#">
-              <i className="fa fa-dashboard" /> Home
-            </Link>
-          </li>
-          <li className="active">Trucks</li>
-        </ol>
-      </section>
-      {/* Main content */}
-      <section className="content">
-        {/* Small boxes (Stat box) */}
-        <div className="row">
-          <div className="col-md-12 col-xs-12">
-            <div id="messages" />
-            <div className="alert alert-success alert-dismissible" role="alert">
+    <FormPageShell
+      title="Add Truck"
+      subtitle="Fleet & Equipment"
+      breadcrumbParent="Trucks"
+      breadcrumbParentTo="/trucks"
+      breadcrumbCurrent="Add Truck"
+      backTo="/trucks"
+      saving={isSubmitting}
+      submitLabel="Save Truck"
+      savingLabel="Creating Truck..."
+      errorMessage={errorMessage}
+      onDismissError={() => setErrorMessage("")}
+      onSubmit={handleSubmit}
+    >
+      <FormSection title="AI Smart Scan (Optional)">
+        <div className="col-md-8">
+          <div className="iso-smart-scan">
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <div className="flex-grow-1">
+                <label className="form-label mb-1">Upload Registration / Cab Card / Insurance</label>
+                <input
+                  type="file"
+                  className="form-control"
+                  accept="image/*,.pdf"
+                  onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                />
+              </div>
               <button
                 type="button"
-                className="close"
-                data-dismiss="alert"
-                aria-label="Close"
+                className="btn btn-primary mt-3 mt-md-4"
+                onClick={handleOcrScan}
+                disabled={isOcrLoading}
               >
-                <span aria-hidden="true">×</span>
+                {isOcrLoading ? "Scanning..." : "Scan & Auto-Fill"}
               </button>
-              Successfully updated{" "}
             </div>
-            <div className="box">
-              {/* /.box-header */}
-              <form
-                role="form"
-                action=""
-                method="post"
-                encType="multipart/form-data"
-              >
-                <div className="box-body">
-                  <div className="row" style={{ padding: '10px', marginBottom: '20px', backgroundColor: '#f9f9f9', borderBottom: '1px solid #eee' }}>
-                    <div className="col-md-6">
-                      <label className="text-primary fw-bold"><i className="fa fa-magic"></i> AI Smart Scan</label>
-                      <div className="input-group">
-                        <input
-                          type="file"
-                          className="form-control"
-                          onChange={(e) => setSelectedFile(e.target.files[0])}
-                          accept="image/*,.pdf"
-                        />
-                        <span className="input-group-btn">
-                          <button
-                            type="button"
-                            className="btn btn-primary d-flex align-items-center"
-                            onClick={handleFileChange2}
-                            style={{ gap: '5px' }}
-                            disabled={isOcrLoading}
-                          >
-                            {isOcrLoading ? (
-                              <>
-                                <i className="fa fa-spinner fa-spin"></i> Processing...
-                              </>
-                            ) : (
-                              <>
-                                <i className="fa fa-search"></i> Scan & Fill
-                              </>
-                            )}
-                          </button>
-                        </span>
-                      </div>
-                      <small className="text-muted">Upload a registration or insurance document to auto-fill truck details.</small>
-                    </div>
-                  </div>
-
-                  <div className="col-md-12 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <h4>
-                        <span className="label label-success">Truck Details</span>
-                      </h4>
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Truck</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="name"
-                        name="name"
-                        placeholder="Enter Truck Name"
-                        autoComplete="off"
-                        value={formData.name}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Plate#</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="plateno"
-                        name="plateno"
-                        placeholder="Enter Plate#"
-                        autoComplete="off"
-                        value={formData.plateno}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Unit Number#</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="unitno"
-                        name="unitno"
-                        placeholder="Enter Unit Number#"
-                        autoComplete="off"
-                        value={formData.unitno}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="store">Truck Type</label>
-                      <select
-                        className="form-control"
-                        id="trucktype"
-                        name="trucktype"
-                        value={formData.trucktype}
-                        onChange={handleChange}
-                      >
-                        <option value="CA">Canada</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">VIN#</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="vin"
-                        name="vin"
-                        placeholder="Enter VIN#"
-                        autoComplete="off"
-                        value={formData.vin}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Make</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="make"
-                        name="make"
-                        placeholder="Enter Make"
-                        autoComplete="off"
-                        value={formData.make}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Model</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="model"
-                        name="model"
-                        placeholder="Enter model"
-                        autoComplete="off"
-                        value={formData.model}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Year</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="year"
-                        name="year"
-                        placeholder="Enter Year"
-                        autoComplete="off"
-                        value={formData.year}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="store">Fleet</label>
-                      <select className="form-control" id="fleet" name="fleet" value={formData.fleet}
-                        onChange={handleChange}>
-                        <option value="AB">Alberta</option>
-                        <option value="BC">British Columbia</option>
-                        <option value="MB">Manitoba</option>
-                        <option value="NB">New Brunswick</option>
-                        <option value="NF">Newfoundland</option>
-                        <option value="NT">Northwest Territories</option>
-                        <option value="NS">Nova Scotia</option>
-                        <option value="NU">Nunavut</option>
-                        <option value="ON">Ontario</option>
-                        <option value="PE">Prince Edward Island</option>
-                        <option value="QC">Quebec</option>
-                        <option value="SK">Saskatchewan</option>
-                        <option value="YT">Yukon Territory</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="store">Fuel Type</label>
-                      <select
-                        className="form-control"
-                        id="fueltype"
-                        name="fueltype"
-                        value={formData.fueltype}
-                        onChange={handleChange}
-                      >
-                        <option value="">-- Select Fuel Type --</option>
-                        <option value="a55">A55</option>
-                        <option value="biodiesel">Biodiesel</option>
-                        <option value="compressed_natural_gas">Compressed natural gas</option>
-                        <option value="diesel">Diesel</option>
-                        <option value="e85">E-85</option>
-                        <option value="electric">Electric</option>
-                        <option value="ethanol">Ethanol</option>
-                        <option value="gasoline">Gasoline</option>
-                        <option value="hydrogen">Hydrogen</option>
-                        <option value="hybrid_electric">Hybrid electric</option>
-                        <option value="liquid_natural_gas">Liquid natural gas</option>
-                        <option value="m85">M-85</option>
-                        <option value="methanol">Methanol</option>
-                        <option value="plug_in_hybrid_electric">Plug-in hybrid electric</option>
-                        <option value="propane">Propane</option>
-                        <option value="other">Other</option>
-
-                      </select>
-                    </div>
-                  </div>
-                  <div className="col-md-2 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Fuel Card 1</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="fuelcard1"
-                        name="fuelcard1"
-                        placeholder="Enter Fuel Card"
-                        autoComplete="off"
-                        value={formData.fuelcard1}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-2 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Fuel Card 2</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="fuelcard2"
-                        name="fuelcard2"
-                        placeholder="Enter Fuel Card"
-                        autoComplete="off"
-                        value={formData.fuelcard2}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-2 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Fuel Card 3</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="fuelcard3"
-                        name="fuelcard3"
-                        placeholder="Enter Fuel Card"
-                        autoComplete="off"
-                        value={formData.fuelcard3}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="store">Driver 1</label>
-                      <select className="form-control" id="driver1" name="driver1" value={formData.driver1}
-                        onChange={handleChange}>
-                        <option value="CA">Canada</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="store">Driver 2</label>
-                      <select className="form-control" id="driver2" name="driver2" value={formData.driver2}
-                        onChange={handleChange}>
-                        <option value="CA">Canada</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="store">IFTA</label>
-                      <div className="form-check">
-                        <input
-                          className="form-check-input"
-                          type="checkbox"
-                          defaultValue="YES"
-                          name="ifta"
-                          id="ifta"
-                          checked={formData.ifta === 'YES'}
-                          onChange={handleChange}
-                        />
-                        <label className="form-check-label" htmlFor="ifta"></label>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="col-md-12 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="description">Remarks</label>
-                      <textarea
-                        type="text"
-                        className="form-control"
-                        id="stopnotes"
-                        name="stopnotes"
-                        placeholder="Enter Remarks"
-                        autoComplete="off"
-                        value={formData.stopnotes}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-12 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <h4>
-                        <span className="label label-success">Company Details</span>
-                      </h4>
-                    </div>
-                  </div>
-                  <div className="col-md-06 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Company</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="company"
-                        name="company"
-                        placeholder="Enter Company Name"
-                        autoComplete="off"
-                        value={formData.company}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-06 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="product_image">Image</label>
-                      <div className="kv-avatar">
-                        <div className="file-input file-input-new">
-                          <div className="file-preview ">
-                            <div className="file-drop-disabled">
-                              <div className="file-preview-thumbnails"></div>
-                              <div className="clearfix" />{" "}
-                              <div className="file-preview-status text-center text-success" />
-                              <div className="kv-fileinput-error" />
-                            </div>
-                          </div>{" "}
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            title="Add picture tags"
-                            onClick={() => alert('Call your custom code here.')}
-                          >
-                            <i className="glyphicon glyphicon-tag" />
-                          </button>{" "}
-                          <button
-                            type="button"
-                            tabIndex={500}
-                            title="Cancel or reset changes"
-                            className="btn btn-default btn-secondary fileinput-remove fileinput-remove-button"
-                          >
-                            <i className="glyphicon glyphicon-remove" />{" "}
-                          </button>{" "}
-                          <div tabIndex={500} className="btn btn-primary btn-file">
-                            <i className="glyphicon glyphicon-folder-open" />{" "}
-                            <input
-                              id="product_image"
-                              name="product_image"
-                              type="file"
-                              onChange={handleImageChange}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="store">Registration Country</label>
-                      <select className="form-control" id="country" name="country" value={formData.country}
-                        onChange={handleChange}>
-                        <option value="CA">Canada</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="store">Registration State/Province</label>
-                      <select className="form-control" id="state" name="state" value={formData.state}
-                        onChange={handleChange}>
-                        <option value="AB">Alberta</option>
-                        <option value="BC">British Columbia</option>
-                        <option value="MB">Manitoba</option>
-                        <option value="NB">New Brunswick</option>
-                        <option value="NF">Newfoundland</option>
-                        <option value="NT">Northwest Territories</option>
-                        <option value="NS">Nova Scotia</option>
-                        <option value="NU">Nunavut</option>
-                        <option value="ON">Ontario</option>
-                        <option value="PE">Prince Edward Island</option>
-                        <option value="QC">Quebec</option>
-                        <option value="SK">Saskatchewan</option>
-                        <option value="YT">Yukon Territory</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Odo Meter</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="odometer"
-                        name="odometer"
-                        placeholder="Enter Odometer"
-                        autoComplete="off"
-                        value={formData.odometer}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="store">Units</label>
-                      <select className="form-control" id="units" name="units" value={formData.units}
-                        onChange={handleChange}>
-                        <option value="Miles">Miles</option>
-                        <option value="Kms">KiloMeter</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="store">Owner Operated</label>
-                      <div className="form-check">
-                        <input
-                          className="form-check-input"
-                          type="checkbox"
-                          defaultValue="YES"
-                          name="owneroperated"
-                          id="owneroperated"
-                          checked={formData.owneroperated === 'YES'}
-                          onChange={handleChange}
-                        />
-                        <label className="form-check-label" htmlFor="owneroperated"></label>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="store">Owner</label>
-                      <select className="form-control" id="owner" name="owner" value={formData.owner}
-                        onChange={handleChange}>
-                        <option value="OWNER">Owner</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="col-md-12 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <h4>
-                        <span className="label label-success">
-                          Truck Specifications
-                        </span>
-                      </h4>
-                    </div>
-                  </div>
-                  <div className="col-md-02 col-xs-2 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Length</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="length"
-                        name="length"
-                        placeholder="Enter Length"
-                        autoComplete="off"
-                        value={formData.length}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-2 col-xs-2 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="store">Units</label>
-                      <select
-                        className="form-control"
-                        id="lengthunits"
-                        name="lengthunits"
-                        value={formData.lengthunits}
-                        onChange={handleChange}
-                      >
-                        <option value="Feet">Feet</option>
-                        <option value="Inches">Inches</option>
-                        <option value="Meter">Meter</option>
-                        <option value="Cms">Centimeter</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="col-md-02 col-xs-2 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Width</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="width"
-                        name="width"
-                        placeholder="Enter Width"
-                        autoComplete="off"
-                        value={formData.width}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-2 col-xs-2 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="store">Width Units</label>
-                      <select
-                        className="form-control"
-                        id="widthunits"
-                        name="widtunits"
-                        value={formData.widtunits}
-                        onChange={handleChange}
-                      >
-                        <option value="Feet">Feet</option>
-                        <option value="Inches">Inches</option>
-                        <option value="Meter">Meter</option>
-                        <option value="Cms">Centimeter</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="col-md-02 col-xs-2 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">GPS Device #</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="gps"
-                        name="gps"
-                        placeholder="Enter GPS Device#"
-                        autoComplete="off"
-                        value={formData.gps}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-02 col-xs-2 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Color</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="color"
-                        name="color"
-                        placeholder="Enter Color"
-                        autoComplete="off"
-                        value={formData.color}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-02 col-xs-2 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Max Weight</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="weight"
-                        name="weight"
-                        placeholder="Enter weight"
-                        autoComplete="off"
-                        value={formData.weight}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-2 col-xs-2 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="store">Max Units</label>
-                      <select
-                        className="form-control"
-                        id="weightunits"
-                        name="weightunits"
-                        value={formData.weightunits}
-                        onChange={handleChange}
-                      >
-                        <option value="Gallons">Gallons</option>
-                        <option value="Kilograms">Kilograms</option>
-                        <option value="Metric Ton">Metric Ton</option>
-                        <option value="Ounces">Ounces</option>
-                        <option value="Pounds">Pounds</option>
-                        <option value="Tons">Tons</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="col-md-02 col-xs-2 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="username">Height</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="height"
-                        name="height"
-                        placeholder="Enter height"
-                        autoComplete="off"
-                        value={formData.height}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-2 col-xs-2 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="store">Height Units</label>
-                      <select
-                        className="form-control"
-                        id="heightunits"
-                        name="heightunits"
-                        value={formData.heightunits}
-                        onChange={handleChange}
-                      >
-                        <option value="Feet">Feet</option>
-                        <option value="Inches">Inches</option>
-                        <option value="Meter">Meter</option>
-                        <option value="Cms">Centimeter</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* New Document Uploads Section */}
-                  <div className="col-md-12 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <h4>
-                        <span className="label label-success">Documentation</span>
-                      </h4>
-                    </div>
-                  </div>
-
-                  {/* Registration Documents */}
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="registration_doc">Registration Document</label>
-                      <input
-                        type="file"
-                        className="form-control"
-                        id="registration_doc"
-                        name="registration_doc"
-                        onChange={handleFileChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="registration_expiry">Registration Expiry</label>
-                      <input
-                        type="date"
-                        className="form-control"
-                        id="registration_expiry"
-                        name="registration_expiry"
-                        value={formData.registration_expiry}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Insurance Documents */}
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="insurance_doc">Insurance Document</label>
-                      <input
-                        type="file"
-                        className="form-control"
-                        id="insurance_doc"
-                        name="insurance_doc"
-                        onChange={handleFileChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="insurance_expiry">Insurance Expiry</label>
-                      <input
-                        type="date"
-                        className="form-control"
-                        id="insurance_expiry"
-                        name="insurance_expiry"
-                        value={formData.insurance_expiry}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Safety Documents */}
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="safety_doc">Safety Document</label>
-                      <input
-                        type="file"
-                        className="form-control"
-                        id="safety_doc"
-                        name="safety_doc"
-                        onChange={handleFileChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="safety_expiry">Safety Expiry</label>
-                      <input
-                        type="date"
-                        className="form-control"
-                        id="safety_expiry"
-                        name="safety_expiry"
-                        value={formData.safety_expiry}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Permit Documents */}
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="permit_doc">Permit Document</label>
-                      <input
-                        type="file"
-                        className="form-control"
-                        id="permit_doc"
-                        name="permit_doc"
-                        onChange={handleFileChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="permit_expiry">Permit Expiry</label>
-                      <input
-                        type="date"
-                        className="form-control"
-                        id="permit_expiry"
-                        name="permit_expiry"
-                        value={formData.permit_expiry}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-
-                  {/* IFTA Documents */}
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="ifta_doc">IFTA Document</label>
-                      <input
-                        type="file"
-                        className="form-control"
-                        id="ifta_doc"
-                        name="ifta_doc"
-                        onChange={handleFileChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="ifta_expiry">IFTA Expiry</label>
-                      <input
-                        type="date"
-                        className="form-control"
-                        id="ifta_expiry"
-                        name="ifta_expiry"
-                        value={formData.ifta_expiry}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-
-                  {/* UCR Documents */}
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="ucr_doc">UCR Document</label>
-                      <input
-                        type="file"
-                        className="form-control"
-                        id="ucr_doc"
-                        name="ucr_doc"
-                        onChange={handleFileChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="ucr_expiry">UCR Expiry</label>
-                      <input
-                        type="date"
-                        className="form-control"
-                        id="ucr_expiry"
-                        name="ucr_expiry"
-                        value={formData.ucr_expiry}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-
-                  {/* DOT Documents */}
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="dot_doc">DOT Document</label>
-                      <input
-                        type="file"
-                        className="form-control"
-                        id="dot_doc"
-                        name="dot_doc"
-                        onChange={handleFileChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="dot_expiry">DOT Expiry</label>
-                      <input
-                        type="date"
-                        className="form-control"
-                        id="dot_expiry"
-                        name="dot_expiry"
-                        value={formData.dot_expiry}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-
-                  {/* IR Plate Documents */}
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="irplate_doc">IR Plate Document</label>
-                      <input
-                        type="file"
-                        className="form-control"
-                        id="irplate_doc"
-                        name="irplate_doc"
-                        onChange={handleFileChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="irplate_expiry">IR Plate Expiry</label>
-                      <input
-                        type="date"
-                        className="form-control"
-                        id="irplate_expiry"
-                        name="irplate_expiry"
-                        value={formData.irplate_expiry}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Inspection Documents */}
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="inspection_doc">Inspection Document</label>
-                      <input
-                        type="file"
-                        className="form-control"
-                        id="inspection_doc"
-                        name="inspection_doc"
-                        onChange={handleFileChange}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="inspection_expiry">Inspection Expiry</label>
-                      <input
-                        type="date"
-                        className="form-control"
-                        id="inspection_expiry"
-                        name="inspection_expiry"
-                        value={formData.inspection_expiry}
-                        onChange={handleChange}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Emergency Contact Document */}
-                  <div className="col-md-12 col-xs-12 pull pull-left">
-                    <div className="form-group">
-                      <label htmlFor="emergency_contact_doc">Emergency Contact Document</label>
-                      <input
-                        type="file"
-                        className="form-control"
-                        id="emergency_contact_doc"
-                        name="emergency_contact_doc"
-                        onChange={handleFileChange}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </form>
-            </div>
-            {/* /.box-body */}
-            <div className="box-footer">
-              <button type="button" className="btn btn-primary" onClick={handleSubmit} disabled={isSubmitting}>
-                {isSubmitting ? "Saving..." : "Save Changes"}
-              </button>
-              <Link to="https://isovia.ca/fms/trucks/" className="btn btn-warning">
-                Back
-              </Link>
-            </div>
-            {/* /.box-body */}
           </div>
-          {/* /.box */}
         </div>
-        {/* col-md-12 */}
-      </section>
-    </div>
+      </FormSection>
 
-  )
-}
+      <FormSection title="Truck Details">
+        <div className="col-md-4">
+          <label className="form-label">Truck Name *</label>
+          <input
+            type="text"
+            className="form-control"
+            name="name"
+            placeholder="e.g. Unit 502"
+            value={formData.name}
+            onChange={handleChange}
+            required
+          />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Unit Number #</label>
+          <input
+            type="text"
+            className="form-control"
+            name="unitno"
+            placeholder="Enter Unit Number"
+            value={formData.unitno}
+            onChange={handleChange}
+          />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">License Plate #</label>
+          <input
+            type="text"
+            className="form-control"
+            name="plateno"
+            placeholder="Enter Plate #"
+            value={formData.plateno}
+            onChange={handleChange}
+          />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Truck Type</label>
+          <select className="form-control" name="trucktype" value={formData.trucktype} onChange={handleChange}>
+            <option value="">-- Select Truck Type --</option>
+            {truckTypeOptions.map((opt) => (
+              <option key={opt} value={opt}>{opt}</option>
+            ))}
+          </select>
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">VIN #</label>
+          <input
+            type="text"
+            className="form-control"
+            name="vin"
+            placeholder="17-character VIN"
+            value={formData.vin}
+            onChange={handleChange}
+          />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Make</label>
+          <input
+            type="text"
+            className="form-control"
+            name="make"
+            placeholder="Freightliner, Volvo, Kenworth..."
+            value={formData.make}
+            onChange={handleChange}
+          />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Model</label>
+          <input
+            type="text"
+            className="form-control"
+            name="model"
+            placeholder="Cascadia, VNL..."
+            value={formData.model}
+            onChange={handleChange}
+          />
+        </div>
+        <div className="col-md-2">
+          <label className="form-label">Year</label>
+          <input
+            type="number"
+            className="form-control"
+            name="year"
+            placeholder="2024"
+            value={formData.year}
+            onChange={handleChange}
+          />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Fleet</label>
+          <select className="form-control" name="fleet" value={formData.fleet} onChange={handleChange}>
+            <option value="">-- Select Fleet --</option>
+            {fleets.map((f) => (
+              <option key={f.id} value={f.id}>{f.name || `Fleet #${f.id}`}</option>
+            ))}
+          </select>
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Status</label>
+          <select className="form-control" name="status" value={formData.status} onChange={handleChange}>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+            <option value="maintenance">In Maintenance</option>
+          </select>
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Fuel Type</label>
+          <select className="form-control" name="fueltype" value={formData.fueltype} onChange={handleChange}>
+            <option value="">-- Select Fuel Type --</option>
+            {FUEL_TYPES.map((ft) => (
+              <option key={ft} value={ft.toLowerCase()}>{ft}</option>
+            ))}
+          </select>
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Fuel Card 1</label>
+          <input type="text" className="form-control" name="fuelcard1" value={formData.fuelcard1} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Fuel Card 2</label>
+          <input type="text" className="form-control" name="fuelcard2" value={formData.fuelcard2} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Fuel Card 3</label>
+          <input type="text" className="form-control" name="fuelcard3" value={formData.fuelcard3} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Primary Driver</label>
+          <select className="form-control" name="driver1" value={formData.driver1} onChange={handleChange}>
+            <option value="">-- Unassigned --</option>
+            {drivers.map((d) => (
+              <option key={d.id} value={d.id}>
+                {[d.fname, d.lname].filter(Boolean).join(" ") || `Driver #${d.id}`}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Co-Driver</label>
+          <select className="form-control" name="driver2" value={formData.driver2} onChange={handleChange}>
+            <option value="">-- None --</option>
+            {drivers.map((d) => (
+              <option key={d.id} value={d.id}>
+                {[d.fname, d.lname].filter(Boolean).join(" ") || `Driver #${d.id}`}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="col-md-4 d-flex align-items-end">
+          <div className="form-check mb-2">
+            <input
+              type="checkbox"
+              className="form-check-input"
+              id="ifta"
+              name="ifta"
+              checked={formData.ifta === "YES"}
+              onChange={handleChange}
+            />
+            <label className="form-check-label" htmlFor="ifta">IFTA Registered Vehicle</label>
+          </div>
+        </div>
+        <div className="col-md-12">
+          <label className="form-label">Remarks</label>
+          <textarea
+            className="form-control"
+            rows={2}
+            name="stopnotes"
+            placeholder="Optional truck notes..."
+            value={formData.stopnotes}
+            onChange={handleChange}
+          />
+        </div>
+      </FormSection>
 
-export default Createtrucks
+      <FormSection title="Registration, Ownership & Odometer">
+        <div className="col-md-4">
+          <label className="form-label">Company</label>
+          <input type="text" className="form-control" name="company" value={formData.company} onChange={handleChange} />
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Registration Country</label>
+          <select className="form-control" name="country" value={formData.country} onChange={handleChange}>
+            {NORTH_AMERICA_COUNTRIES.map((c) => (
+              <option key={c.value} value={c.value}>{c.label}</option>
+            ))}
+          </select>
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Registration State / Province</label>
+          <select className="form-control" name="state" value={formData.state} onChange={handleChange}>
+            <option value="">-- Select State / Province --</option>
+            <optgroup label="Canada">
+              {NA_STATES_PROVINCES.filter((s) => s.country === "CA").map((s) => (
+                <option key={s.value} value={s.value}>{s.label}</option>
+              ))}
+            </optgroup>
+            <optgroup label="United States">
+              {NA_STATES_PROVINCES.filter((s) => s.country === "US").map((s) => (
+                <option key={s.value} value={s.value}>{s.label}</option>
+              ))}
+            </optgroup>
+          </select>
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Current Odometer</label>
+          <input type="number" className="form-control" name="odometer" value={formData.odometer} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Distance Units</label>
+          <select className="form-control" name="units" value={formData.units} onChange={handleChange}>
+            <option value="Miles">Miles</option>
+            <option value="Kms">Kilometers</option>
+          </select>
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Owner</label>
+          <select className="form-control" name="owner" value={formData.owner} onChange={handleChange}>
+            <option value="">-- Company Owned --</option>
+            {owners.map((o) => (
+              <option key={o.id} value={o.id}>{o.name || o.company || `Owner #${o.id}`}</option>
+            ))}
+          </select>
+        </div>
+        <div className="col-md-3 d-flex align-items-end">
+          <div className="form-check mb-2">
+            <input
+              type="checkbox"
+              className="form-check-input"
+              id="owneroperated"
+              name="owneroperated"
+              checked={formData.owneroperated === "YES"}
+              onChange={handleChange}
+            />
+            <label className="form-check-label" htmlFor="owneroperated">Owner Operated</label>
+          </div>
+        </div>
+        <div className="col-md-4">
+          <label className="form-label">Truck Photo (Optional)</label>
+          <input type="file" className="form-control" name="product_image" accept="image/*" onChange={handleFileChange} />
+        </div>
+      </FormSection>
+
+      <FormSection title="Truck Specifications">
+        <div className="col-md-2">
+          <label className="form-label">Length</label>
+          <input type="text" className="form-control" name="length" value={formData.length} onChange={handleChange} />
+        </div>
+        <div className="col-md-2">
+          <label className="form-label">Length Units</label>
+          <select className="form-control" name="lengthunits" value={formData.lengthunits} onChange={handleChange}>
+            {DIMENSION_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+          </select>
+        </div>
+        <div className="col-md-2">
+          <label className="form-label">Width</label>
+          <input type="text" className="form-control" name="width" value={formData.width} onChange={handleChange} />
+        </div>
+        <div className="col-md-2">
+          <label className="form-label">Width Units</label>
+          <select className="form-control" name="widthunits" value={formData.widthunits} onChange={handleChange}>
+            {DIMENSION_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+          </select>
+        </div>
+        <div className="col-md-2">
+          <label className="form-label">Height</label>
+          <input type="text" className="form-control" name="height" value={formData.height} onChange={handleChange} />
+        </div>
+        <div className="col-md-2">
+          <label className="form-label">Height Units</label>
+          <select className="form-control" name="heightunits" value={formData.heightunits} onChange={handleChange}>
+            {DIMENSION_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+          </select>
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Max Weight</label>
+          <input type="text" className="form-control" name="weight" value={formData.weight} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Weight Units</label>
+          <select className="form-control" name="weightunits" value={formData.weightunits} onChange={handleChange}>
+            {WEIGHT_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+          </select>
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">GPS Device #</label>
+          <input type="text" className="form-control" name="gps" value={formData.gps} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Color</label>
+          <input type="text" className="form-control" name="color" value={formData.color} onChange={handleChange} />
+        </div>
+      </FormSection>
+
+      <FormSection title="Compliance Documents & Expiries (Optional)">
+        {COMPLIANCE_DOCS.map((item) => (
+          <React.Fragment key={item.doc}>
+            <div className={item.expiry ? "col-md-6" : "col-md-12"}>
+              <label className="form-label">{item.label}</label>
+              <input type="file" className="form-control" name={item.doc} onChange={handleFileChange} />
+            </div>
+            {item.expiry && (
+              <div className="col-md-6">
+                <label className="form-label">{item.label} Expiry</label>
+                <input
+                  type="date"
+                  className="form-control"
+                  name={item.expiry}
+                  value={formData[item.expiry]}
+                  onChange={handleChange}
+                />
+              </div>
+            )}
+          </React.Fragment>
+        ))}
+      </FormSection>
+    </FormPageShell>
+  );
+};
+
+export default Createtrucks;

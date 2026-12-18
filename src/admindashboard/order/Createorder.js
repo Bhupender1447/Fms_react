@@ -2215,13 +2215,14 @@ Return ONLY valid JSON:
                     >
                       Assign
                     </Link>
-                    <Link
+                    <a
                       target="_blank"
-                      to={`https://isovia.ca/fms_api/pdf/invoice_log.php?id=${getdataid}`}
+                      rel="noreferrer"
+                      href={`${BASE_URL}pdf/invoice_log.php?id=${getdataid}`}
                       className="btn btn-danger btn-xs"
                     >
                       Dispatch
-                    </Link>
+                    </a>
                   </>
                 ) : (
                   <>

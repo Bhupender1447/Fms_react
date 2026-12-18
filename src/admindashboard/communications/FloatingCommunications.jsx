@@ -17,7 +17,7 @@ export default function FloatingCommunications() {
       <h2>Company email connections</h2>
       <p>Connect and test the company Gmail mailbox in Email & Messaging. Review and send invoice document packets from Invoices.</p>
       <p role="status">Opening this panel does not navigate or submit your current form.</p>
-      <a href="/workspace/email/accounts" target="_blank" rel="noreferrer">Open email connections in a new tab</a>
+      <a href={`${process.env.PUBLIC_URL || ''}/workspace/email/accounts`} target="_blank" rel="noreferrer">Open email connections in a new tab</a>
     </section>}
     <button ref={trigger} type="button" className="ifm-comms-launcher" aria-label="Toggle communications panel" aria-expanded={open} aria-controls={open ? 'ifm-communications-panel' : undefined} onClick={() => open ? close() : setOpen(true)}><FiMessageSquare aria-hidden="true" /><span>Communications</span></button>
   </div>;

@@ -520,9 +520,33 @@ export const mapOcrResponseToTripState = ({
       gptData.customer_order_no ||
       gptData.po_number
   );
-  const rate = normalizeAmountString(normalized?.financials?.rate ?? gptData.rate);
+  const extractAmountFromRawText = (text) => {
+    const src = String(text || "");
+    if (!src) return "";
+    const m = src.match(/\b(?:total\s*(?:charges|freight|rate|amount)?|agreed\s*rate|flat\s*rate|linehaul|rate)\s*[:-]?\s*(?:CAD|USD|CA\$|US\$|\$)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i);
+    return m ? normalizeAmountString(m[1]) : "";
+  };
+  const rate =
+    normalizeAmountString(
+      normalized?.financials?.rate ??
+        gptData.rate ??
+        gptData.freight_rate ??
+        gptData.linehaul ??
+        gptData.flat_rate ??
+        gptData.agreed_rate ??
+        gptData.total_rate
+    ) || "";
   const grossAmount =
-    normalizeAmountString(normalized?.financials?.gross_amount ?? gptData.gross_amount) || rate;
+    normalizeAmountString(
+      normalized?.financials?.gross_amount ??
+        gptData.gross_amount ??
+        gptData.total_amount ??
+        gptData.total_charges ??
+        gptData.total ??
+        gptData.amount
+    ) ||
+    rate ||
+    extractAmountFromRawText(rawText);
   const effectiveRate = rate || grossAmount;
   const currency = normalizeCurrencyCode(
     normalized?.financials?.currency ?? gptData.currency,

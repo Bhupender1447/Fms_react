@@ -10,6 +10,7 @@ import {
   EmptyState,
   PageHeader,
 } from "../../design-system/components";
+import TripProfitabilityCalculator from "./TripProfitabilityCalculator";
 
 const fmtMoney = (val, curr = "CAD") => {
   if (val === null || val === undefined) {
@@ -255,6 +256,18 @@ export default function TripReview() {
               </table>
             </div>
           </Card>
+
+          {/* Workbook Estimated Profitability & Company Settings */}
+          <TripProfitabilityCalculator
+            initialRevenue={est.revenue ?? ""}
+            initialLoadedMiles={est.loaded_miles ?? ""}
+            initialTolls={est.toll_expense ?? "0"}
+            initialCurrency={curr}
+            tmsTripId={trip.tms_trip_id || ""}
+            orderId={trip.order_id || ""}
+            initialInputs={pnl.workbook_inputs || null}
+            initialSettings={pnl.company_settings || null}
+          />
 
           {/* Deduplicated Expense Breakdown */}
           <Card style={{ padding: "18px" }}>

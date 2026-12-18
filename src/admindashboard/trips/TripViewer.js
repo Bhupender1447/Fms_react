@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import axios from "axios";
-import { useParams } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { GoogleMap, PolylineF, MarkerF, useJsApiLoader } from '@react-google-maps/api';
 import { toast } from 'react-toastify';
 import MapService from "../../services/MapService";
@@ -10,7 +10,9 @@ import "bootstrap/dist/css/bootstrap.min.css";
 
 const containerStyle = {
   width: '100%',
-  height: '100vh'
+  height: '100%',
+  minHeight: '560px',
+  borderRadius: '8px',
 };
 
 const defaultCenter = {
@@ -68,7 +70,7 @@ const TripViewer = () => {
   const [isCalculating, setIsCalculating] = useState(false);
   const [isSavingRoute, setIsSavingRoute] = useState(false);
 
-  const [provider, setProvider] = useState('google');
+  const [provider, setProvider] = useState('milemaker');
   const [routeChoice, setRouteChoice] = useState('fast');
   const [countryRestriction, setCountryRestriction] = useState('AUTO');
   const [tripScope, setTripScope] = useState('UNKNOWN');
@@ -132,7 +134,7 @@ const TripViewer = () => {
       const polyline = new window.google.maps.Polyline({
         path: path,
         geodesic: true,
-        strokeColor: currentProvider === 'ptv' ? '#28a745' : '#0055ff',
+        strokeColor: currentProvider === 'milemaker' ? '#28a745' : '#0055ff',
         strokeOpacity: 0.85,
         strokeWeight: 6,
         map: map
@@ -192,7 +194,7 @@ const TripViewer = () => {
       const resolvedRestriction = activeRestriction === 'AUTO' ? undefined : activeRestriction;
       let routeResult;
       try {
-        const vehicleProfile = activeProvider === 'ptv' ? { type: 'truck', id: activeTruckId } : { type: 'car' };
+        const vehicleProfile = activeProvider === 'milemaker' ? { type: 'truck', id: activeTruckId } : { type: 'car' };
         routeResult = await MapService.getRoute(
           origin,
           destination,
@@ -203,7 +205,7 @@ const TripViewer = () => {
           { countryRestriction: resolvedRestriction, allowBorderCrossing: allowBorder }
         );
       } catch (primaryErr) {
-        if (activeProvider === 'ptv') {
+        if (activeProvider === 'milemaker') {
           routeResult = await MapService.getRoute(
             origin,
             destination,
@@ -235,6 +237,7 @@ const TripViewer = () => {
         tolls: routeResult.tolls || { tollAvailable: false },
         countries: routeResult.countries || [],
         jurisdictions: routeResult.jurisdictions || [],
+        stateMileage: routeResult.stateBreakdown || routeResult.stateMileage || [],
         crossesInternationalBorder: Boolean(routeResult.crossesInternationalBorder),
         matchesCountryRestriction: routeResult.matchesCountryRestriction !== false,
         requiresBorderConfirmation: Boolean(routeResult.requiresBorderConfirmation),
@@ -245,6 +248,7 @@ const TripViewer = () => {
         ? routeResult.alternatives.map((a, idx) => ({
             ...a,
             id: a.id || `alt-${idx + 1}`,
+            stateMileage: a.stateBreakdown || a.stateMileage || [],
             path: MapService.parseRoutePath(a.path),
           }))
         : [];
@@ -392,7 +396,7 @@ const TripViewer = () => {
             }))
           : [];
         setSavedRouteMeta(saved);
-        setProvider(saved.provider === 'ptv_truck' ? 'ptv' : 'google');
+        setProvider(saved.provider === 'milemaker_truck' || saved.provider === 'ptv_truck' ? 'milemaker' : 'google');
         setRouteChoice(saved.route_choice || 'fast');
         setCountryRestriction(saved.country_restriction || tripData.default_country_restriction || 'AUTO');
         setBorderConfirmed(Boolean(saved.border_confirmed));
@@ -532,7 +536,7 @@ const TripViewer = () => {
         tms_trip_id: tripDetail?.tmsTriptId || tripId,
         trip_scope: tripScope,
         country_restriction: countryRestriction === 'AUTO' ? (tripScope === 'CA_DOMESTIC' ? 'CA' : tripScope === 'US_DOMESTIC' ? 'US' : 'CA,US') : countryRestriction,
-        provider: provider === 'ptv' ? 'ptv_truck' : 'google_routes',
+        provider: provider === 'milemaker' ? 'milemaker_truck' : 'google_routes',
         selected_route_label: chosen.label,
         route_choice: routeChoice,
         include_tolls: true,
@@ -647,18 +651,48 @@ const TripViewer = () => {
   );
 
   if (error) {
-    return <div className="alert alert-danger m-3">Error loading map: {error.message || "Unknown error"}</div>;
+    return (
+      <div className="content-wrapper">
+        <div className="container-fluid py-3">
+          <div className="alert alert-danger mb-0">Error loading map: {error.message || "Unknown error"}</div>
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className="content-wrapper p-0 m-0 position-relative">
-      <div className="position-absolute top-0 start-0 m-3 p-3 bg-white shadow rounded z-3" style={{ zIndex: 1000, width: 440, maxWidth: '94vw', maxHeight: '92vh', overflowY: 'auto' }}>
-        <div className="d-flex justify-content-between align-items-center mb-2">
-          <h5 className="m-0">Trip #{tripId} Route Planner</h5>
-          <span className={`badge ${savedRouteMeta?.is_route_locked ? 'bg-success' : 'bg-secondary'}`}>
-            {savedRouteMeta?.is_route_locked ? 'Saved & Locked' : tripScope}
-          </span>
+    <div className="content-wrapper">
+      <div className="container-fluid py-3 px-3">
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 bg-white border rounded shadow-sm px-3 py-2 mb-3">
+          <div className="min-w-0">
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <h5 className="m-0 fw-bold">Trip #{tripId} Route Planner</h5>
+              <span className={`badge ${savedRouteMeta?.is_route_locked ? 'bg-success' : 'bg-secondary'}`}>
+                {savedRouteMeta?.is_route_locked ? 'Saved & Locked' : tripScope}
+              </span>
+              {tripDetail?.customer_orderno && (
+                <span className="badge bg-light text-dark border">Load: {tripDetail.customer_orderno}</span>
+              )}
+              {(tripDetail?.truck_number || tripDetail?.driver_name) && (
+                <span className="badge bg-light text-dark border">
+                  {[tripDetail?.truck_number ? `Truck #${tripDetail.truck_number}` : '', tripDetail?.driver_name || ''].filter(Boolean).join(' · ')}
+                </span>
+              )}
+            </div>
+            {(originInfo?.address || destInfo?.address) && (
+              <div className="small text-muted text-truncate mt-1">
+                <strong>From:</strong> {originInfo?.address || 'N/A'} <span className="mx-1">→</span> <strong>To:</strong> {destInfo?.address || 'N/A'}
+              </div>
+            )}
+          </div>
+          <Link to="/triplist" className="btn btn-outline-secondary btn-sm flex-shrink-0">
+            ← Back to Trips
+          </Link>
         </div>
+
+        <div className="row g-3 align-items-stretch">
+          <div className="col-lg-5 col-xl-4">
+            <div className="bg-white border rounded shadow-sm p-3 h-100" style={{ maxHeight: 'calc(100vh - 165px)', overflowY: 'auto' }}>
 
         {stopsOutOfSyncWithSaved && (
           <div className="alert alert-warning py-2 px-2 small mb-2">
@@ -670,16 +704,16 @@ const TripViewer = () => {
           <div className="col-6">
             <label className="form-label small fw-bold mb-1">Map Provider</label>
             <select className="form-select form-select-sm" value={provider} onChange={(e) => setProvider(e.target.value)}>
+              <option value="milemaker">MileMaker Truck Routing (Guide 20)</option>
               <option value="google">Google Routes (Multi-Alt)</option>
-              <option value="ptv">PTV Truck Routing</option>
             </select>
           </div>
           <div className="col-6">
             <label className="form-label small fw-bold mb-1" htmlFor="trip-route-choice">Preference</label>
             <select id="trip-route-choice" className="form-select form-select-sm" value={routeChoice} onChange={(event) => setRouteChoice(event.target.value)}>
-              <option value="fast">Fastest</option>
+              <option value="fast">{provider === 'milemaker' ? 'Practical (Truck)' : 'Fastest'}</option>
               <option value="shortest">Shortest</option>
-              {provider === 'ptv' && <option value="economic">Economic</option>}
+              {provider === 'milemaker' && <option value="fastest">Fastest (Truck)</option>}
             </select>
           </div>
         </div>
@@ -767,8 +801,17 @@ const TripViewer = () => {
                       {opt.tolls?.amount ? ` · Tolls ~${opt.tolls.currency || 'USD'} ${opt.tolls.amount.toFixed(2)}` : ''}
                     </div>
                     {Array.isArray(opt.jurisdictions) && opt.jurisdictions.length > 0 && (
-                      <div className="small text-secondary">
+                      <div className="small text-secondary mt-1">
                         Jurisdictions: {opt.jurisdictions.join(' → ')}
+                      </div>
+                    )}
+                    {Array.isArray(opt.stateMileage) && opt.stateMileage.length > 0 && opt.stateMileage[0]?.stateCode && (
+                      <div className="d-flex flex-wrap gap-1 mt-1">
+                        {opt.stateMileage.map((st, sIdx) => (
+                          <span key={`${st.stateCode}-${sIdx}`} className="badge bg-light text-dark border fw-normal">
+                            {st.stateCode}: {st.miles} mi
+                          </span>
+                        ))}
                       </div>
                     )}
                   </button>
@@ -833,56 +876,64 @@ const TripViewer = () => {
             })}
           </div>
         )}
-      </div>
+        </div>
+          </div>
 
-      {!GOOGLE_MAPS_API_KEY ? (
-        <div className="d-flex justify-content-center align-items-center vh-100 text-center p-4">
-          Google Maps is not configured. Add REACT_APP_GOOGLE_MAPS_API_KEY to the React environment and restart the app.
+          <div className="col-lg-7 col-xl-8">
+            <div className="bg-white border rounded shadow-sm p-2 h-100" style={{ minHeight: '580px', height: 'calc(100vh - 165px)' }}>
+              {!GOOGLE_MAPS_API_KEY ? (
+                <div className="d-flex align-items-center justify-content-center h-100 text-center p-4">
+                  Google Maps is not configured. Add REACT_APP_GOOGLE_MAPS_API_KEY to the React environment and restart the app.
+                </div>
+              ) : loadError ? (
+                <div className="d-flex align-items-center justify-content-center h-100 text-center p-4">
+                  Google Maps could not load. Check the browser key, its referrer restrictions, and Maps JavaScript API access.
+                </div>
+              ) : isLoading || !isLoaded ? (
+                <div className="d-flex align-items-center justify-content-center h-100">
+                  <div className="spinner-border text-primary me-2" role="status"></div>
+                  <p className="text-lg font-weight-bold m-0">Loading Saved Route &amp; Map...</p>
+                </div>
+              ) : (
+                <GoogleMap
+                  mapContainerStyle={containerStyle}
+                  center={markers.length > 0 ? markers[0] : defaultCenter}
+                  zoom={5}
+                  onLoad={onLoadMap}
+                  options={{
+                    streetViewControl: false,
+                    mapTypeControl: false,
+                    fullscreenControl: true,
+                    gestureHandling: 'greedy',
+                  }}
+                >
+                  {routePath.length > 0 && (
+                    <PolylineF
+                      key={`poly-${provider}-${selectedOptionIndex}-${routePath.length}`}
+                      path={routePath}
+                      options={{
+                        strokeColor: provider === 'milemaker' ? '#28a745' : '#0055ff',
+                        strokeWeight: 6,
+                        strokeOpacity: 0.85
+                      }}
+                    />
+                  )}
+                  {markers.map((mark, index) => (
+                    <MarkerF
+                      key={`marker-${index}-${mark.lat}-${mark.lng}`}
+                      position={{ lat: mark.lat, lng: mark.lng }}
+                      label={{
+                        text: index === 0 ? "A" : index === markers.length - 1 ? "B" : `S${index}`,
+                        color: "white"
+                      }}
+                    />
+                  ))}
+                </GoogleMap>
+              )}
+            </div>
+          </div>
         </div>
-      ) : loadError ? (
-        <div className="d-flex justify-content-center align-items-center vh-100 text-center p-4">
-          Google Maps could not load. Check the browser key, its referrer restrictions, and Maps JavaScript API access.
-        </div>
-      ) : isLoading || !isLoaded ? (
-        <div className="d-flex justify-content-center align-items-center vh-100">
-          <div className="spinner-border text-primary me-2" role="status"></div>
-          <p className="text-lg font-weight-bold m-0">Loading Saved Route &amp; Map...</p>
-        </div>
-      ) : (
-        <GoogleMap
-          mapContainerStyle={containerStyle}
-          center={markers.length > 0 ? markers[0] : defaultCenter}
-          zoom={5}
-          onLoad={onLoadMap}
-          options={{
-            streetViewControl: false,
-            mapTypeControl: false,
-            fullscreenControl: false
-          }}
-        >
-          {routePath.length > 0 && (
-            <PolylineF
-              key={`poly-${provider}-${selectedOptionIndex}-${routePath.length}`}
-              path={routePath}
-              options={{
-                strokeColor: provider === 'ptv' ? '#28a745' : '#0055ff',
-                strokeWeight: 6,
-                strokeOpacity: 0.85
-              }}
-            />
-          )}
-          {markers.map((mark, index) => (
-            <MarkerF
-              key={`marker-${index}-${mark.lat}-${mark.lng}`}
-              position={{ lat: mark.lat, lng: mark.lng }}
-              label={{
-                text: index === 0 ? "A" : index === markers.length - 1 ? "B" : `S${index}`,
-                color: "white"
-              }}
-            />
-          ))}
-        </GoogleMap>
-      )}
+      </div>
     </div>
   );
 };

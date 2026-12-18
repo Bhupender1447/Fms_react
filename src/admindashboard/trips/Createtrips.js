@@ -5,6 +5,7 @@ import "../../design-system/forms.css";
 import EntryFormGuide from "../EntryFormGuide";
 import React, { useEffect, useRef, useState } from "react";
 import Distancepopup from "../Distancepopup";
+import TripProfitabilityCalculator from "./TripProfitabilityCalculator";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
@@ -42,6 +43,8 @@ const Createtrips = () => {
   const [ocrHasCurrency, setOcrHasCurrency] = useState(false);
   const [pendingCompanyMatch, setPendingCompanyMatch] = useState(null);
   const submittingRef = useRef(false);
+  const [routeCalcMetrics, setRouteCalcMetrics] = useState({ distanceMiles: "", tolls: "0", source: "" });
+  const estimateSnapshotRef = useRef(null);
 
   const handleOcrFileSelected = (file) => {
     if ((manualFields.size > 0 || isEditingOcr) && !window.confirm("Replace the source document? Your manual edits will be retained where possible.")) {
@@ -624,11 +627,13 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
     const rateValue =
       parseFloat(name === "ratevalue" ? value : formData.ratevalue) || 0;
 
-    // Calculate gross amount dynamically
+    // Calculate gross amount dynamically (treat blank/0 qty as flat rate = rate)
     const gross =
-      name === "rate" || name === "ratevalue"
-        ? rate * rateValue
-        : parseFloat(formData.gross_amount) || 0;
+      name === "gross_amount"
+        ? (parseFloat(value) || 0)
+        : name === "rate" || name === "ratevalue"
+        ? (rateValue > 0 ? rate * rateValue : rate)
+        : (parseFloat(formData.gross_amount) || rate || 0);
 
     const hst = parseFloat(name === "hst" ? value : formData.hst) || 0;
     const cst = parseFloat(name === "cst" ? value : formData.cst) || 0;
@@ -643,6 +648,7 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
     // Update formData with calculated values
     setFormData((prev) => ({
       ...prev,
+      ...(name === "gross_amount" && !String(prev.rate || "").trim() ? { rate: gross ? gross.toFixed(2) : "" } : {}),
       gross_amount: gross.toFixed(2),
       hstamount: hstAmount.toFixed(2),
       cstamount: cstAmount.toFixed(2),
@@ -813,6 +819,21 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
       }));
       setmessage(payload.message);
       setSavedRecordId(payload.id);
+      if (estimateSnapshotRef.current?.inputs) {
+        axios
+          .post(
+            `${BASE_URL}api/dispatch/trip-estimate`,
+            {
+              save: true,
+              tms_trip_id: String(payload.tmsTriptId || payload.trip_id || payload.id),
+              order_id: payload.order_id || payload.id,
+              inputs: estimateSnapshotRef.current.inputs,
+              distance_source: routeCalcMetrics.source || "Trip Creation Calculator",
+            },
+            { withCredentials: true }
+          )
+          .catch(() => {});
+      }
       setpopup(false);
       toast.success(payload.message || "Successfully created", {
         toastId: "trip-save-success",
@@ -960,7 +981,7 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
       { label: "Manifest", value: shipments.map((shipment) => shipment.manifest).filter(Boolean) },
     ] },
     { title: "Rates & Charges", fields: [
-      { label: "Rate", value: formData.rate },
+      { label: "Rate", value: formData.rate || formData.gross_amount },
       { label: "Currency", value: resolvedCurrencyDisplay },
       { label: "Gross amount", value: formData.gross_amount },
       { label: "HST", value: formData.hstamount },
@@ -3001,11 +3022,23 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                     <dt className="col-sm-3">Carrier</dt>
                     <dd className="col-sm-9">{resolvedCarrierDisplay || "Not specified"}</dd>
                     <dt className="col-sm-3">Pickup</dt>
-                    <dd className="col-sm-9">{[resolvedPickupFacility, formData.pickup_address].filter(Boolean).join(" — ") || "Not specified"}</dd>
+                    <dd className="col-sm-9">
+                      {[resolvedPickupFacility, formData.pickup_address].filter(Boolean).join(" — ") || "Not specified"}
+                      {(formData.pickupdate || formData.pickuptime) ? ` (${[formData.pickupdate, formData.pickuptime].filter(Boolean).join(" ")})` : ""}
+                    </dd>
                     <dt className="col-sm-3">Delivery</dt>
-                    <dd className="col-sm-9">{[resolvedDeliveryFacility, formData.delivery_address].filter(Boolean).join(" — ") || "Not specified"}</dd>
-                    <dt className="col-sm-3">Rate</dt>
-                    <dd className="col-sm-9">{formData.rate ? `${formData.rate} ${resolvedCurrencyDisplay || ""}`.trim() : "Not specified"}</dd>
+                    <dd className="col-sm-9">
+                      {[resolvedDeliveryFacility, formData.delivery_address].filter(Boolean).join(" — ") || "Not specified"}
+                      {(formData.deliverydate || formData.deliverytime) ? ` (${[formData.deliverydate, formData.deliverytime].filter(Boolean).join(" ")})` : ""}
+                    </dd>
+                    <dt className="col-sm-3">Equipment</dt>
+                    <dd className="col-sm-9">{formData.trailortype || shipments?.[0]?.trailortype || "Not specified"}</dd>
+                    <dt className="col-sm-3">Rate / Total</dt>
+                    <dd className="col-sm-9">
+                      {(formData.rate || formData.gross_amount || formData.net_amount)
+                        ? `${formData.rate || formData.gross_amount || formData.net_amount} ${resolvedCurrencyDisplay || formData.currency || ""}`.trim()
+                        : "Not specified"}
+                    </dd>
                   </dl>
                 </div>
                 <Distancepopup
@@ -3014,6 +3047,23 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                   places1={formData.pickup_address}
                   places2={formData.delivery_address}
                   places3={stops}
+                  onRouteCalculated={(info) =>
+                    setRouteCalcMetrics({
+                      distanceMiles: info?.distanceMiles ? String(info.distanceMiles) : "",
+                      tolls: info?.cost !== undefined && info?.cost !== null ? String(info.cost) : "0",
+                      source: info?.distanceUnit ? `Route (${info.distanceUnit})` : "MileMaker / Google",
+                    })
+                  }
+                />
+                <TripProfitabilityCalculator
+                  initialRevenue={formData.rate || formData.gross_amount || formData.net_amount || ""}
+                  initialLoadedMiles={routeCalcMetrics.distanceMiles}
+                  initialTolls={routeCalcMetrics.tolls}
+                  initialCurrency={resolvedCurrencyDisplay || formData.currency || "CAD"}
+                  companyName={formData.company}
+                  onEstimateChange={(draft) => {
+                    estimateSnapshotRef.current = draft;
+                  }}
                 />
               </div>
               <div className="modal-footer">

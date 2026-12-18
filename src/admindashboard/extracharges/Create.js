@@ -1,556 +1,110 @@
-import React, { useState } from 'react'
-import axios from 'axios';
-import { BASE_URL } from '../../config';
-import { Link } from 'react-router-dom';
-
+import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import axios from "axios";
+import { toast } from "react-toastify";
+import { BASE_URL } from "../../config";
+import FormPageShell, { FormSection } from "../../design-system/FormPageShell";
+import { getApiErrorMessage, isApiSuccess } from "../../design-system/formConstants";
 
 const Createextracharges = () => {
+  const navigate = useNavigate();
   const [formData, setFormData] = useState({
-    name: '',
-    company: '',
-    chargetype: '',
-    value: '',
-    remarks: '',
-    _wysihtml5_mode: '1',
+    name: "",
+    company: "",
+    chargetype: "Flat",
+    value: "",
+    remarks: "",
+    status: "active",
   });
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData({ ...formData, [name]: value });
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    setErrorMessage("");
 
-    const data = new FormData();
-    for (const key in formData) {
-      data.append(key, formData[key]);
+    if (!String(formData.name || "").trim()) {
+      const msg = "Extra Charge Name is required.";
+      setErrorMessage(msg);
+      toast.error(msg);
+      return;
     }
 
+    setIsSubmitting(true);
     try {
-      const response = await axios.post(`${BASE_URL}api/createextracharges`, data);
+      const res = await axios.post(`${BASE_URL}api/createextracharges`, formData, {
+        withCredentials: true,
+        headers: { "Content-Type": "application/json" },
+      });
 
-      if (response.status === 200) {
-        console.log('Form submitted successfully');
-        alert('Extra Charge created successfully!');
+      if (isApiSuccess(res.data)) {
+        toast.success(res.data?.message || "Extra charge created successfully.");
+        navigate("/extracharges");
       } else {
-        console.error('Form submission failed');
+        const msg = res.data?.message || "Unable to create extra charge.";
+        setErrorMessage(msg);
+        toast.error(msg);
       }
-    } catch (error) {
-      console.error('Error submitting form', error);
+    } catch (err) {
+      const msg = getApiErrorMessage(err, "Error creating extra charge.");
+      setErrorMessage(msg);
+      toast.error(msg);
+    } finally {
+      setIsSubmitting(false);
     }
   };
+
   return (
-    <div className="content-wrapper" style={{ minHeight: 440 }}>
-      {/* Content Header (Page header) */}
-      <section className="content-header">
-        <h1>
-          Manage
-          <small>Charges</small>
-        </h1>
-        <ol className="breadcrumb">
-          <li>
-            <Link to="#">
-              <i className="fa fa-dashboard" /> Home
-            </Link>
-          </li>
-          <li className="active">Locations</li>
-        </ol>
-      </section>
-      {/* Main content */}
-      <section className="content">
-        {/* Small boxes (Stat box) */}
-        <div className="row">
-          <div className="col-md-12 col-xs-12">
-            <div id="messages" />
-            <div className="box">
-              <div className="box-header">
-                <h3 className="box-title">Add Charges</h3>
-              </div>
-              {/* /.box-header */}
-              <form
-                role="form"
-                action=""
-                method="post"
-                encType="multipart/form-data"
-                onSubmit={handleSubmit}
-              >
-                <div className="box-body">
-                  <div className="col-md-6 col-xs-12 pull pull-left">
-                    <br />
-                    <br />
-                    <br />
-                    <div className="col-md-12 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="username">Name</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="name"
-                          name="name"
-                          placeholder="Enter Name"
-                          autoComplete="off"
-                          value={formData.name} onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-                    <div className="col-md-6 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="store">Company</label>
-                        <select
-                          className="form-control"
-                          id="company"
-                          name="company"
-                          value={formData.company} onChange={handleChange}
-                        >
-                          <option value="Canada">Canada</option>
-                        </select>
-                      </div>
-                    </div>
-                    <div className="col-md-3 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="store">Charge Type</label>
-                        <select
-                          className="form-control"
-                          id="chargetype"
-                          name="chargetype"
-                          value={formData.chargetype} onChange={handleChange}
-                        >
-                          <option value="Flat">Flat</option>
-                          <option value="Percentage">Percentage</option>
-                          <option value="Miles Rate">Miles Rate</option>
-                        </select>
-                      </div>
-                    </div>
-                    <div className="col-md-12 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="username">Value</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          id="value"
-                          name="value"
-                          placeholder="Enter Value"
-                          autoComplete="off"
-                          value={formData.value} onChange={handleChange}
-                        />
-                      </div>
-                    </div>
-                    {/*
-              <div class="col-md-4 col-xs-12 pull pull-left">
-              <label for="store">Pickup Date</label>   
-                  <div class="input-group date" data-provide="datepicker">
-                  
-                  <input type="text" class="form-control">
-                      <div class="input-group-addon">
-                      <span class="glyphicon glyphicon-th"></span>
-                      </div>
-                  </div>
-              </div>
-        */}
-                    <div className="col-md-12 col-xs-12 pull pull-left">
-                      <div className="form-group">
-                        <label htmlFor="description">Remarks</label>
-                        <ul className="wysihtml5-toolbar" style={{}}>
-                          <li className="dropdown">
-                            <Link
-                              className="btn btn-default dropdown-toggle "
-                              data-toggle="dropdown"
-                            >
-                              <span className="glyphicon glyphicon-font" />
-                              <span className="current-font">Normal text</span>
-                              <b className="caret" />
-                            </Link>
-                            <ul className="dropdown-menu">
-                              <li>
-                                <Link
-                                  data-wysihtml5-command="formatBlock"
-                                  data-wysihtml5-command-value="p"
-                                  tabIndex={-1}
-                                  to="#"
-                                  unselectable="on"
-                                >
-                                  Normal text
-                                </Link>
-                              </li>
-                              <li>
-                                <Link
-                                  data-wysihtml5-command="formatBlock"
-                                  data-wysihtml5-command-value="h1"
-                                  tabIndex={-1}
-                                  to="#"
-                                  unselectable="on"
-                                >
-                                  Heading 1
-                                </Link>
-                              </li>
-                              <li>
-                                <Link
-                                  data-wysihtml5-command="formatBlock"
-                                  data-wysihtml5-command-value="h2"
-                                  tabIndex={-1}
-                                  to="#"
-                                  unselectable="on"
-                                >
-                                  Heading 2
-                                </Link>
-                              </li>
-                              <li>
-                                <Link
-                                  data-wysihtml5-command="formatBlock"
-                                  data-wysihtml5-command-value="h3"
-                                  tabIndex={-1}
-                                  to="#"
-                                  unselectable="on"
-                                >
-                                  Heading 3
-                                </Link>
-                              </li>
-                              <li>
-                                <Link
-                                  data-wysihtml5-command="formatBlock"
-                                  data-wysihtml5-command-value="h4"
-                                  tabIndex={-1}
-                                  to="#"
-                                  unselectable="on"
-                                >
-                                  Heading 4
-                                </Link>
-                              </li>
-                              <li>
-                                <Link
-                                  data-wysihtml5-command="formatBlock"
-                                  data-wysihtml5-command-value="h5"
-                                  tabIndex={-1}
-                                  to="#"
-                                  unselectable="on"
-                                >
-                                  Heading 5
-                                </Link>
-                              </li>
-                              <li>
-                                <Link
-                                  data-wysihtml5-command="formatBlock"
-                                  data-wysihtml5-command-value="h6"
-                                  tabIndex={-1}
-                                  to="#"
-                                  unselectable="on"
-                                >
-                                  Heading 6
-                                </Link>
-                              </li>
-                            </ul>
-                          </li>
-                          <li>
-                            <div className="btn-group">
-                              <Link
-                                className="btn  btn-default"
-                                data-wysihtml5-command="bold"
-                                title="CTRL+B"
-                                tabIndex={-1}
-                                to="#"
-                                unselectable="on"
-                              >
-                                Bold
-                              </Link>
-                              <Link
-                                className="btn  btn-default"
-                                data-wysihtml5-command="italic"
-                                title="CTRL+I"
-                                tabIndex={-1}
-                                to="#"
-                                unselectable="on"
-                              >
-                                Italic
-                              </Link>
-                              <Link
-                                className="btn  btn-default"
-                                data-wysihtml5-command="underline"
-                                title="CTRL+U"
-                                tabIndex={-1}
-                                to="#"
-                                unselectable="on"
-                              >
-                                Underline
-                              </Link>
-                              <Link
-                                className="btn  btn-default"
-                                data-wysihtml5-command="small"
-                                title="CTRL+S"
-                                tabIndex={-1}
-                                to="#"
-                                unselectable="on"
-                              >
-                                Small
-                              </Link>
-                            </div>
-                          </li>
-                          <li>
-                            <Link
-                              className="btn  btn-default"
-                              data-wysihtml5-command="formatBlock"
-                              data-wysihtml5-command-value="blockquote"
-                              data-wysihtml5-display-format-name="false"
-                              tabIndex={-1}
-                              to="#"
-                              unselectable="on"
-                            >
-                              <span className="glyphicon glyphicon-quote" />
-                            </Link>
-                          </li>
-                          <li>
-                            <div className="btn-group">
-                              <Link
-                                className="btn  btn-default"
-                                data-wysihtml5-command="insertUnorderedList"
-                                title="Unordered list"
-                                tabIndex={-1}
-                                to="#"
-                                unselectable="on"
-                              >
-                                <span className="glyphicon glyphicon-list" />
-                              </Link>
-                              <Link
-                                className="btn  btn-default"
-                                data-wysihtml5-command="insertOrderedList"
-                                title="Ordered list"
-                                tabIndex={-1}
-                                to="#"
-                                unselectable="on"
-                              >
-                                <span className="glyphicon glyphicon-th-list" />
-                              </Link>
-                              <Link
-                                className="btn  btn-default"
-                                data-wysihtml5-command="Outdent"
-                                title="Outdent"
-                                tabIndex={-1}
-                                to="#"
-                                unselectable="on"
-                              >
-                                <span className="glyphicon glyphicon-indent-right" />
-                              </Link>
-                              <Link
-                                className="btn  btn-default"
-                                data-wysihtml5-command="Indent"
-                                title="Indent"
-                                tabIndex={-1}
-                                to="#"
-                                unselectable="on"
-                              >
-                                <span className="glyphicon glyphicon-indent-left" />
-                              </Link>
-                            </div>
-                          </li>
-                          <li>
-                            <div
-                              className="bootstrap-wysihtml5-insert-link-modal modal fade"
-                              data-wysihtml5-dialog="createLink"
-                            >
-                              <div className="modal-dialog ">
-                                <div className="modal-content">
-                                  <div className="modal-header">
-                                    <Link className="close" data-dismiss="modal">
-                                      ×
-                                    </Link>
-                                    <h3>Insert link</h3>
-                                  </div>
-                                  <div className="modal-body">
-                                    <div className="form-group">
-                                      <input
-                                        defaultValue="http://"
-                                        className="bootstrap-wysihtml5-insert-link-url form-control"
-                                        data-wysihtml5-dialog-field="href"
-                                      />
-                                    </div>
-                                    <div className="checkbox">
-                                      <label>
-                                        <input
-                                          type="checkbox"
-                                          className="bootstrap-wysihtml5-insert-link-target"
-                                          defaultChecked=""
-                                        />
-                                        Open link in new window
-                                      </label>
-                                    </div>
-                                  </div>
-                                  <div className="modal-footer">
-                                    <Link
-                                      className="btn btn-default"
-                                      data-dismiss="modal"
-                                      data-wysihtml5-dialog-action="cancel"
-                                      to="#"
-                                    >
-                                      Cancel
-                                    </Link>
-                                    <Link
-                                      to="#"
-                                      className="btn btn-primary"
-                                      data-dismiss="modal"
-                                      data-wysihtml5-dialog-action="save"
-                                    >
-                                      Insert link
-                                    </Link>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                            <Link
-                              className="btn  btn-default"
-                              data-wysihtml5-command="createLink"
-                              title="Insert link"
-                              tabIndex={-1}
-                              to="#"
-                              unselectable="on"
-                            >
-                              <span className="glyphicon glyphicon-share" />
-                            </Link>
-                          </li>
-                          <li>
-                            <div
-                              className="bootstrap-wysihtml5-insert-image-modal modal fade"
-                              data-wysihtml5-dialog="insertImage"
-                            >
-                              <div className="modal-dialog ">
-                                <div className="modal-content">
-                                  <div className="modal-header">
-                                    <Link className="close" data-dismiss="modal">
-                                      ×
-                                    </Link>
-                                    <h3>Insert image</h3>
-                                  </div>
-                                  <div className="modal-body">
-                                    <div className="form-group">
-                                      <input
-                                        defaultValue="http://"
-                                        className="bootstrap-wysihtml5-insert-image-url form-control"
-                                        data-wysihtml5-dialog-field="src"
-                                      />
-                                    </div>
-                                  </div>
-                                  <div className="modal-footer">
-                                    <Link
-                                      className="btn btn-default"
-                                      data-dismiss="modal"
-                                      data-wysihtml5-dialog-action="cancel"
-                                      to="#"
-                                    >
-                                      Cancel
-                                    </Link>
-                                    <Link
-                                      className="btn btn-primary"
-                                      data-dismiss="modal"
-                                      data-wysihtml5-dialog-action="save"
-                                      to="#"
-                                    >
-                                      Insert image
-                                    </Link>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                            <Link
-                              className="btn  btn-default"
-                              data-wysihtml5-command="insertImage"
-                              title="Insert image"
-                              tabIndex={-1}
-                              to="#"
-                              unselectable="on"
-                            >
-                              <span className="glyphicon glyphicon-picture" />
-                            </Link>
-                          </li>
-                        </ul>
-                        <textarea
-                          type="text"
-                          className="form-control"
-                          id="remarks"
-                          name="remarks"
-                          autoComplete="off"
-                          placeholder="Enter  Remarks"
-                          style={{ display: "none" }}
-                          value={formData.remarks} onChange={handleChange}
-                        />
-                        <input
-                          type="hidden"
-                          name="_wysihtml5_mode"
-                          defaultValue={1}
-                        />
-                        <iframe
-                          className="wysihtml5-sandbox"
-                          security="restricted"
-                          allowTransparency="true"
-                          frameBorder={0}
-                          width={0}
-                          height={0}
-                          marginWidth={0}
-                          marginHeight={0}
-                          style={{
-                            display: "block",
-                            backgroundColor: "rgb(255, 255, 255)",
-                            borderCollapse: "separate",
-                            borderColor: "rgb(204, 204, 204)",
-                            borderStyle: "solid",
-                            borderWidth: "0.8px",
-                            clear: "none",
-                            float: "none",
-                            margin: 0,
-                            outline: "rgb(85, 85, 85) none 0px",
-                            outlineOffset: 0,
-                            padding: "6px 12px",
-                            position: "static",
-                            inset: "auto",
-                            zIndex: "auto",
-                            verticalAlign: "baseline",
-                            textAlign: "start",
-                            boxSizing: "border-box",
-                            boxShadow: "rgba(0, 0, 0, 0.075) 0px 1px 1px 0px inset",
-                            borderRadius: 4,
-                            width: "100%",
-                            height: "auto"
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                  {/*
-              <div class="col-md-4 col-xs-12 pull pull-left">
-              <label for="store">Pickup Date</label>   
-                  <div class="input-group date" data-provide="datepicker">
-                  
-                  <input type="text" class="form-control">
-                      <div class="input-group-addon">
-                      <span class="glyphicon glyphicon-th"></span>
-                      </div>
-                  </div>
-              </div>
-        */}
-                </div>
-                {/* /.box-body */}
-                <div className="box-footer">
-                  <button type="submit" className="btn btn-primary">
-                    Save Changes
-                  </button>
-                  <Link
-                    to="/customers/"
-                    className="btn btn-warning"
-                  >
-                    Back
-                  </Link>
-                </div>
-              </form>
-              {/* /.box-body */}
-            </div>
-            {/* /.box */}
-          </div>
-          {/* col-md-12 */}
+    <FormPageShell
+      title="Add Extra Charge"
+      subtitle="Billing & Accessorials"
+      breadcrumbParent="Extra Charges"
+      breadcrumbParentTo="/extracharges"
+      breadcrumbCurrent="Add Charge"
+      backTo="/extracharges"
+      saving={isSubmitting}
+      submitLabel="Save Extra Charge"
+      savingLabel="Saving..."
+      errorMessage={errorMessage}
+      onDismissError={() => setErrorMessage("")}
+      onSubmit={handleSubmit}
+    >
+      <FormSection title="Accessorial Charge Details">
+        <div className="col-md-4">
+          <label className="form-label">Charge Name *</label>
+          <input type="text" className="form-control" name="name" value={formData.name} onChange={handleChange} placeholder="e.g. Fuel Surcharge, Detention, Layover" required />
         </div>
-        {/* /.row */}
-      </section>
-      {/* /.content */}
-    </div>
+        <div className="col-md-3">
+          <label className="form-label">Charge Basis</label>
+          <select className="form-control" name="chargetype" value={formData.chargetype} onChange={handleChange}>
+            <option value="Flat">Flat ($)</option>
+            <option value="Percentage">Percentage (%)</option>
+            <option value="Hourly">Hourly</option>
+            <option value="Per Mile">Per Mile</option>
+          </select>
+        </div>
+        <div className="col-md-2">
+          <label className="form-label">Default Value</label>
+          <input type="number" step="0.01" className="form-control" name="value" value={formData.value} onChange={handleChange} />
+        </div>
+        <div className="col-md-3">
+          <label className="form-label">Company</label>
+          <input type="text" className="form-control" name="company" value={formData.company} onChange={handleChange} />
+        </div>
+        <div className="col-md-12">
+          <label className="form-label">Remarks</label>
+          <textarea className="form-control" rows={2} name="remarks" value={formData.remarks} onChange={handleChange} />
+        </div>
+      </FormSection>
+    </FormPageShell>
+  );
+};
 
-  )
-}
-
-export default Createextracharges
+export default Createextracharges;

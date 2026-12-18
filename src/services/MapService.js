@@ -3,7 +3,7 @@ import { BASE_URL } from '../config';
 
 /**
  * MapService acts as the abstraction layer for all map-related backend calls.
- * This ensures the frontend doesn't need to know if Google or PTV is being used.
+ * This ensures the frontend doesn't need to know if Google or MileMaker is being used.
  * The backend determines the correct provider based on the operation.
  */
 class MapService {

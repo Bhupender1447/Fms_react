@@ -98,3 +98,9 @@
   .iso-form-workspace .input-group-btn { width: 100%; }
   .iso-form-workspace .input-group-btn button { width: 100%; min-height: 44px; border-radius: 6px; }
 }
+.iso-entry-page .breadcrumb > li + li::before { content: "/"; padding: 0 8px; color: #8c96a6; }
+.iso-entry-page .breadcrumb { display: flex; flex-wrap: wrap; align-items: center; list-style: none; }
+.iso-entry-page select.form-control { appearance: auto; }
+.iso-entry-page .form-check { display: flex; align-items: center; gap: 8px; min-height: 42px; padding-left: 0; }
+.iso-entry-page .form-check .form-check-input { margin-left: 0; float: none; width: 18px; height: 18px; accent-color: #75243c; }
+.iso-entry-page .box-footer { padding: 16px 20px; border-top: 1px solid #e6e9ef; display: flex; justify-content: flex-end; gap: 10px; }
