@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BASE_URL } from '../config';
 import './sidebar.css';
 
-const sections = [
+export const sections = [
   { title: 'Workspace', items: [
     { label: 'Control Panel', icon: 'dashboard', to: '/admin' },
     { label: 'Email & Messaging', icon: 'envelope-o', to: '/workspace/email' },

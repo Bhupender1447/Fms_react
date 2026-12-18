@@ -1,0 +1,11 @@
+.trip-map-dialog { width: min(1240px, calc(100% - 40px)); max-width: none; max-height: calc(100dvh - 40px); margin: auto; padding: 0; border: 0; border-radius: 16px; background: #fff; color: #30232a; box-shadow: 0 24px 80px rgb(35 13 24 / 30%); overscroll-behavior: contain; }
+.trip-map-dialog::backdrop { background: rgb(25 14 21 / 58%); backdrop-filter: blur(3px); }
+.trip-map-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px; position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid #e1d9db; }
+.trip-map-dialog-header h2 { font-size: 22px; margin: 0; overflow-wrap: anywhere; }
+.trip-map-dialog-header p { margin: 6px 0 0; font-size: 12px; color: #6b5862; }
+.trip-map-dialog-navigation { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 16px 24px; background: #faf5f7; }
+.trip-map-dialog-navigation span { font-size: 12px; color: #6b5862; }
+.trip-map-analysis > .box, .trip-map-analysis > .card { margin: 0; border: 0; box-shadow: none; }
+.trip-map-analysis > * { min-width: 0; }
+@media (min-width: 1200px) { .trip-map-dialog { width: min(1480px, calc(100% - 40px)); } .trip-map-analysis { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); } .trip-map-analysis .trip-profit-panel { border-top: 0; border-left: 1px solid #e1d9db; } }
+@media (max-width: 700px) { .trip-map-dialog { width: calc(100% - 16px); max-height: calc(100dvh - 16px); } .trip-map-dialog-header, .trip-map-dialog-navigation { padding: 14px; } .trip-map-dialog-header h2 { font-size: 18px; } }

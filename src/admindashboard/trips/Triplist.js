@@ -8,7 +8,9 @@ import { BASE_URL } from "../../config";
 import { getLoadErrorMessage } from "../../services/loadErrors";
 import { Alert, Button, Input, PageHeader, Select } from "../../design-system/components";
 import WorkspaceSummary from "../../design-system/WorkspaceSummary";
-import TripRouteMapPanel from "./TripRouteMapPanel";
+import TripMapDialog from "./TripMapDialog";
+import SelectedTripProfitability from './SelectedTripProfitability.jsx';
+import { profitabilityKey } from './useTripProfitability';
 
 const DISPATCH_MILESTONES = [
   { key: "ARRIVED_PICKUP", label: "Mark Arrived at Pickup" },
@@ -41,7 +43,12 @@ const Triplist = () => {
   const [showMissingDocsPanel, setShowMissingDocsPanel] = useState(false);
   const [workflowSaving, setWorkflowSaving] = useState(false);
   const [selectedMapTrip, setSelectedMapTrip] = useState(null);
-  const [showSyncMap, setShowSyncMap] = useState(true);
+  const [showSyncMap, setShowSyncMap] = useState(false);
+  const [profitSelection, setProfitSelection] = useState([]);
+  const [profitabilityDrafts, setProfitabilityDrafts] = useState({});
+  const updateProfitabilityDraft = useCallback((key, draft) => {
+    setProfitabilityDrafts(current => ({ ...current, [key]: draft }));
+  }, []);
 
   const loadTrips = useCallback(async () => {
     setLoading(true);
@@ -263,6 +270,7 @@ const Triplist = () => {
   const offset = currentPage * itemsPerPage;
   const currentItems = filteredTrips.slice(offset, offset + itemsPerPage);
   const pageCount = Math.ceil(filteredTrips.length / itemsPerPage);
+  const selectedProfitTrips = [...new Map(list.filter(trip => profitSelection.includes(profitabilityKey(trip))).map(trip => [profitabilityKey(trip), trip])).values()];
   const tripCounts = useMemo(() => list.reduce((counts, trip) => {
     const status = String(trip.status || 'ACTIVE').trim().toUpperCase();
     counts.total += 1;
@@ -274,8 +282,9 @@ const Triplist = () => {
   }, { total: 0, active: 0, paused: 0, completed: 0, cancelled: 0 }), [list]);
 
   return (
-    <div className="content-wrapper iso-ui iso-workspace" data-iso-theme="light">
+    <div className="content-wrapper iso-ui iso-workspace dispatch-profit-board" data-iso-theme="light">
       <PageHeader title="Manage Trips" actions={<div className="d-flex gap-2"><Button variant="secondary" onClick={loadTrips} disabled={loading}>Refresh</Button><Link to="/createtrips" className="iso-button iso-button--primary">Create trip</Link></div>}>Review dispatch status, routes, assignments, and trip documents.</PageHeader>
+      <SelectedTripProfitability trips={selectedProfitTrips} drafts={profitabilityDrafts} hiddenCount={selectedProfitTrips.filter(trip => !filteredTrips.some(row => profitabilityKey(row) === profitabilityKey(trip))).length} onClear={() => setProfitSelection([])} />
       <section className="content">
         <div className="row">
           <div className="col-md-12 col-xs-12">
@@ -294,14 +303,14 @@ const Triplist = () => {
                   <Select label="Trip status" value={statusFilter} onChange={(e)=>{setStatusFilter(e.target.value);setCurrentPage(0);}}><option value="all">All statuses</option><option value="active">Active or in progress</option><option value="paused">Paused</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></Select>
                   <Select label="Rows per page" value={itemsPerPage} onChange={handleItemsPerPageChange}><option value={10}>10</option><option value={25}>25</option><option value={50}>50</option><option value={100}>100</option></Select>
                   <div className="iso-workspace-filter-actions">
-                    <Button variant="secondary" onClick={() => setShowSyncMap((v) => !v)}>
-                      {showSyncMap ? 'Hide Route Map' : 'Show Route Map'}
+                    <Button variant="secondary" disabled={!selectedMapTrip || loading || Boolean(loadError)} onClick={() => setShowSyncMap(true)}>
+                      Open Route Map
                     </Button>
                     <Button variant="secondary" onClick={()=>{setSearchTerm('');setDriverFilter('');setCarrierFilter('');setStatusFilter('all');setCurrentPage(0);}} disabled={!searchTerm && !driverFilter && !carrierFilter && statusFilter==='all'}>Clear filters</Button>
                   </div>
                 </div>
                 {showSyncMap && selectedMapTrip && (
-                  <TripRouteMapPanel selectedTrip={selectedMapTrip} onClose={() => setShowSyncMap(false)} />
+                  <TripMapDialog trip={selectedMapTrip} trips={currentItems} profitabilityDrafts={profitabilityDrafts} onEstimateChange={updateProfitabilityDraft} onSelect={setSelectedMapTrip} onClose={() => setShowSyncMap(false)} />
                 )}
                 <div
                   id="manageTable_wrapper"
@@ -319,7 +328,10 @@ const Triplist = () => {
                       >
                         <thead>
                           <tr role="row">
-                            <th scope="col">Trip / order</th>
+                            <th scope="col"><input type="checkbox" aria-label="Select all trips on this page" checked={currentItems.length > 0 && currentItems.every(trip => profitSelection.includes(profitabilityKey(trip)))} disabled={!currentItems.length || loading || Boolean(loadError)} onChange={event => {
+                              const keys = currentItems.map(profitabilityKey);
+                              setProfitSelection(current => event.target.checked ? [...new Set([...current, ...keys])] : current.filter(key => !keys.includes(key)));
+                            }} /> Trip / order</th>
                             <th scope="col">Customer &amp; Carrier</th>
                             <th scope="col">Pickup Date &amp; Time</th>
                             <th scope="col">Delivery Date &amp; Time</th>
@@ -348,7 +360,7 @@ const Triplist = () => {
                                 setShowSyncMap(true);
                               }}
                             >
-                              <td><strong>{item.customer_orderno || item.loadno || `Trip ${item.id}`}</strong><div className="small text-muted">Trip ID {item.tmsTriptId || item.id}{item.order_id ? ` · Order #${item.order_id}` : ''}</div></td>
+                              <td><input type="checkbox" aria-label={`Select trip ${item.tmsTriptId || item.id}`} checked={profitSelection.includes(profitabilityKey(item))} onClick={event => event.stopPropagation()} onChange={() => setProfitSelection(current => current.includes(profitabilityKey(item)) ? current.filter(key => key !== profitabilityKey(item)) : [...current, profitabilityKey(item)])} />{' '}<strong>{item.customer_orderno || item.loadno || `Trip ${item.id}`}</strong><div className="small text-muted">Trip ID {item.tmsTriptId || item.id}{item.order_id ? ` · Order #${item.order_id}` : ''}</div></td>
                               <td>
                                 <div>{item.company || item.customer_name || '—'}</div>
                                 <div className="small text-muted">

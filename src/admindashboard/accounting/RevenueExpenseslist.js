@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { BASE_URL } from '../../config';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import ReactPaginate from 'react-paginate';
 
 const RevenueExpensesList = () => {
@@ -10,6 +10,11 @@ const RevenueExpensesList = () => {
   const [currentPage, setCurrentPage] = useState(0);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [detailsError, setDetailsError] = useState('');
+  const summaryRequest = useRef(null);
+  const detailsRequest = useRef(null);
 
   // Filter states
   const [filterType, setFilterType] = useState('monthly'); // daily, weekly, monthly, quarterly, yearly
@@ -18,16 +23,34 @@ const RevenueExpensesList = () => {
 
   useEffect(() => {
     fetchSummary();
+    return () => { summaryRequest.current?.abort(); detailsRequest.current?.abort(); };
   }, [filterType, fromDate, toDate]);
 
   // Fetch filtered summary
   const fetchSummary = async () => {
+    summaryRequest.current?.abort();
+    detailsRequest.current?.abort();
+    const controller = new AbortController();
+    summaryRequest.current = controller;
+    setError('');
+    setNeedsSignIn(false);
+    setDetailsError('');
+    setSelectedPeriod(null);
+    setTransactions([]);
+    if (fromDate && toDate && fromDate > toDate) {
+      setError('The start date must be on or before the end date.');
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       let url = `${BASE_URL}api/getRevenueExpenseslist?type=${filterType}`;
-      if (fromDate && toDate) url += `&from=${fromDate}&to=${toDate}`;
+      if (fromDate) url += `&from=${fromDate}`;
+      if (toDate) url += `&to=${toDate}`;
 
-      const res = await axios.get(url);
+      const res = await axios.get(url, { withCredentials: true, signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (!Array.isArray(res.data)) throw new Error('The report returned an invalid response.');
       if (res.data) {
         // Calculate profit for each row
         const withProfit = res.data.map(item => ({
@@ -40,30 +63,42 @@ const RevenueExpensesList = () => {
         setTransactions([]);
       }
     } catch (error) {
-      console.error("Error fetching summary:", error);
+      if (!controller.signal.aborted) {
+        setData([]);
+        setNeedsSignIn(error.response?.status === 401);
+        setError(error.response?.status === 401 ? 'Your session has expired. Sign in again to load your revenue and expense report.' : error.response?.data?.message || error.message || 'Revenue and expense information could not be loaded.');
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   };
 
   // Fetch transactions for a specific period
-  const fetchTransactions = async (period) => {
+  const fetchTransactions = async (period, currency) => {
+    detailsRequest.current?.abort();
+    const controller = new AbortController();
+    detailsRequest.current = controller;
+    setDetailsError('');
     try {
-      let url = `${BASE_URL}api/getRevenueExpenseslist?type=details&period=${period}`;
-      if (fromDate && toDate) url += `&from=${fromDate}&to=${toDate}`;
+      let url = `${BASE_URL}api/getRevenueExpenseslist?type=details&group_by=${filterType}&period=${encodeURIComponent(period)}`;
+      if (currency) url += `&currency=${encodeURIComponent(currency)}`;
+      if (fromDate) url += `&from=${fromDate}`;
+      if (toDate) url += `&to=${toDate}`;
 
-      const res = await axios.get(url);
+      const res = await axios.get(url, { withCredentials: true, signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (!Array.isArray(res.data)) throw new Error('The transaction details returned an invalid response.');
       if (res.data) {
         // Calculate profit for each transaction
         const withProfit = res.data.map(t => ({
           ...t,
           profit: (Number(t.income) || 0) - (Number(t.expense) || 0)
         }));
-        setSelectedPeriod(period);
+        setSelectedPeriod(`${period}${currency ? ` · ${currency}` : ''}`);
         setTransactions(withProfit);
       }
     } catch (error) {
-      console.error("Error fetching transactions:", error);
+      if (!controller.signal.aborted) setDetailsError(error.response?.data?.message || error.message || 'Transaction details could not be loaded.');
     }
   };
 
@@ -72,15 +107,22 @@ const RevenueExpensesList = () => {
   const currentData = data.slice(offset, offset + itemsPerPage);
 
   // Calculate totals for summary table
-  const totalRevenue = data.reduce((sum, row) => sum + Number(row.revenue || 0), 0);
-  const totalExpenses = data.reduce((sum, row) => sum + Number(row.expenses || 0), 0);
-  const totalProfit = data.reduce((sum, row) => sum + Number(row.profit || 0), 0);
-  const totalOrders = data.reduce((sum, row) => sum + Number(row.total_orders || 0), 0);
+  const currencyTotals = Object.values(data.reduce((totals, row) => {
+    const currency = row.currency || 'Unspecified';
+    const total = totals[currency] || { currency, revenue: 0, expenses: 0, profit: 0, orders: 0 };
+    total.revenue += Number(row.revenue || 0);
+    total.expenses += Number(row.expenses || 0);
+    total.profit += Number(row.profit || 0);
+    total.orders += Number(row.total_orders || 0);
+    totals[currency] = total;
+    return totals;
+  }, {}));
 
   return (
     <div className="content-wrapper" style={{ minHeight: 440 }}>
       <section className="content-header">
         <h1>Reports <small>Revenue & Expenses</small></h1>
+        <p>Active orders in your authorized accounts. Revenue uses gross order amounts; expenses use recorded commissions and additional charges.</p>
       </section>
 
       <section className="content">
@@ -91,8 +133,8 @@ const RevenueExpensesList = () => {
             <div className="box" style={{ padding: '15px', marginBottom: '15px' }}>
               <div className="row">
                 <div className="col-md-3">
-                  <label>View By:</label>
-                  <select className="form-control" value={filterType} onChange={e => setFilterType(e.target.value)}>
+                  <label htmlFor="revenue-report-period">View By:</label>
+                  <select id="revenue-report-period" className="form-control" value={filterType} onChange={e => setFilterType(e.target.value)}>
                     <option value="daily">Daily</option>
                     <option value="weekly">Weekly</option>
                     <option value="monthly">Monthly</option>
@@ -101,12 +143,12 @@ const RevenueExpensesList = () => {
                   </select>
                 </div>
                 <div className="col-md-3">
-                  <label>From:</label>
-                  <input type="date" className="form-control" value={fromDate} onChange={e => setFromDate(e.target.value)} />
+                  <label htmlFor="revenue-report-from">From:</label>
+                  <input id="revenue-report-from" type="date" className="form-control" value={fromDate} onChange={e => setFromDate(e.target.value)} />
                 </div>
                 <div className="col-md-3">
-                  <label>To:</label>
-                  <input type="date" className="form-control" value={toDate} onChange={e => setToDate(e.target.value)} />
+                  <label htmlFor="revenue-report-to">To:</label>
+                  <input id="revenue-report-to" type="date" className="form-control" value={toDate} onChange={e => setToDate(e.target.value)} />
                 </div>
                 <div className="col-md-3" style={{ display: 'flex', alignItems: 'flex-end' }}>
                   <button className="btn btn-primary" onClick={fetchSummary}>Apply</button>
@@ -119,7 +161,7 @@ const RevenueExpensesList = () => {
               <div className="box-body">
                 {loading ? (
                   <div className="text-center"><h4>Loading...</h4></div>
-                ) : (
+                ) : error ? <div className="alert alert-danger" role="alert">{error} {needsSignIn ? <a href="/admin-login">Sign in</a> : 'Use Apply to retry.'}</div> : (
                   <>
                     <table className="table table-bordered table-striped dataTable no-footer">
                       <thead>
@@ -132,9 +174,10 @@ const RevenueExpensesList = () => {
                         </tr>
                       </thead>
                       <tbody>
+                        {currentData.length === 0 && <tr><td colSpan="5">No active orders were found for these dates and accounts.</td></tr>}
                         {currentData.map((item, i) => (
-                          <tr key={i} style={{ cursor: 'pointer' }} onClick={() => fetchTransactions(item.period)}>
-                            <td><b>{item.period}</b></td>
+                          <tr key={i}>
+                            <td><button type="button" className="btn btn-link" onClick={() => fetchTransactions(item.period, item.currency)}>{item.period} · {item.currency || 'Unspecified'}</button></td>
                             <td>${item.revenue}</td>
                             <td>${item.expenses}</td>
                             <td style={{ color: item.profit >= 0 ? 'green' : 'red' }}>${item.profit}</td>
@@ -143,13 +186,13 @@ const RevenueExpensesList = () => {
                         ))}
 
                         {/* TOTAL ROW */}
-                        <tr style={{ backgroundColor: '#e6f7ff', fontWeight: 'bold' }}>
-                          <td>Overall Total</td>
-                          <td>${totalRevenue.toFixed(2)}</td>
-                          <td>${totalExpenses.toFixed(2)}</td>
-                          <td style={{ color: totalProfit >= 0 ? 'green' : 'red' }}>${totalProfit.toFixed(2)}</td>
-                          <td>{totalOrders}</td>
-                        </tr>
+                        {currencyTotals.map(total => <tr key={total.currency} style={{ backgroundColor: '#e6f7ff', fontWeight: 'bold' }}>
+                          <td>Overall total · {total.currency}</td>
+                          <td>${total.revenue.toFixed(2)}</td>
+                          <td>${total.expenses.toFixed(2)}</td>
+                          <td style={{ color: total.profit >= 0 ? 'green' : 'red' }}>${total.profit.toFixed(2)}</td>
+                          <td>{total.orders}</td>
+                        </tr>)}
                       </tbody>
                     </table>
 
@@ -157,7 +200,7 @@ const RevenueExpensesList = () => {
                     <div className="row">
                       <div className="col-sm-5">
                         <div className="dataTables_info">
-                          Showing {offset + 1} to {offset + currentData.length} of {data.length} entries
+                          Showing {data.length ? offset + 1 : 0} to {offset + currentData.length} of {data.length} entries
                         </div>
                       </div>
                       <div className="col-sm-7">
@@ -180,6 +223,7 @@ const RevenueExpensesList = () => {
             </div>
 
             {/* TRANSACTIONS DRILLDOWN */}
+            {detailsError && <div className="alert alert-danger" role="alert">{detailsError}</div>}
             {selectedPeriod && (
               <div className="box">
                 <div className="box-header">
@@ -205,7 +249,7 @@ const RevenueExpensesList = () => {
                           <tr key={i}>
                             <td>{t.createdat}</td>
                             <td>{t.order_number}</td>
-                            <td>{t.driver_name}</td>
+                            <td>{t.driver_name || 'Unavailable'}</td>
                             <td>{t.customer_name}</td>
                             <td style={{ color: 'green' }}>${t.income}</td>
                             <td style={{ color: 'red' }}>${t.expense}</td>

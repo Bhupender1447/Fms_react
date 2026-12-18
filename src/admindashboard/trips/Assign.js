@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
 import TripRouteMapPanel from "./TripRouteMapPanel";
+import { DeadheadSummary, DeadheadOptions } from './DeadheadMileage';
 import {
   Alert,
   Badge,
@@ -107,6 +108,8 @@ export default function Assigntrip() {
   const [allowConflictOverride, setAllowConflictOverride] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showMapPreview, setShowMapPreview] = useState(true);
+  const [deadheadOptions, setDeadheadOptions] = useState({});
+  const [deadheadRecord, setDeadheadRecord] = useState({});
 
   const [tripData, setTripData] = useState(null);
   const [stops, setStops] = useState([]);
@@ -158,6 +161,7 @@ export default function Assigntrip() {
       setCarriers(Array.isArray(payload.carriers) ? payload.carriers : []);
 
       const current = payload.current_assignment || {};
+      setDeadheadOptions(payload.deadhead_options || {});
       setFormData({
         trucks: current.truck_id || "",
         truckunitnumber: current.truckunitnumber || payload.product_data.truckunitnumber || "",
@@ -185,6 +189,27 @@ export default function Assigntrip() {
   useEffect(() => {
     loadAssignmentData();
   }, [loadAssignmentData]);
+
+  const deadheadRequest = JSON.stringify({ trucks: formData.trucks, trailors: formData.trailors, drivers: formData.drivers, deadhead: deadheadOptions });
+  useEffect(() => {
+    const selection = JSON.parse(deadheadRequest);
+    if (!selection.drivers || !selection.trucks || loading) { setDeadheadRecord({}); return undefined; }
+    const controller = new AbortController();
+    setDeadheadRecord({ loading: true });
+    const timer = setTimeout(async () => {
+      try {
+        const response = await axios.post(`${BASE_URL}api/tripassign/${encodeURIComponent(id)}/1`, selection, {
+          withCredentials: true, signal: controller.signal,
+          params: { ...(/^\d+$/.test(String(id)) ? { source: 'trip' } : {}), deadhead_preview: 1 },
+        });
+        if (!controller.signal.aborted) setDeadheadRecord(response.data?.status
+          ? { data: response.data.deadhead } : { error: response.data?.message || 'Deadhead estimate unavailable.' });
+      } catch (error) {
+        if (!controller.signal.aborted) setDeadheadRecord({ error: error.response?.data?.message || 'Deadhead estimate unavailable.' });
+      }
+    }, 500);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [deadheadRequest, id, loading]);
 
   const selectedTruck = useMemo(
     () => trucks.find((t) => String(t.id) === String(formData.trucks)) || null,
@@ -247,6 +272,7 @@ export default function Assigntrip() {
     setAllowConflictOverride(false);
 
     if (name === "trucks") {
+      setDeadheadOptions(previous => ({ ...previous, profile: null }));
       const matched = trucks.find((t) => String(t.id) === String(value));
       setFormData((prev) => ({
         ...prev,
@@ -256,6 +282,8 @@ export default function Assigntrip() {
       return;
     }
 
+    if (name === 'trailors') setDeadheadOptions(previous => ({ ...previous, profile: null }));
+    if (name === 'drivers') setDeadheadOptions(previous => ({ ...previous, manual_origin: '', carrying_shipment: false }));
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
@@ -280,6 +308,7 @@ export default function Assigntrip() {
       const suffix = /^\d+$/.test(String(id || "")) ? "?source=trip" : "";
       const payloadToSend = {
         ...formData,
+        deadhead: deadheadOptions,
         confirm_conflict: allowConflictOverride ? 1 : 0,
       };
       const response = await axios.post(
@@ -484,6 +513,8 @@ export default function Assigntrip() {
             <Card style={{ padding: "20px" }}>
               <form onSubmit={handleSubmit}>
                 <div style={{ display: "grid", gap: "16px" }}>
+                  <DeadheadSummary {...deadheadRecord} />
+                  <DeadheadOptions value={deadheadOptions} onChange={setDeadheadOptions} />
                   <div
                     style={{
                       display: "grid",

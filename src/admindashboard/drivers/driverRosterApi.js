@@ -4,6 +4,14 @@ import { BASE_URL } from '../../config';
 const profileFields = ['id', 'fname', 'lname', 'employeecode', 'phone', 'email', 'address1', 'address2', 'city', 'state', 'zip', 'country', 'hiredate', 'termdate', 'active', 'status', 'account_id', 'record_version', 'login_user_id'];
 const withheld = () => new Error('Driver ownership is not verified. The roster is withheld because the server response could not be verified.');
 
+function readPerformance(value) {
+  const fields = ['assigned', 'completed', 'in_progress', 'paused', 'active'];
+  if (!value || value.scope !== 'current_assignee_all_time' || !Number.isFinite(Date.parse(value.as_of))
+    || fields.some(field => !Number.isInteger(value[field]) || value[field] < 0)
+    || fields.slice(1).reduce((sum, field) => sum + value[field], 0) > value.assigned) return null;
+  return value;
+}
+
 // Load all bounded pages before publishing a roster; never combine accounts or
 // expose a partial page as the fleet total. Sensitive fields/media stay absent.
 export async function loadDriverRoster(signal, requestedAccountId) {
@@ -35,7 +43,7 @@ export async function loadDriverRoster(signal, requestedAccountId) {
     for (const driver of data.drivers) {
       if (!driver || !/^\d+$/.test(String(driver.id)) || String(driver.account_id) !== accountId || seen.has(String(driver.id))) throw withheld();
       seen.add(String(driver.id));
-      drivers.push(Object.fromEntries(profileFields.map(field => [field, driver[field]])));
+      drivers.push({ ...Object.fromEntries(profileFields.map(field => [field, driver[field]])), performance: readPerformance(driver.performance) });
     }
     if (drivers.length === total) return { accountId, drivers, permissions, accounts };
     if (!data.drivers.length || drivers.length > total) throw withheld();

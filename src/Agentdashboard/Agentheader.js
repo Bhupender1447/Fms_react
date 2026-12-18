@@ -2,6 +2,7 @@ import React, { useEffect } from 'react'
 import Sidebar from './Sidebar'
 import AdminLayout from '../AdminLayout';
 import { Link } from 'react-router-dom';
+import WorkspaceTools from '../design-system/WorkspaceTools';
 
 const Agentheader = () => {
   useEffect(() => {
@@ -49,6 +50,7 @@ const Agentheader = () => {
     >
       <span className="sr-only">Toggle navigation</span>
     </Link>
+  <WorkspaceTools role="agent" />
   </nav>
 </header>
 

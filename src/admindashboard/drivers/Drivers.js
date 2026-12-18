@@ -60,7 +60,7 @@ export function DriverCommandCenter({ drivers = null, loading = false, error = '
       const idKey = String(driver.id);
       if (seen.has(idKey)) return;
       seen.add(idKey);
-      merged.push(updates[idKey] || driver);
+      merged.push(updates[idKey] ? { ...driver, ...updates[idKey], performance: driver.performance } : driver);
     });
     return merged;
   }, [hasData, createdDrivers, drivers, updates]);
@@ -75,6 +75,14 @@ export function DriverCommandCenter({ drivers = null, loading = false, error = '
   const currentPage = Math.min(page, pages - 1);
   const visible = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
   const selected = fleet.find(driver => String(driver.id) === selectedId);
+  const measuredDrivers = fleet.filter(driver => driver.performance);
+  const measuredLogins = [...new Map(measuredDrivers.map(driver => [String(driver.login_user_id), driver.performance])).values()];
+  const tripTotals = measuredLogins.reduce((total, metrics) => ({
+    assigned: total.assigned + metrics.assigned,
+    completed: total.completed + metrics.completed,
+    open: total.open + metrics.active + metrics.in_progress + metrics.paused,
+    paused: total.paused + metrics.paused,
+  }), { assigned: 0, completed: 0, open: 0, paused: 0 });
   const alerts = fleet.map(driver => permissions.view_compliance === true ? dateAttention(driver) : null);
   const knownAlerts = alerts.filter(value => value === true).length;
   const attentionValue = !hasData ? 'Unavailable' : alerts.every(value => value !== null) ? String(knownAlerts) : `${knownAlerts} known`;
@@ -283,6 +291,17 @@ export function DriverCommandCenter({ drivers = null, loading = false, error = '
       ].map(([label, value, help]) => <div className="dcc-stat" key={label} aria-label={label}><span>{label}</span><strong>{value}</strong><small>{help}</small></div>)}
     </section>
     {error && <Alert tone="danger" title="Driver data unavailable">{error}</Alert>}
+    {hasData && <section className="dcc-performance" aria-label="Fleet trip performance">
+      <div className="dcc-performance-heading"><h2>Performance overview</h2><span>{measuredDrivers.length} of {fleet.length} drivers with trip data</span></div>
+      <div className="dcc-performance-grid">
+        {[
+          ['Assigned trips', tripTotals.assigned], ['Completed trips', tripTotals.completed],
+          ['Open trips', tripTotals.open], ['Paused trips', tripTotals.paused],
+          ['Completion share', tripTotals.assigned ? `${Math.round(tripTotals.completed / tripTotals.assigned * 100)}%` : 'No trips yet'],
+        ].map(([label, value]) => <div key={label}><span>{label}</span><strong>{measuredLogins.length ? value : 'Unavailable'}</strong></div>)}
+      </div>
+      <p>All saved trips for linked logins in this account. Each login is counted once. Open trips are included in completion share. Select a driver for their breakdown.</p>
+    </section>}
     {preference.warning && <Alert tone="warning" title="View preference">{preference.warning}</Alert>}
     <section className="dcc-workspace" aria-labelledby="dcc-roster-title">
       <div className="dcc-roster-heading"><div><p className="dcc-eyebrow">The driver workspace</p><h2 id="dcc-roster-title">People behind every move</h2></div><div className="dcc-views" role="group" aria-label="Driver view">

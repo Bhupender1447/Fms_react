@@ -16,6 +16,7 @@ const WebsiteLayout = ({ children }) => {
       "/websitecss/responsiv-481-767.css",
       "/websitecss/responsive-768-1020.css",
       `${process.env.PUBLIC_URL}/css/isovia-brand.css`,
+      `${process.env.PUBLIC_URL}/css/isovia-experience.css`,
     ];
 
     const releaseStyles = acquireStylesheets(cssLinks, 'public');

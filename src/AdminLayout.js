@@ -24,6 +24,7 @@ const AdminLayout = ({ children }) => {
       "http://www.shieldui.com/shared/components/latest/css/light/all.min.css",
       `${process.env.PUBLIC_URL}/css/admin-modern.css`,
       `${process.env.PUBLIC_URL}/css/isovia-brand.css`,
+      `${process.env.PUBLIC_URL}/css/isovia-experience.css`,
     ];
 
     const releaseStyles = acquireStylesheets(cssLinks, 'operational');

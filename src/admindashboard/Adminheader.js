@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import AdminLayout from '../AdminLayout';
 import FloatingCommunications from './communications/FloatingCommunications';
 import IsoviaHologram from '../components/IsoviaHologram';
+import WorkspaceTools from '../design-system/WorkspaceTools';
 
 const Adminheader = () => {
   // useEffect(() => {
@@ -50,6 +51,7 @@ const Adminheader = () => {
     >
       <span className="sr-only">Toggle navigation</span>
     </Link>
+  <WorkspaceTools />
   </nav>
 </header>
 

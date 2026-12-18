@@ -1,0 +1,16 @@
+.deadhead-mileage { padding: 18px; border: 1px solid #e3d7df; border-radius: 12px; background: #fcf9fc; margin: 16px 0; color: #302535; }
+.deadhead-mileage header { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.deadhead-mileage h3 { font-size:17px; margin:0 0 10px; }
+.deadhead-mileage header span, .deadhead-mileage small { color:#746273; font-size:12px; }
+.deadhead-mileage > small { display:block; margin-top:10px; }
+.deadhead-mileage dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:12px; margin:14px 0; }
+.deadhead-mileage dl div { background:white; border:1px solid #ede5ed; border-radius:8px; padding:12px; }
+.deadhead-mileage dt { font-size:12px; color:#746273; }
+.deadhead-mileage dd { font-size:18px; font-weight:650; margin:6px 0 0; }
+.deadhead-options { display:grid; gap:14px; margin:0 0 18px; }
+.deadhead-options label { display:grid; gap:6px; font-size:13px; font-weight:500; }
+.deadhead-options input:not([type=checkbox]) { width:100%; min-width:0; border:1px solid #d9ccd6; border-radius:7px; padding:10px; color:#302535; background:white; }
+.deadhead-options .deadhead-check { display:flex; align-items:center; gap:8px; }
+.deadhead-options input[type=checkbox] { margin:0; }
+.deadhead-profile { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:12px 0; }
+.deadhead-options summary { cursor:pointer; color:#710d2d; font-weight:600; }

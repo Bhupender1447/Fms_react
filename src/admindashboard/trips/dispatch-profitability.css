@@ -1,0 +1,27 @@
+.trip-profit-panel { padding: 24px; border-top: 1px solid #e1d9db; background: #faf5f7; }
+.trip-profit-panel header, .dispatch-profit-dock header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+.trip-profit-panel h3 { margin: 0; font-size: 20px; }
+.trip-profit-panel p, .dispatch-profit-dock p { font-size: 12px; line-height: 1.5; color: #66535d; margin: 6px 0; }
+.trip-profit-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 16px; margin: 16px 0; }
+.trip-profit-metrics dt { font-size: 12px; color: #66535d; font-weight: 500; }
+.trip-profit-metrics dd { margin: 6px 0 0; font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.trip-profit-panel summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
+.trip-profit-source-notice { padding: 12px; border: 1px solid #e4c88f; border-radius: 8px; background: #fff8e9; }
+.trip-profit-panel > .card > .card-header { display: flex; flex-wrap: wrap; gap: 12px; padding: 16px; }
+.trip-profit-panel > .card > .card-body { padding: 16px; }
+.trip-profit-panel .row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.trip-profit-panel .row > [class*="col-"] { width: auto; max-width: none; padding: 0; }
+.trip-profit-panel label { display: block; margin-bottom: 6px; }
+.trip-profit-panel input, .trip-profit-panel select { width: 100%; min-height: 38px; }
+.trip-profit-panel .table-responsive table, .trip-profit-panel .table-responsive tbody { display: block; }
+.trip-profit-panel .table-responsive tr { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+.trip-profit-panel .table-responsive td { overflow-wrap: anywhere; }
+@media (min-width: 1200px) { .trip-map-analysis > .box { position: sticky; top: 95px; align-self: start; max-height: calc(100dvh - 180px); overflow: auto; } }
+.dispatch-profit-dock { position: fixed; bottom: 0; left: 230px; right: 0; z-index: 1000; background: #fff; border-top: 2px solid #722f4b; box-shadow: 0 -8px 32px rgb(35 13 24 / 12%); padding: 16px 24px; max-height: 32dvh; overflow: auto; }
+.dispatch-profit-board { padding-bottom: 36dvh; }
+body:has(.dispatch-profit-board) .ifm-comms-floating { bottom: calc(32dvh + 24px); }
+.dispatch-profit-totals { display: flex; gap: 24px; flex-wrap: wrap; }
+.dispatch-profit-currency { flex: 1 1 480px; }
+.dispatch-profit-currency .trip-profit-metrics { margin: 8px 0 0; }
+.sidebar-collapse .dispatch-profit-dock { left: 50px; }
+@media (max-width: 767px) { .dispatch-profit-dock, .sidebar-collapse .dispatch-profit-dock { left: 0; padding: 12px; } .trip-profit-panel { padding: 16px; } }

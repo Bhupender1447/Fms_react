@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FiPhone, FiX } from 'react-icons/fi';
 import { Alert, Button, Input } from '../../design-system/components';
 import { DriverAvatar } from './DriverCard';
+import DriverPerformance from './DriverPerformance';
 import { contactDraft, contactFields, dateLabel, driverName, driverStatusLabel, validateContact } from './driverCommandData';
 
 const tabs = ['Overview', 'Licence & Compliance', 'Assignments', 'HOS & ELD', 'Documents', 'Safety & Performance'];
@@ -18,6 +19,7 @@ export default function DriverProfile({ driver, permissions, onClose, leaveGuard
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const heading = useRef(null);
+  const dialog = useRef(null);
   const tabRefs = useRef([]);
   const mounted = useRef(true);
   const saveGate = useRef(false);
@@ -28,7 +30,19 @@ export default function DriverProfile({ driver, permissions, onClose, leaveGuard
   const canViewLicence = compliance && permissions.view_licence_number === true;
   const phone = typeof driver.phone === 'string' && /^\+?[\d\s().-]+$/.test(driver.phone) && /\d/.test(driver.phone) ? driver.phone.replace(/[^\d+]/g, '') : null;
 
-  useEffect(() => { heading.current?.focus(); mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    const modal = dialog.current;
+    const previousOverflow = document.body.style.overflow;
+    modal.showModal();
+    document.body.style.overflow = 'hidden';
+    heading.current?.focus();
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      modal.close();
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
   useEffect(() => {
     leaveGuard.current = () => !saving && (!dirty || window.confirm('Discard unsaved driver profile changes?'));
     const beforeUnload = event => { if (dirty || saving) { event.preventDefault(); event.returnValue = ''; } };
@@ -107,7 +121,12 @@ export default function DriverProfile({ driver, permissions, onClose, leaveGuard
     }
   };
 
-  return <section className="dcc-profile" id={`dcc-profile-${driver.id}`} aria-labelledby={`dcc-profile-title-${driver.id}`}>
+  return <dialog ref={dialog} className="dcc-profile-dialog" aria-labelledby={`dcc-profile-title-${driver.id}`} onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => {
+    if (event.target !== event.currentTarget) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
+  }}>
+    <section className="dcc-profile" id={`dcc-profile-${driver.id}`} aria-labelledby={`dcc-profile-title-${driver.id}`}>
     <div className="dcc-profile-header"><DriverAvatar driver={driver} /><div><p className="dcc-eyebrow">Expanded driver workspace / ID {driver.id}</p><h2 ref={heading} tabIndex={-1} id={`dcc-profile-title-${driver.id}`}>{name} <span className="dcc-sr-only">profile</span></h2><p>Status: {currentStatus}</p></div><Button variant="secondary" aria-label="Close profile" disabled={saving} onClick={onClose}><FiX aria-hidden="true" /></Button></div>
     <div className="dcc-profile-actions">
       <Button disabled={!canEdit || editing} title={!canEdit ? 'Verified driver edit permission and an authorized save adapter are required.' : undefined} onClick={() => { setDraft(contactDraft(driver)); setEditing(true); setError(''); setMessage(''); }}>Edit Profile</Button>
@@ -126,7 +145,7 @@ export default function DriverProfile({ driver, permissions, onClose, leaveGuard
       <div className="dcc-edit-fields">{contactFields.map(([field, label, max]) => <Input id={`dcc-edit-${field}`} key={field} label={label} type={field === 'email' ? 'email' : field === 'phone' ? 'tel' : 'text'} required={field === 'fname'} maxLength={max} value={draft[field]} disabled={saving} error={errors[field]} onChange={event => setDraft(current => ({ ...current, [field]: event.target.value }))} />)}</div>
       <div className="dcc-edit-actions"><Button type="submit" disabled={saving || !canEdit}>{saving ? 'Saving and refreshing...' : 'Save Changes'}</Button><Button variant="secondary" disabled={saving} onClick={cancel}>Cancel</Button><span role="status">{dirty ? 'Unsaved changes' : 'No unsaved changes'}</span></div>
     </form> : <div className="dcc-tab-panel" id={`dcc-panel-${driver.id}`} role="tabpanel" aria-labelledby={`dcc-tab-${driver.id}-${tab}`} tabIndex={0}>
-      {tab === 0 && <><h3>At a glance</h3><Facts values={[
+      {tab === 0 && <><DriverPerformance driver={driver} /><h3>At a glance</h3><Facts values={[
         ['Driver ID', driver.id], ['Employee code', driver.employeecode], ['Phone', driver.phone], ['Email', driver.email],
         ['Address', [driver.address1, driver.address2, driver.city, driver.state, driver.zip, driver.country].filter(Boolean).join(', ')],
         ['Hire date', dateLabel(driver.hiredate)], ['Termination date', dateLabel(driver.termdate)],
@@ -144,5 +163,6 @@ export default function DriverProfile({ driver, permissions, onClose, leaveGuard
       {tab === 4 && <><h3>Documents</h3><p>File access is unavailable until parent ownership and document permissions are verified. No personal document URLs are exposed.</p><Facts values={[['Licence expiration (recorded date)', compliance ? dateLabel(driver.expiarydate) : 'Restricted'], ['FAST expiration (recorded date)', compliance ? dateLabel(driver.fastexpdate) : 'Restricted'], ['Document verification', 'Not assessed']]} /><Button variant="secondary" disabled>Upload document</Button></>}
       {tab === 5 && <><h3>Safety & performance</h3><Facts values={[['Verified safety events', 'Unavailable'], ['Performance data', 'Unavailable']]} /><div className="dcc-future"><strong>Future SIS insights</strong><p>Unavailable. Assignment recommendations, availability predictions, HOS-aware suggestions and safety summaries are not implemented or enabled.</p></div></>}
     </div>}
-  </section>;
+    </section>
+  </dialog>;
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { FiX, FiArrowRight, FiTruck } from 'react-icons/fi';
+import DeadheadMileage from '../admindashboard/trips/DeadheadMileage';
 
 export default function TripDetailsDialog({ trip, controlsAvailable, onClose }) {
   const reference = useRef(null);
@@ -21,6 +22,7 @@ export default function TripDetailsDialog({ trip, controlsAvailable, onClose }) 
       <dl className="driver-dialog-facts">
         {[['Trip status', trip.status], ['Truck', trip.truckunitnumber || trip.truck_id], ['Trailer', trip.trailor_id], ['Equipment', trip.equipment]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || 'Not specified'}</dd></div>)}
       </dl>
+      <DeadheadMileage tripId={trip.trip_id || trip.tmsTriptId} />
       {trip.instructions && <section className="driver-dialog-instructions"><h3>Instructions</h3><p>{trip.instructions}</p></section>}
       <footer>{controlsAvailable ? <Link className="driver-button driver-button-primary" to={`/tripstatus/${encodeURIComponent(trip.trip_id)}`}>Open trip controls <FiArrowRight /></Link>
         : <p>Trip controls are currently unavailable. Your assignment details are available here.</p>}

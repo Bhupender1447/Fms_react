@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { BASE_URL } from '../config';
+import TripMapDialog from './trips/TripMapDialog';
+import SelectedTripProfitability from './trips/SelectedTripProfitability.jsx';
+import { profitabilityKey } from './trips/useTripProfitability';
 
 function cleanAddr(raw) {
   const s = String(raw || '').trim();
@@ -34,6 +37,12 @@ const DispatchBoard = () => {
   const [dateFilter, setDateFilter] = useState('');
   const [lastRefreshed, setLastRefreshed] = useState(null);
   const [page, setPage] = useState(1);
+  const [selectedTrips, setSelectedTrips] = useState([]);
+  const [mapTrip, setMapTrip] = useState(null);
+  const [profitabilityDrafts, setProfitabilityDrafts] = useState({});
+  const updateProfitabilityDraft = useCallback((key, draft) => {
+    setProfitabilityDrafts(current => ({ ...current, [key]: draft }));
+  }, []);
   const perPage = 15;
 
   const loadTrips = useCallback(async (quiet = false) => {
@@ -123,9 +132,11 @@ const DispatchBoard = () => {
   const pageCount = Math.max(1, Math.ceil(filtered.length / perPage));
   const safePage = Math.min(page, pageCount);
   const pageRows = filtered.slice((safePage - 1) * perPage, safePage * perPage);
+  const selected = [...new Map(trips.filter(trip => selectedTrips.includes(profitabilityKey(trip))).map(trip => [profitabilityKey(trip), trip])).values()];
+  const toggleTrip = trip => setSelectedTrips(current => current.includes(profitabilityKey(trip)) ? current.filter(key => key !== profitabilityKey(trip)) : [...current, profitabilityKey(trip)]);
 
   return (
-    <div className="content-wrapper" style={{ minHeight: '100vh', background: '#f8fafc' }}>
+    <div className="content-wrapper dispatch-profit-board" style={{ minHeight: '100vh', background: '#f8fafc' }}>
       <div className="container-fluid py-3">
         <div className="d-flex flex-wrap justify-content-between align-items-center mb-3" style={{ gap: 12 }}>
           <div>
@@ -236,7 +247,10 @@ const DispatchBoard = () => {
             <table className="table table-hover align-middle mb-0">
               <thead className="thead-light">
                 <tr>
-                  <th>Trip / Order</th>
+                  <th><input type="checkbox" aria-label="Select all trips on this page" checked={pageRows.length > 0 && pageRows.every(trip => selectedTrips.includes(profitabilityKey(trip)))} disabled={!pageRows.length} onChange={event => {
+                    const keys = pageRows.map(profitabilityKey);
+                    setSelectedTrips(current => event.target.checked ? [...new Set([...current, ...keys])] : current.filter(key => !keys.includes(key)));
+                  }} /> Trip / Order</th>
                   <th>Driver</th>
                   <th>Carrier & Truck</th>
                   <th>Pickup</th>
@@ -257,6 +271,7 @@ const DispatchBoard = () => {
                   return (
                     <tr key={`${row.tmsTriptId || row.id}-${idx}`}>
                       <td>
+                        <input type="checkbox" aria-label={`Select trip ${row.tmsTriptId || row.id}`} checked={selectedTrips.includes(profitabilityKey(row))} onChange={() => toggleTrip(row)} />{' '}
                         <div className="font-weight-bold">{row.tmsTriptId || `TRIP-${row.id}`}</div>
                         <div className="small text-muted">
                           {orderTargetId ? `Order #${orderTargetId}` : ''} {row.customer_orderno ? `· ${row.customer_orderno}` : ''}
@@ -309,6 +324,7 @@ const DispatchBoard = () => {
                       </td>
                       <td>
                         <div className="d-flex flex-wrap" style={{ gap: 6 }}>
+                          <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setMapTrip(row)}>Map &amp; profitability</button>
                           {orderTargetId && (
                             <Link to={`/assign/${orderTargetId}`} className="btn btn-sm btn-outline-primary">
                               {row.driver_name || row.carrier_name ? 'Reassign' : 'Assign'}
@@ -340,6 +356,8 @@ const DispatchBoard = () => {
           )}
         </div>
       </div>
+      <SelectedTripProfitability trips={selected} drafts={profitabilityDrafts} hiddenCount={selected.filter(trip => !filtered.some(row => profitabilityKey(row) === profitabilityKey(trip))).length} onClear={() => setSelectedTrips([])} />
+      {mapTrip && <TripMapDialog trip={mapTrip} trips={filtered} profitabilityDrafts={profitabilityDrafts} onEstimateChange={updateProfitabilityDraft} onSelect={setMapTrip} onClose={() => setMapTrip(null)} />}
     </div>
   );
 };
