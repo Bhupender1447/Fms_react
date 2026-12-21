@@ -11,6 +11,7 @@ import {
   PageHeader,
 } from "../../design-system/components";
 import TripProfitabilityCalculator from "./TripProfitabilityCalculator";
+import { DeadheadSummary } from './DeadheadMileage';
 
 const fmtMoney = (val, curr = "CAD") => {
   if (val === null || val === undefined) {
@@ -100,6 +101,7 @@ export default function TripReview() {
         </Card>
       ) : pnl ? (
         <div style={{ display: "grid", gap: "18px" }}>
+          {pnl.deadhead && <DeadheadSummary data={pnl.deadhead} />}
           {pnl.has_missing_data && (
             <Alert tone="warning" title="Incomplete Financial Data Identified (Not Treated as Verified $0)">
               Missing inputs: <strong>{(pnl.missing_fields || []).map((m) => m.label).join(" · ")}</strong>. Update Mileage Calculation, Fuel Expenses, Driver Payroll, or Order Rate to complete actual profitability.

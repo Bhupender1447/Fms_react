@@ -1,147 +1,46 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
+import { Link } from 'react-router-dom';
+import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import { BASE_URL } from '../../config';
-import {
-    PieChart, Pie, Cell, ResponsiveContainer,
-    BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend
-} from 'recharts';
+import { usePlanningContext, validDateKey } from '../planning/planningData';
+import { performanceRange } from './DriverPerformanceDetail';
+import { driverStatusLabel } from './driverCommandData';
+import './driver-command-center.css';
 
-const PerformanceDashboard = () => {
-    const [drivers, setDrivers] = useState([]);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        const fetchDrivers = async () => {
-            try {
-                const response = await axios.get(`${BASE_URL}api/fetchdriversProductData`);
-                setDrivers(Array.isArray(response.data) ? response.data : []);
-                setLoading(false);
-            } catch (error) {
-                console.error('Error fetching drivers:', error);
-                setLoading(false);
-            }
-        };
-        fetchDrivers();
-    }, []);
-
-    // Mock data for Safety Scores (Since backend doesn't provide it yet)
-    const safetyData = [
-        { name: 'Safe', value: 85, color: '#4CAF50' },
-        { name: 'Warning', value: 10, color: '#FFC107' },
-        { name: 'Critical', value: 5, color: '#F44336' },
-    ];
-
-    const complianceData = [
-        { month: 'Jan', violations: 4, compliance: 96 },
-        { month: 'Feb', violations: 7, compliance: 93 },
-        { month: 'Mar', violations: 2, compliance: 98 },
-        { month: 'Apr', violations: 5, compliance: 95 },
-    ];
-
-    if (loading) return <div className="text-center p-5">Loading Dashboard...</div>;
-
-    return (
-        <div className="content-wrapper p-4">
-            <h2 className="mb-4 fw-bold">Driver Performance & Safety Dashboard</h2>
-
-            <div className="row g-4">
-                {/* Safety Score Gauge */}
-                <div className="col-md-4">
-                    <div className="card shadow-sm border-0 h-100 p-3" style={{ borderRadius: '15px' }}>
-                        <h5 className="fw-bold mb-3">Overall Safety Score</h5>
-                        <div style={{ height: '250px' }}>
-                            <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                    <Pie
-                                        data={safetyData}
-                                        cx="50%"
-                                        cy="50%"
-                                        innerRadius={60}
-                                        outerRadius={80}
-                                        paddingAngle={5}
-                                        dataKey="value"
-                                    >
-                                        {safetyData.map((entry, index) => (
-                                            <Cell key={`cell-${index}`} fill={entry.color} />
-                                        ))}
-                                    </Pie>
-                                    <Tooltip />
-                                </PieChart>
-                            </ResponsiveContainer>
-                            <div className="text-center mt-2">
-                                <h2 className="fw-bold text-success">85%</h2>
-                                <span className="text-muted">Fleet Average</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Compliance Trend */}
-                <div className="col-md-8">
-                    <div className="card shadow-sm border-0 h-100 p-3" style={{ borderRadius: '15px' }}>
-                        <h5 className="fw-bold mb-3">Compliance & Violation Trend</h5>
-                        <div style={{ height: '300px' }}>
-                            <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={complianceData}>
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                    <XAxis dataKey="month" />
-                                    <YAxis />
-                                    <Tooltip
-                                        contentStyle={{ borderRadius: '10px', border: 'none', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}
-                                    />
-                                    <Legend />
-                                    <Bar dataKey="compliance" fill="#5563DE" radius={[4, 4, 0, 0]} name="Compliance %" />
-                                    <Bar dataKey="violations" fill="#F44336" radius={[4, 4, 0, 0]} name="Violations" />
-                                </BarChart>
-                            </ResponsiveContainer>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Top Performers Table */}
-                <div className="col-md-12">
-                    <div className="card shadow-sm border-0 p-3" style={{ borderRadius: '15px' }}>
-                        <h5 className="fw-bold mb-3">Driver Performance Rankings</h5>
-                        <div className="table-responsive">
-                            <table className="table table-hover align-middle">
-                                <thead className="table-light">
-                                    <tr>
-                                        <th>Driver Name</th>
-                                        <th>Safety Score</th>
-                                        <th>HOS Compliance</th>
-                                        <th>Documents</th>
-                                        <th>Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {drivers.slice(0, 10).map((driver, index) => (
-                                        <tr key={index}>
-                                            <td className="fw-semibold">{driver.fname} {driver.lname}</td>
-                                            <td>
-                                                <div className="progress" style={{ height: '10px', width: '100px' }}>
-                                                    <div
-                                                        className={`progress-bar ${index % 3 === 0 ? 'bg-success' : 'bg-warning'}`}
-                                                        style={{ width: `${95 - index * 5}%` }}
-                                                    ></div>
-                                                </div>
-                                            </td>
-                                            <td><span className="badge bg-success-subtle text-success">98%</span></td>
-                                            <td><span className="badge bg-info-subtle text-info">Valid</span></td>
-                                            <td>
-                                                <span className={`badge rounded-pill ${index % 4 === 0 ? 'bg-danger' : 'bg-success'}`}>
-                                                    {index % 4 === 0 ? 'Review Needed' : 'Active'}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    );
-};
-
-export default PerformanceDashboard;
+const colors = ['#39735b', '#5b8874', '#bb994c', '#b97a48', '#994b59', '#c4bac2'];
+export default function PerformanceDashboard() {
+  const context = usePlanningContext();
+  const [range, setRange] = useState(() => performanceRange('monthly'));
+  const [preset, setPreset] = useState('monthly'), [offset, setOffset] = useState(0), [refresh, setRefresh] = useState(0);
+  const [request, setRequest] = useState({ loading: false, data: null, error: '' });
+  const accountId = context.account?.account_id;
+  const valid = validDateKey(range.from) && validDateKey(range.to) && range.from <= range.to && (new Date(range.to + 'T00:00:00Z') - new Date(range.from + 'T00:00:00Z')) / 86400000 < 366;
+  const key = `${accountId}:${range.from}:${range.to}:${offset}`;
+  useEffect(() => { const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden') setRefresh(value => value + 1); }, 30000); const focus = () => setRefresh(value => value + 1); window.addEventListener('focus', focus); return () => { window.clearInterval(timer); window.removeEventListener('focus', focus); }; }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    setRequest(previous => previous.key === key ? { ...previous, loading: Boolean(accountId && valid), error: '' } : { key, loading: Boolean(accountId && valid), data: null, error: '' });
+    if (!accountId || !valid) return () => controller.abort();
+    axios.get(`${BASE_URL}api/driver-command/performance`, { withCredentials: true, signal: controller.signal, params: { account_id: accountId, ...range, limit: 50, offset } }).then(({ data }) => {
+      if (controller.signal.aborted) return;
+      if (data?.status !== 'success' || data.contract !== 'driver-performance-fleet.v1' || String(data.account_id) !== String(accountId) || data.period?.from !== range.from || data.period?.to !== range.to || !Array.isArray(data.drivers) || !Array.isArray(data.distribution) || !Array.isArray(data.compliance_history) || data.drivers.some(driver => String(driver.account_id) !== String(accountId))) throw new Error('Fleet performance response could not be verified.');
+      setRequest({ key, loading: false, data, error: '' });
+    }).catch(error => { if (!controller.signal.aborted) setRequest({ key, loading: false, data: null, error: error.response?.data?.message || error.message || 'Fleet performance could not be loaded.' }); });
+    return () => controller.abort();
+  }, [accountId, valid, range, offset, refresh, key]);
+  const data = request.key === key ? request.data : null;
+  const changeRange = next => { setRange(next); setOffset(0); };
+  return <main className="content-wrapper dcc dcc-fleet-performance">
+    <header className="dcc-header"><div><p className="dcc-eyebrow">IFM / Fleet intelligence</p><h1>Driver Performance & Safety Dashboard</h1><p>Every driver. Every measure. Evidence you can inspect.</p></div><div className="dcc-header-actions"><Link className="iso-button iso-button--secondary" to="/drivers">Driver Command Center</Link><button type="button" className="iso-button" onClick={() => setRefresh(value => value + 1)}>Refresh dashboard</button></div></header>
+    <div className="dcc-performance-filters"><label>Company<select value={accountId || ''} onChange={event => { context.setSelected(event.target.value); setOffset(0); }}><option value="">Select a company</option>{context.accounts.filter(a => a.permissions.trips).map(account => <option key={account.account_id} value={account.account_id}>{account.account_name}</option>)}</select></label><label>Period<select value={preset} onChange={event => { setPreset(event.target.value); if (event.target.value !== 'custom') changeRange(performanceRange(event.target.value)); }}>{['daily', 'weekly', 'monthly', 'quarterly', 'yearly', 'custom'].map(value => <option key={value} value={value}>{value === 'custom' ? 'Custom' : `${value[0].toUpperCase() + value.slice(1)}${value === 'daily' ? '' : ' to date'}`}</option>)}</select></label><label>From<input type="date" value={range.from} onChange={event => { setPreset('custom'); changeRange({ ...range, from: event.target.value }); }} /></label><label>To<input type="date" value={range.to} onChange={event => { setPreset('custom'); changeRange({ ...range, to: event.target.value }); }} /></label></div>
+    {!valid && <p role="alert">Choose a valid date range of at most 366 days.</p>}{(context.loading || request.loading) && <p role="status">Loading verified fleet performance…</p>}{(context.error || request.error) && <p role="alert">{context.error || request.error}</p>}
+    {!context.loading && !accountId && !context.error && <p>Select an authorized company to view its performance records.</p>}
+    {data && <><div className="dcc-performance-grid dcc-fleet-kpis">{[['Fleet drivers', data.summary.total_drivers], ['Verified login links', data.summary.linked_drivers], ['Drivers with reviewed scores', data.summary.scored_drivers], ['Fleet mean reviewed score', data.summary.average_score ?? 'Unavailable']].map(([label, value]) => <article key={label}><span>{label}</span><strong>{value}</strong></article>)}</div>
+      <div className="dcc-fleet-charts"><section className="dcc-performance"><div className="dcc-performance-heading"><h2>Safety Score Distribution</h2><span>Reviewed overall score classifications</span></div><p>The original safety overview remains here. Classification requires all configured evidence thresholds; unscored drivers remain visible as insufficient evidence.</p>{data.summary.scored_drivers > 0 ? <div style={{ height: 280 }}><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={data.distribution.filter(item => item.value > 0)} dataKey="value" nameKey="name" innerRadius={65} outerRadius={100} paddingAngle={3}>{data.distribution.filter(item => item.value > 0).map((item, index) => <Cell key={item.name} fill={colors[index % colors.length]} />)}</Pie><Tooltip /><Legend /></PieChart></ResponsiveContainer></div> : <div className="dcc-fleet-empty"><strong>No reviewed score yet</strong><p>{data.summary.total_drivers} drivers remain unscored until eligible evidence is recorded.</p></div>}<ul className="dcc-fleet-distribution">{data.distribution.map(item => <li key={item.name}><span>{item.name}</span><strong>{item.value}</strong></li>)}</ul></section>
+      <section className="dcc-performance"><div className="dcc-performance-heading"><h2>Compliance & HOS Trends</h2><span>Manager-reviewed category evidence</span></div><p>Monthly compliance category means use only drivers with sufficient reviewed samples. These are not ELD-verified compliance percentages or dispatch clearance.</p>{data.compliance_history.some(row => row.compliance !== null) ? <div style={{ height: 320 }}><ResponsiveContainer width="100%" height="100%"><BarChart data={data.compliance_history}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="month" /><YAxis domain={[0, 100]} /><Tooltip /><Legend /><Bar dataKey="compliance" name="Reviewed compliance score (%)" fill="#743047" radius={[5, 5, 0, 0]} /></BarChart></ResponsiveContainer></div> : <div className="dcc-fleet-empty"><strong>Insufficient reviewed compliance evidence</strong><p>The chart will show saved review results when its sample requirements are met.</p></div>}<div className="dcc-performance-table"><table><caption>Monthly evidence coverage</caption><thead><tr><th>Month</th><th>Reviewed drivers</th><th>Review score</th><th>Reviewed adverse HOS findings</th></tr></thead><tbody>{data.compliance_history.map(row => <tr key={row.month}><th scope="row">{row.month}</th><td>{row.reviewed_drivers}</td><td>{row.compliance === null ? 'Unavailable' : `${row.compliance}%`}</td><td>{row.reviewed_hos_findings ?? 'Unavailable'}</td></tr>)}</tbody></table></div></section></div>
+      <section className="dcc-performance"><div className="dcc-performance-heading"><h2>Driver Performance Rankings & Comparison</h2><span>Name order · individual evidence coverage</span></div><p>All existing comparison columns are retained. No automatic rank, licence validity or HOS clearance is inferred from incomplete records. Open a driver for their full metrics, reviewed outcomes, financial context and downloadable report.</p><div className="dcc-performance-table"><table><thead><tr><th>Driver Name</th><th>Safety Score</th><th>HOS Compliance</th><th>Documents</th><th>Status</th><th>Driver App GPS</th><th>Overall / coverage</th><th>Driver workspace</th></tr></thead><tbody>{data.drivers.map(driver => <tr key={driver.id}><th scope="row">{driver.name}</th><td>{driver.categories.safety.score === null ? 'Unavailable' : `${driver.categories.safety.score}% reviewed`}<small>{driver.categories.safety.samples} eligible samples</small></td><td>{driver.categories.compliance_hos.score === null ? 'Unavailable' : `${driver.categories.compliance_hos.score}% reviewed`}<small>ELD clearance not assessed</small></td><td>{driver.categories.documentation.score === null ? 'Unavailable' : `${driver.categories.documentation.score}% reviewed`}<small>Validity remains separately verified</small></td><td>{driverStatusLabel(driver)}{!driver.linked && <small>Login link unavailable</small>}</td><td>{(driver.driver_app?.status || 'NO_DATA').replace(/_/g, ' ').toLowerCase()}<small>{driver.driver_app?.last_observed_at ? new Date(driver.driver_app.last_observed_at).toLocaleString() : 'No fresh phone source'}</small></td><td>{driver.score ?? 'Not scored'}<small>{driver.coverage_percent}% coverage</small></td><td><Link className="iso-button iso-button--secondary" to={`/drivers?account_id=${encodeURIComponent(data.account_id)}&driver_id=${encodeURIComponent(driver.id)}`}>Open driver</Link></td></tr>)}</tbody></table></div>{data.drivers.length === 0 && <p>No driver records in this account.</p>}<nav className="dcc-pagination" aria-label="Fleet performance pages"><button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>Previous page</button><span>{Math.min(offset + 1, data.page.total)}–{Math.min(offset + data.drivers.length, data.page.total)} of {data.page.total}</span><button type="button" disabled={offset + data.drivers.length >= data.page.total} onClick={() => setOffset(offset + 50)}>Next page</button></nav></section>
+      <section className="dcc-performance"><h2>Data coverage & next connections</h2><div className="dcc-performance-categories">{Object.entries(data.source_readiness).map(([name, text]) => <div key={name}><strong>{name.replace(/_/g, ' ')}</strong><p>{text}</p></div>)}</div><p>{data.basis}</p><p className="dcc-performance-asof">Updated {new Date(data.as_of).toLocaleString()} · Policy {data.policy_version}</p></section>
+    </>}
+  </main>;
+}

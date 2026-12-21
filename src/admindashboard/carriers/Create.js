@@ -80,10 +80,10 @@ const Createcarriers = () => {
     }
     setIsLookingUp(true);
     try {
-      const res = await axios.get(`${BASE_URL}api/fmcsa_lookup?dot=${encodeURIComponent(dot)}`, {
+      const res = await axios.post(`${BASE_URL}api/carrier-center/lookup`, {type:'USDOT',number:dot}, {
         withCredentials: true,
       });
-      const d = res.data;
+      const d = res.data.data?.raw;
       if (d && d.legal_name) {
         setFormData((prev) => ({
           ...prev,

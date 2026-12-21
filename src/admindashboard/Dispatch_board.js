@@ -326,12 +326,12 @@ const DispatchBoard = () => {
                         <div className="d-flex flex-wrap" style={{ gap: 6 }}>
                           <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setMapTrip(row)}>Map &amp; profitability</button>
                           {orderTargetId && (
-                            <Link to={`/assign/${orderTargetId}`} className="btn btn-sm btn-outline-primary">
+                            <Link to={`/trips/assign/${encodeURIComponent(row.tmsTriptId || row.trip_row_id || orderTargetId)}`} className="btn btn-sm btn-outline-primary">
                               {row.driver_name || row.carrier_name ? 'Reassign' : 'Assign'}
                             </Link>
                           )}
                           {row.trip_row_id && (
-                            <Link to={`/tripedit/${row.trip_row_id}`} className="btn btn-sm btn-outline-secondary">
+                            <Link to={`/tripviewer/${encodeURIComponent(row.tmsTriptId || row.trip_row_id)}`} className="btn btn-sm btn-outline-secondary">
                               Trip Details
                             </Link>
                           )}
@@ -356,7 +356,7 @@ const DispatchBoard = () => {
           )}
         </div>
       </div>
-      <SelectedTripProfitability trips={selected} drafts={profitabilityDrafts} hiddenCount={selected.filter(trip => !filtered.some(row => profitabilityKey(row) === profitabilityKey(trip))).length} onClear={() => setSelectedTrips([])} />
+      <SelectedTripProfitability trips={selected} pageTrips={pageRows} drafts={profitabilityDrafts} hiddenCount={selected.filter(trip => !filtered.some(row => profitabilityKey(row) === profitabilityKey(trip))).length} onClear={() => setSelectedTrips([])} />
       {mapTrip && <TripMapDialog trip={mapTrip} trips={filtered} profitabilityDrafts={profitabilityDrafts} onEstimateChange={updateProfitabilityDraft} onSelect={setMapTrip} onClose={() => setMapTrip(null)} />}
     </div>
   );

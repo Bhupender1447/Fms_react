@@ -2,11 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BASE_URL } from '../config';
 import './sidebar.css';
+import { usePlanningContext } from './planning/planningData';
 
 export const sections = [
   { title: 'Workspace', items: [
     { label: 'Control Panel', icon: 'dashboard', to: '/admin' },
     { label: 'Email & Messaging', icon: 'envelope-o', to: '/workspace/email' },
+  ] },
+  { title: 'Planning', items: [
+    { label: 'Order Planner', icon: 'calendar', to: '/planning/orders', planningPermission: 'orders' },
+    { label: 'Trip Planner', icon: 'calendar-check-o', to: '/planning/trips', planningPermission: 'trips' },
   ] },
   { title: 'Dispatch & Operations', items: [
     { label: 'Dispatch Board', icon: 'tachometer', to: '/DispatchBoard' },
@@ -29,7 +34,7 @@ export const sections = [
   ] },
   { title: 'Fleet & Partners', items: [
     { label: 'Driver', icon: 'user', to: '/drivers', links: [
-      ['Driver Command Center', '/drivers'], ['Driver Listing', '/drivers/listing'],
+      ['Driver Command Center', '/drivers'], ['Driver Performance', '/drivers/performance'], ['Driver Listing', '/drivers/listing'],
       ['Driver Bulk Upload', '/driverbulkupload'], ['Driver pay list', '/driverpaylist'],
     ] },
     { label: 'Trucks', icon: 'truck', to: '/trucks', links: [
@@ -139,12 +144,14 @@ function SidebarItem({ item, pathname, search }) {
 }
 
 const Sidebar = () => {
+  const planning = usePlanningContext();
+  const visibleSections = sections.map(section => ({ ...section, items: section.items.filter(item => !item.planningPermission || planning.accounts.some(account => account.permissions[item.planningPermission])) })).filter(section => section.items.length);
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const [update, setUpdate] = useState(0);
   const [categoryDisclosure, setCategoryDisclosure] = useState(null);
   const routeKey = `${pathname}${search}`;
-  const activeCategory = sections.find(section => section.items.some(item => itemIsCurrent(item, pathname, search)))?.title;
+  const activeCategory = visibleSections.find(section => section.items.some(item => itemIsCurrent(item, pathname, search)))?.title;
   const openCategory = categoryDisclosure?.routeKey === routeKey ? categoryDisclosure.title : activeCategory;
   let loginData = null;
   try {
@@ -169,7 +176,7 @@ const Sidebar = () => {
     <section className="sidebar" style={{ height: 'auto' }}>
       <nav aria-label="IFM workspace navigation">
         <ul className="sidebar-menu">
-          {sections.map(section => {
+          {visibleSections.map(section => {
             const expanded = openCategory === section.title;
             const categoryId = `ifm-category-${section.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
             return <li key={section.title} className={`ifm-sidebar-category${activeCategory === section.title ? ' active' : ''}`}>

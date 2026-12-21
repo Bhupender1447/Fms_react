@@ -31,13 +31,13 @@ function storedView() {
 
 // Presentation callbacks are reserved for a future authorized adapter. There is
 // no demo fleet or save adapter in the live container below.
-export function DriverCommandCenter({ drivers = null, loading = false, error = '', onRefresh, permissions = {}, onSave, onCreateDriver, onToggleStatus, onReloadDriver, accountId, accountSelector }) {
+export function DriverCommandCenter({ drivers = null, loading = false, error = '', authenticationRequired = false, onRefresh, permissions = {}, onSave, onCreateDriver, onToggleStatus, onReloadDriver, accountId, accountSelector, initialDriverId = null }) {
   const [preference, setPreference] = useState(storedView);
   const [search, setSearch] = useState('');
   const [availability, setAvailability] = useState('all');
   const [assignment, setAssignment] = useState('all');
   const [page, setPage] = useState(0);
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(initialDriverId);
   const [updates, setUpdates] = useState({});
   const [createdDrivers, setCreatedDrivers] = useState([]);
   const [showAddDriver, setShowAddDriver] = useState(false);
@@ -290,7 +290,7 @@ export function DriverCommandCenter({ drivers = null, loading = false, error = '
         ['ELD/HOS coverage', 'Not connected', 'No verified provider coverage'],
       ].map(([label, value, help]) => <div className="dcc-stat" key={label} aria-label={label}><span>{label}</span><strong>{value}</strong><small>{help}</small></div>)}
     </section>
-    {error && <Alert tone="danger" title="Driver data unavailable">{error}</Alert>}
+    {error && <Alert tone="danger" title={authenticationRequired ? 'Sign in to view drivers' : 'Driver data unavailable'}>{authenticationRequired ? <><p>Your login session has ended. Sign in again to load your authorized driver roster.</p><a href="/admin-login?returnTo=%2Fdrivers">Sign in and return to Drivers</a></> : error}</Alert>}
     {hasData && <section className="dcc-performance" aria-label="Fleet trip performance">
       <div className="dcc-performance-heading"><h2>Performance overview</h2><span>{measuredDrivers.length} of {fleet.length} drivers with trip data</span></div>
       <div className="dcc-performance-grid">
@@ -329,7 +329,10 @@ export function DriverCommandCenter({ drivers = null, loading = false, error = '
 }
 
 export default function Drivers() {
-  const [selectedAccount, setSelectedAccount] = useState('');
+  const routeParameters=new URLSearchParams(window.location.search);
+  const requestedDriver=routeParameters.get('driver_id');
+  const initialDriverId=/^[1-9]\d*$/.test(requestedDriver || '')?requestedDriver:null;
+  const [selectedAccount, setSelectedAccount] = useState(()=>{const value=routeParameters.get('account_id');return /^[1-9]\d*$/.test(value || '')?value:'';});
   const [accounts, setAccounts] = useState([]);
   const [refresh, setRefresh] = useState(0);
   const [state, setState] = useState({ loading: true, error: '' });
@@ -346,7 +349,7 @@ export default function Drivers() {
     }).catch(error => {
       if (!controller.signal.aborted) {
         if (Array.isArray(error.response?.data?.authorized_accounts)) setAccounts(error.response.data.authorized_accounts);
-        setState({ loading: false, error: error.response?.data?.message || error.message || 'Could not verify access to driver records.' });
+        setState({ loading: false, authenticationRequired: error.response?.status === 401, error: error.response?.data?.message || error.message || 'Could not verify access to driver records.' });
       }
     });
     return () => controller.abort();
@@ -376,5 +379,5 @@ export default function Drivers() {
     return driver;
   };
   const accountSelector = accounts.length > 1 ? <Select label="Account workspace" disabled={state.loading} value={selectedAccount || state.accountId || ''} onChange={event => { activeRequest.current?.abort(); records.current = []; setState({ loading: true, error: '' }); setSelectedAccount(event.target.value); }}><option value="">Select an account</option>{accounts.map(account => <option key={account.account_id} value={account.account_id}>{account.account_name}</option>)}</Select> : null;
-  return <DriverCommandCenter key={state.accountId || 'locked'} accountSelector={accountSelector} accountId={state.accountId} drivers={state.drivers} permissions={state.permissions} onSave={save} onCreateDriver={createDriver} onToggleStatus={toggleStatus} onReloadDriver={reload} loading={state.loading} error={state.error} onRefresh={() => setRefresh(value => value + 1)} />;
+  return <DriverCommandCenter key={state.accountId || 'locked'} initialDriverId={initialDriverId} accountSelector={accountSelector} accountId={state.accountId} drivers={state.drivers} permissions={state.permissions} onSave={save} onCreateDriver={createDriver} onToggleStatus={toggleStatus} onReloadDriver={reload} loading={state.loading} error={state.error} authenticationRequired={state.authenticationRequired} onRefresh={() => setRefresh(value => value + 1)} />;
 }

@@ -88,6 +88,7 @@ const Updatecarriers = () => {
           return;
         }
         setFormData({
+          expected_version: d.version,
           name: d.name || "",
           company: d.company || "",
           legal: d.legal || "",

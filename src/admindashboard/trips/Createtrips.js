@@ -537,7 +537,10 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
     }
 
     setFormData((prev) => {
-      const merged = { ...prev, ...mapped.formData };
+      const mappedValues = Object.fromEntries(
+        Object.entries(mapped.formData || {}).map(([key, value]) => [key, value ?? prev[key] ?? ""])
+      );
+      const merged = { ...prev, ...mappedValues };
       manualFields.forEach((field) => {
         merged[field] = prev[field];
       });
@@ -1551,7 +1554,7 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                           value={
                             formData.scaleticketno
                               ? formData.scaleticketno
-                              : data && data.triprno
+                              : (data && data.triprno) || ""
                           }
                           onChange={handleInputChange}
                         />
@@ -1817,13 +1820,12 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                     type="text"
                     className="form-control"
                     id="pickup_refno"
-                    defaultValue="ISV_TRIP-1230"
                     name="pickup_refno"
                     autoComplete="off"
                     value={
                       formData.pickup_refno
                         ? formData.pickup_refno
-                        : data && data.triprno
+                        : (data && data.triprno) || ""
                     }
                     onChange={handleInputChange}
                   />
@@ -1859,7 +1861,6 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                     autoComplete="off"
                     value={formData.pickup_desc}
                     onChange={handleInputChange}
-                    defaultValue={"  "}
                   />
                 </div>
               </div>
@@ -1943,13 +1944,12 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                     type="text"
                     className="form-control"
                     id="delivery_refno"
-                    defaultValue="ISV_TRIP-1230"
                     name="delivery_refno"
                     autoComplete="off"
                     value={
                       formData.delivery_refno
                         ? formData.delivery_refno
-                        : data && data.triprno
+                        : (data && data.triprno) || ""
                     }
                     onChange={handleInputChange}
                   />
@@ -2000,7 +2000,6 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                     autoComplete="off"
                     value={formData.delivery_desc}
                     onChange={handleInputChange}
-                    defaultValue={"                                    "}
                   />
                 </div>
               </div>
@@ -2611,9 +2610,8 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                             className="form-control"
                             id="unit[]"
                             name="unit[]"
-                            value={formData.unit}
-                            onChange={handleInputChange}
-                            unit
+                            value={Array.isArray(formData.unit) ? (formData.unit[0] || "") : (formData.unit || "")}
+                            onChange={(event) => setFormData((prev) => ({ ...prev, unit: [event.target.value] }))}
                           >
                             <option value="Gallons">Gallons</option>
                             <option value="Gallons">Gallons</option>
@@ -2672,7 +2670,7 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                     value={formData.trailortype}
                     onChange={handleInputChange}
                   >
-                    <option value="" disabled="" selected="">
+                    <option value="" disabled>
                       Choose Trailor Type
                     </option>
                     {data.trailors?.map((item) => (
@@ -2830,7 +2828,6 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                         <input
                           type="number"
                           name="ratevalue"
-                          onkeyup="sum();"
                           placeholder="Enter Qty"
                           className="form-control name_list"
                           required=""
@@ -2867,7 +2864,6 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                           className="form-control"
                           id="gross_amount"
                           name="gross_amount"
-                          defaultValue={0}
                           autoComplete="off"
                           value={formData.gross_amount}
                           onChange={handleInputChange}
@@ -2884,7 +2880,6 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                           className="form-control"
                           id="hst"
                           name="hst"
-                          defaultValue={0}
                           autoComplete="off"
                           value={formData.hst}
                           onChange={handleInputChange}
@@ -2897,7 +2892,6 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                           className="form-control"
                           id="hstamount"
                           name="hstamount"
-                          defaultValue={0}
                           autoComplete="off"
                           value={formData.hstamount}
                           onChange={handleInputChange}
@@ -2915,7 +2909,6 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                           className="form-control"
                           id="cst"
                           name="cst"
-                          defaultValue={0}
                           autoComplete="off"
                           value={formData.cst}
                           onChange={handleInputChange}
@@ -2927,7 +2920,6 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                           className="form-control"
                           id="cstamount"
                           name="cstamount"
-                          defaultValue={0}
                           autoComplete="off"
                           value={formData.cstamount}
                           onChange={handleInputChange}
@@ -2946,7 +2938,6 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                           className="form-control"
                           id="net_amount"
                           name="net_amount"
-                          defaultValue={0}
                           autoComplete="off"
                           value={formData.net_amount}
                           onChange={handleInputChange}

@@ -41,7 +41,8 @@ import Createemployees from "./admindashboard/employees/Create";
 import Update from "./admindashboard/order/Update";
 import Vendors from "./admindashboard/vendors/Vendors";
 import Createvendors from "./admindashboard/vendors/Create";
-import Carriers from "./admindashboard/carriers/Carriers";
+import CarrierManagementCenter from './admindashboard/carriers/CarrierManagementCenter';
+import CarrierGuestOnboarding from './admindashboard/carriers/CarrierGuestOnboarding';
 import Createcarriers from "./admindashboard/carriers/Create";
 import Yardsdata from "./admindashboard/yards/Yardsdata";
 import Customers from "./admindashboard/customers/Customers";
@@ -86,6 +87,7 @@ import Income from "./Driverdashboard/income/DriverEarnings";
 import TruckNavigation from "./Driverdashboard/trips/TruckNavigation.jsx";
 import DailyLogbook from "./Driverdashboard/dutystatus/DailyLogbook";
 import NativeDriverRecorder from "./Driverdashboard/eld/NativeDriverRecorder";
+import { DriverRecorderProvider } from "./Driverdashboard/eld/DriverRecorderContext";
 import Updatetrailors from "./admindashboard/trailors/Update";
 import Updatetrucks from "./admindashboard/trucks/Updatetrucks";
 import Updateowners from "./admindashboard/owners/Update";
@@ -205,6 +207,7 @@ import Contactus from "./websitefiles/Contactus";
 import Loginmain from "./websitefiles/Loginmain";
 import Alllogin from "./websitefiles/Alllogin";
 import Adminlogin from "./websitefiles/Adminlogin";
+import Planner from "./admindashboard/planning/Planner";
 import Driverlogin from "./websitefiles/Driverlogin";
 import Agentslogin from "./websitefiles/Agentslogin";
 import WebsiteLayout from "./WebsiteLayout";
@@ -249,7 +252,7 @@ function App() {
   return (
     <>
       <ToastContainer />
-      <Routes>
+      <DriverRecorderProvider><Routes>
 
         {/* website */}
         <Route path="/" element={<><WebsiteLayout />
@@ -314,6 +317,8 @@ function App() {
 
 
         <Route path="/admin" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Dashboard /><Footeradmin /></div>} />
+        <Route path="/planning/orders" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Planner kind="orders" /><Footeradmin /></div>} />
+        <Route path="/planning/trips" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Planner kind="trips" /><Footeradmin /></div>} />
         <Route path="/workspace/email/*" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><CommunicationsWorkspace /><Footeradmin /></div>} />
         <Route path="/hos" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><HoursOfServiceForm /><Footeradmin /></div>} />
         <Route path="/addTrailerActivity" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><AddTrailerActivity /><Footeradmin /></div>} />
@@ -400,7 +405,8 @@ function App() {
         <Route path="/vendors" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Vendors /><Footeradmin /></div>} />
         <Route path="/vendors/create" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Createvendors /><Footeradmin /></div>} />
         <Route path="/vendors/update/:id" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Updatevendors /><Footeradmin /></div>} />
-        <Route path="/carriers" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Carriers /><Footeradmin /></div>} />
+        <Route path="/carriers" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><CarrierManagementCenter /><Footeradmin /></div>} />
+        <Route path="/carrier-onboarding" element={<CarrierGuestOnboarding />} />
         <Route path="/carriers/create" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Createcarriers /><Footeradmin /></div>} />
         <Route path="/carriers/update/:id" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Updatecarriers /><Footeradmin /></div>} />
         <Route path="/carriers/updateupload" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Updatecarriersupload /><Footeradmin /></div>} />
@@ -510,7 +516,7 @@ function App() {
 
         {/*end driver */}
 
-      </Routes>
+      </Routes></DriverRecorderProvider>
 
 
     </>

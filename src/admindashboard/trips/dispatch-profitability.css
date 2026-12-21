@@ -18,6 +18,16 @@
 .trip-profit-panel .table-responsive td { overflow-wrap: anywhere; }
 @media (min-width: 1200px) { .trip-map-analysis > .box { position: sticky; top: 95px; align-self: start; max-height: calc(100dvh - 180px); overflow: auto; } }
 .dispatch-profit-dock { position: fixed; bottom: 0; left: 230px; right: 0; z-index: 1000; background: #fff; border-top: 2px solid #722f4b; box-shadow: 0 -8px 32px rgb(35 13 24 / 12%); padding: 16px 24px; max-height: 32dvh; overflow: auto; }
+.dispatch-profit-dock.is-expanded { max-height: 75dvh; }
+.profitability-breakdown { width:100%; min-width:0; margin:14px 0; }
+.profitability-breakdown-scroll { width:100%; overflow:auto; border:1px solid #e3d6df; border-radius:8px; }
+.profitability-breakdown-scroll:focus-visible { outline:2px solid #710d2d; outline-offset:2px; }
+.profitability-breakdown table { width:max-content; min-width:100%; border-collapse:separate; border-spacing:0; font-size:12px; font-variant-numeric:tabular-nums; }
+.profitability-breakdown caption { text-align:left; padding:10px; font-weight:600; }
+.profitability-breakdown th, .profitability-breakdown td { padding:10px 14px; border-bottom:1px solid #e9e1e7; border-right:1px solid #eee7ec; text-align:right; min-width:145px; max-width:260px; overflow-wrap:anywhere; }
+.profitability-breakdown thead th { background:#f5edf2; white-space:normal; }
+.profitability-breakdown th:first-child { position:sticky; left:0; z-index:1; background:#fcf9fb; text-align:left; min-width:180px; }
+.profitability-breakdown tfoot td, .profitability-breakdown tfoot th { background:#f4e7ef; font-weight:700; }
 .dispatch-profit-board { padding-bottom: 36dvh; }
 body:has(.dispatch-profit-board) .ifm-comms-floating { bottom: calc(32dvh + 24px); }
 .dispatch-profit-totals { display: flex; gap: 24px; flex-wrap: wrap; }

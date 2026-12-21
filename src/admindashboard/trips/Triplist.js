@@ -284,7 +284,7 @@ const Triplist = () => {
   return (
     <div className="content-wrapper iso-ui iso-workspace dispatch-profit-board" data-iso-theme="light">
       <PageHeader title="Manage Trips" actions={<div className="d-flex gap-2"><Button variant="secondary" onClick={loadTrips} disabled={loading}>Refresh</Button><Link to="/createtrips" className="iso-button iso-button--primary">Create trip</Link></div>}>Review dispatch status, routes, assignments, and trip documents.</PageHeader>
-      <SelectedTripProfitability trips={selectedProfitTrips} drafts={profitabilityDrafts} hiddenCount={selectedProfitTrips.filter(trip => !filteredTrips.some(row => profitabilityKey(row) === profitabilityKey(trip))).length} onClear={() => setProfitSelection([])} />
+      <SelectedTripProfitability trips={selectedProfitTrips} pageTrips={currentItems} drafts={profitabilityDrafts} hiddenCount={selectedProfitTrips.filter(trip => !filteredTrips.some(row => profitabilityKey(row) === profitabilityKey(trip))).length} onClear={() => setProfitSelection([])} />
       <section className="content">
         <div className="row">
           <div className="col-md-12 col-xs-12">

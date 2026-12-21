@@ -160,5 +160,59 @@
 .dcc-add-panel__head p { margin: 0; color: var(--iso-muted); font-size: 13px; }
 .dcc-add-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 18px 0; }
 .dcc-add-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.dcc-performance-detail { color: var(--iso-text, #30242b); overflow-wrap: anywhere; }
+.dcc-performance-detail h4 { margin: 26px 0 12px; font-size: 16px; }
+.dcc-performance-intro, .dcc-performance-detail p { font-size: 13px; line-height: 1.65; color: var(--iso-muted, #6b5e65); }
+.dcc-performance-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 18px; margin: 22px 0; background: #f6f3f5; border-radius: 14px; }
+.dcc-performance-filters label { display: grid; gap: 6px; font-size: 12px; font-weight: 650; flex: 1 1 135px; }
+.dcc-performance-filters input, .dcc-performance-filters select { width: 100%; min-width: 0; padding: 10px; border: 1px solid #d8cbd1; border-radius: 8px; background: white; color: inherit; }
+.dcc-performance-score { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 26px; background: linear-gradient(120deg, #341526, #633147); border-radius: 18px; color: white; }
+.dcc-performance-score span { display: block; font-size: 12px; color: #e1c8d4; }
+.dcc-performance-score strong { display: block; font-size: clamp(23px, 3vw, 36px); margin-top: 8px; }
+.dcc-performance-score p { color: #eee0e6; margin-bottom: 0; }
+.dcc-performance-categories, .dcc-performance-measures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; margin-top: 16px; }
+.dcc-performance-categories > div, .dcc-performance-measures article { border: 1px solid #e3dbe0; background: #fff; border-radius: 12px; padding: 18px; min-width: 0; }
+.dcc-performance-categories span, .dcc-performance-measures article > span { display: block; font-size: 12px; font-weight: 600; }
+.dcc-performance-categories strong, .dcc-performance-measures strong { display: block; font-size: 22px; margin: 10px 0; color: var(--dcc-burgundy, #743047); font-variant-numeric: tabular-nums; }
+.dcc-performance-detail small { display: block; font-size: 11px; color: #796b73; line-height: 1.5; }
+.dcc-performance-measures .is-unavailable { background: #faf8f9; }
+.dcc-performance-measures .is-unavailable strong { color: #796b73; font-size: 18px; }
+.dcc-performance-detail summary { cursor: pointer; font-size: 12px; padding: 10px 0; color: #743047; }
+.dcc-performance-warning { background: #fff8ed; border: 1px solid #ead8b5; border-radius: 12px; padding: 18px; margin: 20px 0; }
+.dcc-performance-warning h4 { margin-top: 0; }
+.dcc-performance-coverage { padding: 10px 18px; border: 1px solid #dfd1d8; border-radius: 12px; margin-top: 20px; }
+.dcc-performance-table { overflow-x: auto; }
+.dcc-performance-table table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.dcc-performance-table th, .dcc-performance-table td { padding: 12px; border-bottom: 1px solid #e4dce0; text-align: left; }
+.dcc-performance-table caption { text-align: left; padding: 10px; color: #796b73; }
+.dcc-performance-asof { font-size: 11px !important; }
+.dcc-app-source { padding: 24px; margin: 20px 0; border: 1px solid #c6dcd6; border-radius: 16px; background: linear-gradient(120deg, #f3faf8, #fff); }
+.dcc-app-source-status { border-radius: 999px; padding: 8px 12px; font-size: 12px; font-weight: 650; background: #e7e2e6; color: #65555e; }
+.dcc-app-source-status.is-live { background: #d9f0e5; color: #205d45; }
+.dcc-app-source-status.is-stale, .dcc-app-source-status.is-binding_changed { background: #fff0d5; color: #875f24; }
+.dcc-app-source .dcc-profile-actions { padding: 12px 0; }
+.dcc-app-source-time { font-size: 16px !important; }
+.dcc-performance-management { margin-top: 24px; padding: 20px; border: 1px solid #d9c6d0; border-radius: 14px; background: #faf7f9; }
+.dcc-performance-management-modes { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+.dcc-performance-management-modes button { padding: 9px 12px; border-radius: 8px; border: 1px solid #d8c6cf; background: white; color: #633147; }
+.dcc-performance-management-modes button[aria-pressed="true"] { color: white; background: #633147; }
+.dcc-performance-management-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px; align-items: start; }
+.dcc-performance-management-form h4, .dcc-performance-management-form > p, .dcc-performance-management-form > details { grid-column: 1 / -1; }
+.dcc-performance-management-form label { display: grid; gap: 6px; font-size: 12px; font-weight: 600; }
+.dcc-performance-management-form input:not([type="checkbox"]), .dcc-performance-management-form select { min-width: 0; width: 100%; padding: 10px; border: 1px solid #d8c6cf; border-radius: 8px; background: white; }
+.dcc-performance-management-form .dcc-performance-check { display: flex; align-items: center; gap: 8px; font-weight: 400; padding-top: 12px; }
+.dcc-performance-review-list { display: grid; gap: 12px; max-height: 400px; overflow-y: auto; }
+.dcc-performance-review-list article { border: 1px solid #ded1d8; border-radius: 10px; padding: 14px; background: white; }
+.dcc-fleet-performance .dcc-header { flex-wrap: wrap; gap: 18px; }
+.dcc-fleet-kpis article { padding: 22px; background: white; border: 1px solid #e0d4da; border-radius: 14px; }
+.dcc-fleet-charts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 20px; align-items: start; }
+.dcc-fleet-charts .dcc-performance { margin-top: 0; min-width: 0; }
+.dcc-fleet-empty { min-height: 200px; display: flex; flex-direction: column; justify-content: center; padding: 24px; background: #f6f1f4; border: 1px dashed #cdbac4; border-radius: 12px; margin: 20px 0; }
+.dcc-fleet-empty strong { font-size: 20px; color: #743047; }
+.dcc-fleet-distribution { list-style: none; padding: 0; display: grid; gap: 8px; }
+.dcc-fleet-distribution li { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; padding: 8px 0; border-bottom: 1px solid #eee5ea; }
+.dcc-fleet-performance table small { display: block; margin-top: 6px; color: #796b73; font-size: 10px; font-weight: 400; }
+@media (max-width: 1050px) { .dcc-fleet-charts { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .dcc-performance-score { grid-template-columns: 1fr; padding: 20px; } .dcc-performance-filters { padding: 12px; } }
 @media (max-width: 900px) { .dcc-add-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .dcc-dispatch { padding: 16px; } .dcc-add-grid { grid-template-columns: minmax(0, 1fr); } }

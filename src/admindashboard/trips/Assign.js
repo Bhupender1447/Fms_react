@@ -386,6 +386,11 @@ export default function Assigntrip() {
         Assign eligible fleet trucks, trailers, and drivers with live availability checks and synchronized Driver Portal dispatch.
       </PageHeader>
 
+      <Alert tone="warning" title="HOS status: Not assessed.">
+        Trip assignment does not evaluate driver hours. This resource availability check is not HOS or dispatch compliance clearance.{' '}
+        <Link to="/sis/safety">Review SIS Safety requirements</Link>
+      </Alert>
+
       {loadError && (
         <Alert
           tone="danger"

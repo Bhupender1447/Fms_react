@@ -7,6 +7,7 @@ import MapService from "../../services/MapService";
 import { BASE_URL } from "../../config";
 import { GOOGLE_MAPS_API_KEY, GOOGLE_MAPS_LIBRARIES } from "../../mapConfig";
 import "bootstrap/dist/css/bootstrap.min.css";
+import DeadheadMileage from './DeadheadMileage';
 
 const containerStyle = {
   width: '100%',
@@ -655,6 +656,7 @@ const TripViewer = () => {
       <div className="content-wrapper">
         <div className="container-fluid py-3">
           <div className="alert alert-danger mb-0">Error loading map: {error.message || "Unknown error"}</div>
+          <DeadheadMileage tripId={tripId} />
         </div>
       </div>
     );
@@ -663,6 +665,7 @@ const TripViewer = () => {
   return (
     <div className="content-wrapper">
       <div className="container-fluid py-3 px-3">
+        <DeadheadMileage tripId={tripDetail?.tmsTriptId || tripId} />
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 bg-white border rounded shadow-sm px-3 py-2 mb-3">
           <div className="min-w-0">
             <div className="d-flex flex-wrap align-items-center gap-2">

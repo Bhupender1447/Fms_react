@@ -1,6 +1,6 @@
 import axios from 'axios';
 import React, { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { BASE_URL } from '../config';
 
 const Adminlogin = () => {
@@ -72,6 +72,7 @@ const Adminlogin = () => {
   const submitting = useRef(false);
 
   let navigate = useNavigate();
+  const location = useLocation();
   const handleonSubmit = async (e) => {
     e.preventDefault();
     if (submitting.current) return;
@@ -101,7 +102,8 @@ const Adminlogin = () => {
       }));
       localStorage.setItem('hasJustLoggedIn', 'true');
       setPassword('');
-      navigate('/accounting');
+      const returnTo = new URLSearchParams(location.search).get('returnTo');
+      navigate(['/drivers', '/admin', '/planning/orders', '/planning/trips', '/workspace/email'].includes(returnTo) ? returnTo : '/accounting', { replace: true });
     } catch (err) {
       localStorage.removeItem('logindetail');
       localStorage.removeItem('hasJustLoggedIn');

@@ -3,6 +3,7 @@ import { FiPhone, FiX } from 'react-icons/fi';
 import { Alert, Button, Input } from '../../design-system/components';
 import { DriverAvatar } from './DriverCard';
 import DriverPerformance from './DriverPerformance';
+import DriverPerformanceDetail from './DriverPerformanceDetail';
 import { contactDraft, contactFields, dateLabel, driverName, driverStatusLabel, validateContact } from './driverCommandData';
 
 const tabs = ['Overview', 'Licence & Compliance', 'Assignments', 'HOS & ELD', 'Documents', 'Safety & Performance'];
@@ -161,7 +162,7 @@ export default function DriverProfile({ driver, permissions, onClose, leaveGuard
       {tab === 2 && <><h3>Assignments</h3><Facts values={['Current truck', 'Current trailer', 'Current trip', 'Previous assignments'].map(label => [label, 'Unverified'])} /><p>Trip references and roster fields alone do not establish an authorized or current assignment. No automatic driver selection is enabled.</p></>}
       {tab === 3 && <><h3>HOS & ELD</h3><Facts values={[['ELD provider', 'Available in the ELD workspace'], ['Last successful sync', 'Available in the ELD workspace'], ['Verified duty status', 'Source-dependent'], ['HOS assessment', 'Not assessed'], ['HOS remaining', 'Unavailable']]} /><p>Provider identity, source freshness and the driver duty day are verified in the account-scoped ELD workspace. No remaining-hours calculation, compliance clearance or automated dispatch decision is enabled.</p><a className="iso-button iso-button--secondary" href={`/drivers/hos/${encodeURIComponent(driver.id)}`}>Open ELD logbook</a></>}
       {tab === 4 && <><h3>Documents</h3><p>File access is unavailable until parent ownership and document permissions are verified. No personal document URLs are exposed.</p><Facts values={[['Licence expiration (recorded date)', compliance ? dateLabel(driver.expiarydate) : 'Restricted'], ['FAST expiration (recorded date)', compliance ? dateLabel(driver.fastexpdate) : 'Restricted'], ['Document verification', 'Not assessed']]} /><Button variant="secondary" disabled>Upload document</Button></>}
-      {tab === 5 && <><h3>Safety & performance</h3><Facts values={[['Verified safety events', 'Unavailable'], ['Performance data', 'Unavailable']]} /><div className="dcc-future"><strong>Future SIS insights</strong><p>Unavailable. Assignment recommendations, availability predictions, HOS-aware suggestions and safety summaries are not implemented or enabled.</p></div></>}
+      {tab === 5 && <DriverPerformanceDetail key={`${driver.account_id}:${driver.id}`} driver={driver} />}
     </div>}
     </section>
   </dialog>;

@@ -22,6 +22,7 @@ const UpdateLocation = () => {
     zip: "",
     lat: "",
     lng: "",
+    time_zone: "",
     status: "active",
   });
 
@@ -54,6 +55,7 @@ const UpdateLocation = () => {
           zip: d.zip || "",
           lat: d.lat || "",
           lng: d.lng || d.long || "",
+          time_zone: d.time_zone || "",
           status: d.status || "active",
         });
       })
@@ -124,6 +126,17 @@ const UpdateLocation = () => {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const resolveTimeZone = async (lat, lng) => {
+    if (lat === "" || lng === "") return;
+    try {
+      const response = await axios.post(`${BASE_URL}api/mapsapi/timezone`, { lat, lng }, { withCredentials: true });
+      const zone = response.data?.timeZone?.timeZoneId;
+      if (zone) setFormData((prev) => ({ ...prev, time_zone: zone }));
+    } catch {
+      setErrorMessage("Time zone could not be detected. Enter an IANA time zone manually.");
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -232,6 +245,15 @@ const UpdateLocation = () => {
         <div className="col-md-3">
           <label className="form-label">Longitude</label>
           <input type="text" className="form-control" name="lng" value={formData.lng} onChange={handleChange} />
+        </div>
+        <div className="col-md-6">
+          <label className="form-label">Appointment Time Zone</label>
+          <div className="input-group">
+            <input type="text" className="form-control" name="time_zone" value={formData.time_zone} onChange={handleChange} placeholder="e.g. America/Toronto" list="ifm-update-timezones" />
+            <span className="input-group-btn"><button type="button" className="btn btn-default" onClick={() => resolveTimeZone(formData.lat, formData.lng)}>Detect</button></span>
+          </div>
+          <datalist id="ifm-update-timezones">{["America/Toronto","America/Winnipeg","America/Edmonton","America/Vancouver","America/Halifax","America/St_Johns","America/New_York","America/Chicago","America/Denver","America/Los_Angeles","America/Phoenix"].map(zone => <option key={zone} value={zone}/>)}</datalist>
+          <small className="help-block">Planner appointments use this saved IANA facility time zone.</small>
         </div>
       </FormSection>
     </FormPageShell>

@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { FiMenu, FiChevronRight, FiMapPin, FiWifi, FiWifiOff } from 'react-icons/fi';
 import Sidebar from './Sidebar';
 import AutoLiveLocationSender from './dutystatus/AutoLiveLocationSender';
+import { useSharedDriverRecorder } from './eld/DriverRecorderContext';
 import AdminLayout from '../AdminLayout';
 import './driver-portal.css';
 
@@ -13,6 +14,7 @@ const titles = {
 };
 
 export default function Driverheader() {
+  const recorder = useSharedDriverRecorder();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
@@ -41,6 +43,7 @@ export default function Driverheader() {
       <div className="driver-topbar-actions">
         <span className={`driver-device-status${online ? '' : ' is-offline'}`}>{online ? <FiWifi /> : <FiWifiOff />}<span>{online ? 'Device online' : 'Device offline'}</span></span>
         <details className="driver-location"><summary><FiMapPin /><span>Location sharing</span></summary><div className="driver-location-panel"><AutoLiveLocationSender /></div></details>
+        {recorder?.session && <details className="driver-location"><summary><FiMapPin /><span>{recorder.paused ? 'Capture paused' : 'Phone capture active'}</span></summary><div className="driver-location-panel"><p>{recorder.queued} pending uploads. Recording continues across Driver App pages while this app is open.</p>{recorder.error && <p role="alert">{recorder.error}</p>}<Link to="/driver/eld-device">Recorder controls</Link><button type="button" disabled={recorder.pendingStop || recorder.busy} onClick={recorder.stop}>Stop GPS collection</button></div></details>}
         <div className="driver-user"><span className="driver-avatar">{initials}</span><span className="driver-user-name">{name}<small>Driver</small></span></div>
       </div>
     </header>
