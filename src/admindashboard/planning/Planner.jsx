@@ -1,3 +1,4 @@
+import OrderDispatchPlanner from './OrderDispatchPlanner';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { addDays, calendarRange, dateKey, spanInRange, usePlanningRequest, validDateKey } from './planningData';
@@ -5,6 +6,7 @@ import { PlanningWorkspace, RequestState, SidePanel } from './PlanningWorkspace'
 import DriverScheduleDetail from './DriverScheduleDetail';
 import ReassignDriver from './ReassignDriver';
 import RecordInsights from '../../design-system/RecordInsights';
+import TripDispatchPlanner from './TripDispatchPlanner';
 
 const zones=['America/Toronto','America/Winnipeg','America/Edmonton','America/Vancouver','America/Halifax','America/St_Johns','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix'];
 const driverActivity = driver => ['0','false','no','inactive'].includes(String(driver.active).toLowerCase()) || ['inactive','terminated'].includes(String(driver.status).toLowerCase()) ? 'inactive' : ['1','true','yes','active'].includes(String(driver.active).toLowerCase()) ? 'active' : 'unknown';
@@ -107,4 +109,4 @@ function PlannerContent({kind,account}) {
     {reassignment&&<ReassignDriver trip={reassignment.trip} driver={reassignment.driver} params={params} onClose={()=>setReassignment(null)} onSaved={driver=>{setReassignment(null);setNotice(`Trip assigned to ${driver.fname} ${driver.lname}. Dispatch is ready for dispatcher review.`);setRefresh(value=>value+1);}}/>}
   </>;
 }
-export default function Planner({kind}) {return <PlanningWorkspace title={kind==='orders'?'Order Planner':'Trip Planner'} subtitle={kind==='orders'?'Freight, dates and carrier assignments — one planning view.':'Driver schedules and equipment, organized around the work ahead.'}>{account=><PlannerContent key={`${account.account_id}-${kind}`} kind={kind} account={account}/>}</PlanningWorkspace>;}
+export default function Planner({kind}) {const [query]=useSearchParams();if(query.get('legacy')!=='1'){if(kind==='trips')return <TripDispatchPlanner/>;if(kind==='orders')return <OrderDispatchPlanner/>;}return <PlanningWorkspace title={kind==='orders'?'Order Planner':'Trip Planner'} subtitle={kind==='orders'?'Freight, dates and carrier assignments — one planning view.':'Driver schedules and equipment, organized around the work ahead.'}>{account=><PlannerContent key={`${account.account_id}-${kind}`} kind={kind} account={account}/>}</PlanningWorkspace>;}
