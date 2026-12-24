@@ -909,7 +909,7 @@ Return ONLY valid JSON:
                       className="form-control"
                       id="customerorderno"
                       name="customerorderno"
-                      value={data && data.triprno}
+                      value={formData.customerorderno || (data && data.orderno) || ""}
                     />
                     <div className="col-md-6 col-xs-12 pull pull-left">
                       <div className="form-group">

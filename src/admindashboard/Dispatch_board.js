@@ -80,6 +80,9 @@ const DispatchBoard = () => {
               ...row,
               status: upd.status || row.status,
               dispatch_status: upd.dispatch_status || row.dispatch_status,
+              truckunitnumber: upd.truckunitnumber || row.truckunitnumber,
+              truck_id: upd.truck_id || row.truck_id,
+              trailor_id: upd.trailor_id !== undefined ? upd.trailor_id : row.trailor_id,
               is_delayed: upd.is_delayed,
               last_status_update: upd.last_update || row.last_status_update,
               latest_event: upd.last_note ? { ...(row.latest_event || {}), note: upd.last_note, created_at: upd.last_update } : row.latest_event,
@@ -88,7 +91,7 @@ const DispatchBoard = () => {
           setLastRefreshed(new Date().toLocaleTimeString());
         })
         .catch(() => {});
-    }, 30000);
+    }, 8000);
     return () => clearInterval(timer);
   }, [loadTrips]);
 
