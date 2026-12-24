@@ -8,6 +8,7 @@ import { BASE_URL } from "../../config";
 import { getLoadErrorMessage } from "../../services/loadErrors";
 import { Alert, Button, Input, PageHeader, Select } from "../../design-system/components";
 import WorkspaceSummary from "../../design-system/WorkspaceSummary";
+import RecordInsights from '../../design-system/RecordInsights';
 import TripMapDialog from "./TripMapDialog";
 import SelectedTripProfitability from './SelectedTripProfitability.jsx';
 import { profitabilityKey } from './useTripProfitability';
@@ -290,6 +291,7 @@ const Triplist = () => {
           <div className="col-md-12 col-xs-12">
             <div id="messages" />
             <WorkspaceSummary items={[["All trips",tripCounts.total],["Active / in progress",tripCounts.active],["Paused",tripCounts.paused],["Completed",tripCounts.completed],["Cancelled",tripCounts.cancelled]]} unavailable={loading || Boolean(loadError)} />
+            <RecordInsights title="Trip analytics" rows={filteredTrips} loading={loading} unavailable={Boolean(loadError)} secondaryLabel="Recorded dispatch stage" getSecondary={row => row.dispatch_status} workflow={['Assignment','Pickup','In transit','Delivery','Proof of delivery','Profitability review']} />
             {loadError && <Alert tone="danger" title="Trips unavailable" action={<Button variant="secondary" onClick={loadTrips}>Try again</Button>}>{loadError}</Alert>}
             <div className="box">
               <div className="box-header">

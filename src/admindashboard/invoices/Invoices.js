@@ -8,6 +8,7 @@ import { formatMoney, invoiceBalance, invoiceFilters, invoiceSourceReference, in
 import InvoiceReadyQueue from './InvoiceReadyQueue';
 import InvoiceWorkflowPanel from './InvoiceWorkflowPanel';
 import './invoices.css';
+import RecordInsights from '../../design-system/RecordInsights';
 
 const statusNames = { draft: 'Draft', approved: 'Approved', issued: 'Issued', pending: 'Pending', partial: 'Partially Paid', overdue: 'Overdue', paid: 'Paid', disputed: 'Disputed', voided: 'Voided' };
 const statusTones = { paid: 'success', overdue: 'danger', disputed: 'warning', partial: 'warning' };
@@ -86,6 +87,7 @@ export function InvoiceDashboard({ records = null, shipments = null, accountId =
     {hasData && capabilities && <InvoiceWorkflowPanel records={rows} capabilities={capabilities} readyOrders={readyOrders} readyError={readyError} initialOrderId={requestedOrderId} initialTripKey={requestedTripKey} selectedId={selectedId} onSelect={setSelectedId} onRefresh={onRefresh} />}
     {(!capabilities || shipments !== null) && <InvoiceReadyQueue shipments={loading || error ? null : shipments} accountId={accountId} />}
     {(error || projection.error) && <Alert tone="danger" title="Invoice data unavailable">{error || projection.error}</Alert>}
+    <RecordInsights title="Invoice analytics" rows={filtered} unavailable={!hasData || !knownView || Boolean(rangeError)} loading={loading} getCategory={row => statusNames[invoiceStatus(row, asOf)] || invoiceStatus(row, asOf)} secondaryLabel="Invoice currency · document counts" getSecondary={row => row.currency} scope="Filtered documents from the loaded authorized ledger. Charts show document counts; currencies and balances are never added together." workflow={['Draft','Approval','Issue invoice','Payment reconciliation','Balance review']} />
     {!knownView && <Alert tone="danger" title="Unknown invoice view">Choose a supported invoice view. No status is inferred from an invalid link.</Alert>}
     <nav className="billing-views" aria-label="Invoice views">{invoiceViews.map(([value, label]) => <Link key={value} to={value === 'all' ? '/invoices' : `/invoices?status=${value}`} aria-current={requestedView === value ? 'page' : undefined}>{label}</Link>)}</nav>
     <section className="billing-ledger" aria-labelledby="invoice-ledger-title">

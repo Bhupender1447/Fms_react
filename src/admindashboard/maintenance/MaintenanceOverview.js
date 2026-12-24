@@ -4,6 +4,7 @@ import axios from "axios";
 import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
 import { MaintenanceSubNav, formatAssetLabel } from "./MaintenanceNav";
+import RecordInsights from '../../design-system/RecordInsights';
 
 export default function MaintenanceOverview() {
   const [data, setData] = useState(null);
@@ -25,6 +26,7 @@ export default function MaintenanceOverview() {
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
+    setData(null);
     try {
       const res = await axios.get(`${BASE_URL}api/maintenance/dashboard`, { withCredentials: true });
       if (res.data?.status) {
@@ -125,6 +127,7 @@ export default function MaintenanceOverview() {
         </article>
       </section>
 
+      <RecordInsights title="Maintenance reminder analytics" rows={reminders} loading={loading} unavailable={!data} categoryLabel="Recorded urgency" getCategory={row => row.urgency} secondaryLabel="Asset type" getSecondary={row => row.asset_type} scope="Filtered reminders returned by the maintenance dashboard; not all fleet service history or a compliance determination." workflow={['Inspect asset','Review defect','Schedule service','Record repair','Review evidence']} />
       {/* Reminders & Inspection Expiries */}
       <div className="box box-danger" style={{ marginBottom: 18 }}>
         <div className="box-header with-border" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>

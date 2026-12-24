@@ -110,4 +110,4 @@ export function CommunicationsPreview({ accounts = null, messages = null, accoun
   </main>;
 }
 
-export {default} from './ConnectedMailWorkspace';
+export {default} from './MailMessengerWorkspace';

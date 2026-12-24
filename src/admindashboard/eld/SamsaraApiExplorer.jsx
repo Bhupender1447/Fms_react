@@ -1,0 +1,56 @@
+import React, { useEffect, useRef, useState } from 'react';
+import axios from 'axios';
+import { BASE_URL } from '../../config';
+function Parameter({ parameter: p, value, onChange }) {
+  const schema = p.schema || {}, choices = schema.enum || schema.items?.enum;
+  const name = `${p.in}:${p.name}`, id = `samsara-${p.in}-${p.name}`;
+  return <div className="samsara-parameter"><label htmlFor={id}>{p.name} {p.required ? <span>Required</span> : <small>Optional</small>}</label>
+    {schema.type === 'boolean' || (choices && schema.type !== 'array') ? <select id={id} value={value ?? ''} onChange={event => onChange(name, event.target.value)}><option value="">Not specified</option>{(choices || ['true', 'false']).map(option => <option key={String(option)} value={String(option)}>{String(option)}</option>)}</select> : schema.type === 'array' && choices ? <select id={id} multiple value={Array.isArray(value) ? value : []} onChange={event => onChange(name, [...event.target.selectedOptions].map(option => option.value))}>{choices.map(option => <option key={String(option)} value={String(option)}>{String(option)}</option>)}</select> : <input id={id} type={['integer', 'number'].includes(schema.type) ? 'number' : 'text'} step={schema.type === 'integer' ? '1' : 'any'} value={value ?? ''} placeholder={p.in === 'path' ? 'Provider resource ID' : schema.type === 'array' ? 'Comma-separated values' : p.name.match(/Time$/) ? '2026-01-01T00:00:00Z' : 'Enter provider filter'} onChange={event => onChange(name, event.target.value)} />}
+    <small>{p.in === 'path' ? 'Resource identifier' : 'Provider filter'} · {schema.type || 'string'}{schema.format ? ` · ${schema.format}` : ''}</small><details><summary>Field instructions{choices ? ` · ${choices.length} allowed values` : ''}</summary><p>{p.description || 'See the official provider reference.'}</p>{schema.type === 'array' && <p>Select multiple values using Ctrl/Cmd or enter comma-separated values where shown. Provider limits still apply.</p>}</details>
+  </div>;
+}
+export default function SamsaraApiExplorer({ account }) {
+  const [catalog, setCatalog] = useState(null), [operation, setOperation] = useState(''), [search, setSearch] = useState(''), [group, setGroup] = useState(''), [values, setValues] = useState({});
+  const [result, setResult] = useState(null), [error, setError] = useState(''), [loading, setLoading] = useState(false), [selected, setSelected] = useState(null);
+  const read = useRef(null), gate = useRef(false), current = useRef('');
+  const scope = `${account}:${operation}:${JSON.stringify(values)}`; current.current = scope;
+  useEffect(() => { const controller = new AbortController(); setCatalog(null); setError(''); if (!account) return () => controller.abort(); axios.get(`${BASE_URL}api/eld/companies/${account}/samsara-api`, { withCredentials: true, signal: controller.signal, timeout: 20000 }).then(({ data }) => { if (controller.signal.aborted) return; if (data.contract !== 'samsara-read-api.v1' || data.status !== 'success' || String(data.account_id) !== String(account) || !Array.isArray(data.operations)) throw new Error('Samsara catalog could not be verified.'); setCatalog(data); }).catch(failure => { if (!controller.signal.aborted) setError(failure.response?.data?.message || failure.message); }); return () => controller.abort(); }, [account]);
+  useEffect(() => { read.current?.abort(); gate.current = false; setResult(null); setSelected(null); setLoading(false); }, [scope]);
+  useEffect(() => () => read.current?.abort(), []);
+  const validCatalog = String(catalog?.account_id) === String(account) ? catalog : null;
+  const operations = validCatalog?.operations || [], spec = operations.find(item => item.id === operation);
+  const groups = [...new Set(operations.map(item => item.group))].sort();
+  const filtered = operations.filter(item => (!group || item.group === group) && `${item.label} ${item.path} ${item.permission}`.toLowerCase().includes(search.toLowerCase()));
+  const ready = spec && spec.parameters.filter(p => p.required).every(p => { const value = values[`${p.in}:${p.name}`]; return value !== undefined && value !== '' && (!Array.isArray(value) || value.length > 0); });
+  const load = async cursor => {
+    if (!spec || gate.current) return; const identity = scope; gate.current = true; const controller = new AbortController(); read.current = controller; setLoading(true); setError(''); setSelected(null);
+    try { const input = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== '' && (!Array.isArray(value) || value.length > 0))); if (cursor) input['query:after'] = cursor;
+      const { data } = await axios.get(`${BASE_URL}api/eld/companies/${account}/samsara-api/${encodeURIComponent(operation)}`, { withCredentials: true, signal: controller.signal, timeout: 30000, params: { values: JSON.stringify(input) } });
+      if (controller.signal.aborted || current.current !== identity) return;
+      if (data.status !== 'success' || data.contract !== 'samsara-read-api.v1' || String(data.account_id) !== String(account) || data.operation !== operation || !Array.isArray(data.records)) throw new Error('Samsara response could not be verified.');
+      setResult({ ...data, scope: identity, requestedCursor: cursor || '' });
+    } catch (failure) { if (!controller.signal.aborted && current.current === identity) { setResult(null); setError(failure.response?.data?.message || failure.message); } }
+    finally { if (read.current === controller) { gate.current = false; if (!controller.signal.aborted) setLoading(false); } }
+  };
+  const source = result?.scope === scope ? result : null;
+  const setParameter = (name, value) => setValues(previous => ({ ...previous, [name]: value }));
+  const params = spec?.parameters.filter(p => !/password|secret|token|authorization|api.?key/i.test(p.name)) || [];
+  const exportResult = () => { const blob = new Blob([JSON.stringify(source.response, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = `samsara-${operation}.json`; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000); };
+  return <section className="provider-results samsara-api-explorer" aria-label="All Samsara read resources" aria-busy={loading}>
+    <div className="provider-section-heading"><div><h2>All Samsara data resources</h2><p>{!account ? 'Choose a company to explore all Samsara data.' : validCatalog ? `${operations.length} official read operations · specification ${validCatalog.version}` : 'Loading official read catalog…'}</p></div><a href="https://developers.samsara.com/reference/overview" target="_blank" rel="noreferrer">Official API reference</a></div>
+    <p>Browse every documented GET operation in the bundled specification. Each request returns all source fields, including nested objects and response metadata. Required IDs, filters, product access and token permissions still apply.</p>
+    <div className="provider-filters"><label>Find Samsara data<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Trailers, temperature, IFTA, documents…" /></label><label>Data category<select value={group} onChange={event => setGroup(event.target.value)}><option value="">All categories</option>{groups.map(item => <option key={item}>{item}</option>)}</select></label></div>
+    <label>Read operation ({filtered.length} matching)<select value={operation} onChange={event => { setOperation(event.target.value); setValues({}); setError(''); }}><option value="">Choose a Samsara resource</option>{spec && !filtered.some(item => item.id === spec.id) && <option value={spec.id}>{spec.label} · {spec.path}</option>}{filtered.map(item => <option key={item.id} value={item.id}>{item.label} · {item.path}</option>)}</select></label>
+    {spec && <><div className="samsara-operation-heading"><h3>{spec.label}</h3><code>GET {spec.path}</code><p><strong>Required access:</strong> {spec.permission}</p>{spec.deprecated && <p role="status">Samsara marks this operation as deprecated. Check its official replacement before relying on it.</p>}<details><summary>Provider resource instructions</summary><p>{spec.description}</p><a href={spec.reference} target="_blank" rel="noreferrer">Open this resource's documentation</a></details></div>
+      <form onSubmit={event => { event.preventDefault(); load(); }}><div className="samsara-parameter-grid">{params.filter(p => p.required).map(p => <Parameter key={`${p.in}:${p.name}`} parameter={p} value={values[`${p.in}:${p.name}`]} onChange={setParameter} />)}</div>{params.some(p => !p.required) && <details className="samsara-optional"><summary>Optional filters & additional fields ({params.filter(p => !p.required).length})</summary><div className="samsara-parameter-grid">{params.filter(p => !p.required).map(p => <Parameter key={`${p.in}:${p.name}`} parameter={p} value={values[`${p.in}:${p.name}`]} onChange={setParameter} />)}</div></details>}<button type="submit" className="provider-button is-primary" disabled={!ready || loading || !validCatalog?.connection?.credential_configured}>{loading ? 'Retrieving…' : 'Retrieve complete source data'}</button></form>
+    </>}
+    {error && <div className="provider-alert" role="alert">{error}</div>}
+    {source && <div className="samsara-source-results"><div className="provider-section-heading"><div><h3>{source.records.length} source records</h3><p>Retrieved {new Date(source.retrieved_at).toLocaleString()} · {source.traversal_complete === true ? 'Last page reached' : source.next ? 'More pages available' : 'Pagination not confirmed'}</p></div><button className="provider-button" onClick={exportResult}>Export complete response</button></div>
+      <div className="provider-table-wrap"><table><caption>Every returned field remains available in each record and the full response below.</caption><thead><tr><th>Record</th><th>Provider summary</th><th>Details</th></tr></thead><tbody>{source.records.map((row, index) => <tr key={index}><td>{index + 1}</td><td>{String(row?.name || row?.id || row?.driver?.name || row?.vehicle?.name || 'Source record')}</td><td><button className="provider-record-open" onClick={() => setSelected(selected === index ? null : index)}>Inspect record {index + 1}</button></td></tr>)}</tbody></table></div>
+      {selected !== null && <section aria-label="Complete Samsara record"><h4>Record {selected + 1} · all returned fields</h4><pre>{JSON.stringify(source.records[selected], null, 2)}</pre></section>}
+      <details><summary>Complete provider response, including metadata</summary><pre>{JSON.stringify(source.response, null, 2)}</pre></details>
+      {source.next && spec.parameters.some(p => p.in === 'query' && p.name === 'after') && <button className="provider-button" disabled={loading || source.next === source.requestedCursor} onClick={() => load(source.next)}>Next source page</button>}
+    </div>}
+    <p className="provider-source-note">This catalog does not mean every product is enabled in your Samsara account. No requests are sent to every operation automatically. Media and file URLs remain source metadata and are not downloaded. Secrets are protected; HOS data does not grant IFM dispatch clearance.</p>
+  </section>;
+}

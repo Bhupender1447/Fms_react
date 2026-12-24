@@ -16,6 +16,7 @@ import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import { Alert, Button, EmptyState, Input, Select } from "./components";
 import { BASE_URL } from "../config";
+import RecordInsights from './RecordInsights';
 import "../admindashboard/drivers/driver-command-center.css";
 
 const PAGE_SIZE = 12;
@@ -364,6 +365,7 @@ export default function EntityManagementWorkspace({
           </Select>
         </div>
 
+        <RecordInsights title={`${pluralLabel} insights`} rows={filtered} loading={loading} unavailable={Boolean(error)} secondaryLabel={secondaryFilterLabel} getSecondary={getSecondaryFilterValue} />
         <div className="dcc-list-toolbar">
           <p role="status">
             {loading

@@ -8,6 +8,7 @@ import { BASE_URL } from '../../config';
 import { getLoadErrorMessage } from '../../services/loadErrors';
 import { Alert, Button, Input, PageHeader, Select } from "../../design-system/components";
 import WorkspaceSummary from "../../design-system/WorkspaceSummary";
+import RecordInsights from '../../design-system/RecordInsights';
 
 const Orders = () => {
   const [list, setList] = useState([]);
@@ -232,6 +233,7 @@ const Orders = () => {
         <div className="row">
           <div className="col-md-12 col-xs-12">
             <WorkspaceSummary items={[["All orders",orderCounts.total],["Needs assignment",orderCounts.unassigned],["Assigned",orderCounts.assigned],["Completed / closed",orderCounts.closed]]} unavailable={loading || Boolean(loadError)} />
+            <RecordInsights title="Order analytics" rows={filteredOrders} loading={loading} unavailable={Boolean(loadError)} secondaryLabel="Order currency · record counts" getSecondary={row => row.currency} workflow={['Order review','Carrier assignment','Shipment execution','Document review','Billing']} />
             {loadError && <Alert tone="danger" title="Orders unavailable" action={<Button variant="secondary" onClick={loadOrders}>Try again</Button>}>{loadError}</Alert>}
             <div className="box">
               <div className="box-header d-flex flex-wrap align-items-center justify-content-between">

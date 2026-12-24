@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import { usePlanningContext } from './planningData';
 import './planning.css';
 
-export function PlanningWorkspace({children,title,subtitle}) {
+export function PlanningWorkspace({children,title,subtitle,className=''}) {
   const context=usePlanningContext();
-  return <main className="content-wrapper planning-page"><div className="planning-inner">
+  return <main className={`content-wrapper planning-page ${className}`}><div className="planning-inner">
     <header className="planning-hero"><div><p className="planning-eyebrow">ISOVIA / OPERATIONS</p><h1>{title}</h1><p>{subtitle}</p></div><Link className="planning-button light" to="/admin">Operations dashboard ↗</Link></header>
     <div className="planning-context"><label>Account workspace <select aria-label="Account workspace" value={context.account?.account_id || ''} onChange={e=>context.setSelected(e.target.value)} disabled={context.loading}><option value="">{context.loading?'Loading workspaces…':'Select a workspace'}</option>{context.accounts.map(a=><option key={a.account_id} value={a.account_id}>{a.account_name}</option>)}</select></label><span>Saved IFM records · Account permissions enforced</span></div>
     {context.error && <div className="planning-error" role="alert">{context.error} <Link to="/admin-login">Sign in</Link></div>}

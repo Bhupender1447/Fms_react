@@ -3,6 +3,8 @@ import axios from 'axios';
 import { Alert, Button, Input, Select } from '../../design-system/components';
 import { BASE_URL } from '../../config';
 import DutyDayView from './DutyDayView';
+import DriverAppSourcePanel from '../drivers/DriverAppSourcePanel';
+import '../drivers/driver-command-center.css';
 import './eld-workspace.css';
 const emptyPolicy = { jurisdiction:'',cycle:'',operating_schedule:'',home_timezone:'',review_reference:'' };
 const dateToday = () => { const now=new Date();return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`; };
@@ -36,6 +38,7 @@ export default function EldHosWorkspace({ initialTab='fleet', initialDriverId=''
         <div className="eld-actions"><Button disabled={!driver || !date || bookLoading || busy} onClick={loadBook}>Load duty day</Button><Button variant="secondary" disabled={!driver || !connection || !date || busy || !data.policy} onClick={async()=>{const reply=await post('sync',{driver_id:driver,connection_id:connection,date},'Provider refresh completed. Read the source and coverage state below.');if(reply)loadBook();}}>Refresh provider records</Button></div>
         <p className="eld-muted">Refreshing uses an account-specific server credential and a verified driver link. It never writes duty status to the provider.</p></section>
         {bookLoading&&<p role="status">Loading the duty day...</p>}
+        {driver&&data.drivers.some(row=>String(row.id)===driver)&&<DriverAppSourcePanel key={`${account}:${driver}:${date}`} driver={{ account_id: account, id: driver }} period={{ from: date, to: date }} />}
         {book&&<><section className="eld-panel"><h2>{book.driver.name}</h2><p><span className="eld-state">{book.source_status}</span> / {book.provider || 'No provider'} / {book.freshness || 'No data'}</p><p>{book.message}</p><p>Carrier: {book.carrier || 'Not configured'} / Rule selection: {book.rule_set || 'Not configured'} / Policy revision: {book.policy_revision || 'None'}</p>{book.retrieved_at&&<p>Retrieved: {book.retrieved_at} UTC</p>}{book.issues?.length>0&&<p role="status">Source issues: {book.issues.join(', ')}</p>}</section><DutyDayView data={book}/></>}
       </>}
       {tab==='settings'&&<>

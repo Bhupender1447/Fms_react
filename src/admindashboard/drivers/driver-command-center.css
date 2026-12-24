@@ -192,6 +192,22 @@
 .dcc-app-source-status.is-stale, .dcc-app-source-status.is-binding_changed { background: #fff0d5; color: #875f24; }
 .dcc-app-source .dcc-profile-actions { padding: 12px 0; }
 .dcc-app-source-time { font-size: 16px !important; }
+.dcc-source-guidance { margin: 16px 0 12px; padding: 16px 18px; border: 1px solid #d8e2df; border-left: 4px solid #75847e; border-radius: 12px; background: #fff; color: #34453e; }
+.dcc-source-guidance strong { font-size: 16px; }
+.dcc-source-guidance p { margin: 6px 0 0; line-height: 1.6; }
+.dcc-source-guidance.is-live { border-left-color: #287653; background: #f4fbf6; }
+.dcc-source-guidance.is-stale, .dcc-source-guidance.is-binding_changed { border-left-color: #ad751b; background: #fffbf2; }
+.dcc-source-guidance.is-unavailable { border-left-color: #9a3f56; background: #fff6f8; }
+.dcc-source-refresh { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; margin: 12px 0 18px; font-size: 12px; color: #55635e; }
+.dcc-source-age { padding: 10px 0; font-size: 13px; color: #43594e; }
+.dcc-app-source .dcc-performance-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.dcc-app-source .dcc-performance-grid > div { min-width: 0; padding: 14px; border: 1px solid #dde8e3; border-radius: 12px; background: #fff; }
+.dcc-app-source .dcc-performance-grid strong { display: block; margin-top: 6px; overflow-wrap: anywhere; }
+.dcc-app-source details { margin-top: 8px; border-top: 1px solid #d7e4de; padding-top: 14px; }
+.dcc-app-source summary { cursor: pointer; font-weight: 650; }
+.dcc-app-source button:focus-visible, .dcc-app-source summary:focus-visible { outline: 3px solid #35745a; outline-offset: 3px; }
+@media (max-width: 900px) { .dcc-app-source .dcc-performance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .dcc-app-source { padding: 16px; } .dcc-app-source .dcc-performance-grid { grid-template-columns: 1fr; } .dcc-app-source .dcc-profile-actions { flex-wrap: wrap; } }
 .dcc-performance-management { margin-top: 24px; padding: 20px; border: 1px solid #d9c6d0; border-radius: 14px; background: #faf7f9; }
 .dcc-performance-management-modes { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
 .dcc-performance-management-modes button { padding: 9px 12px; border-radius: 8px; border: 1px solid #d8c6cf; background: white; color: #633147; }
