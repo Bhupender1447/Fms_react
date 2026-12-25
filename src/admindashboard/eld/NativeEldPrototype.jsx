@@ -5,6 +5,7 @@ import { Alert, Badge, Button, Card, EmptyState, PageHeader } from '../../design
 import { exampleNativeBatch, validateNativePrototype } from './nativeEldModel';
 import './NativeEldPrototype.css';
 import NativeEldCaptures from './NativeEldCaptures';
+import EldReadiness from './EldReadiness';
 const names = { OFF_DUTY: 'Off duty', SLEEPER_BERTH: 'Sleeper berth', DRIVING: 'Driving', ON_DUTY: 'On duty' };
 const duration = seconds => `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
 
@@ -19,6 +20,7 @@ export default function NativeEldPrototype() {
     setTimeout(() => URL.revokeObjectURL(url), 0);
   };
   return <main className="iso-ui iso-native-page" data-iso-theme="light">
+    <EldReadiness/>
     <div className="iso-native-hero" data-iso-theme="dark"><PageHeader eyebrow="ISOVIA / FIRST-PARTY DEVICE WORKSPACE" title="Native ELD Lab" actions={<Badge tone="warning">Hardware-neutral prototype</Badge>}>Build the recording foundation. Keep the evidence intact.</PageHeader><div className="iso-native-principles"><span><FiCpu aria-hidden="true" />Device-independent format</span><span><FiLayers aria-hidden="true" />Ordered evidence</span><span><FiShield aria-hidden="true" />Explicit trust boundaries</span></div></div>
     <Alert tone="warning" title="Prototype only · no live device or official logs">This lab checks browser-supplied test events and can save encrypted lab captures with account permissions. It does not authenticate a device, create official ELD logs, calculate HOS, certify compliance or authorize dispatch. Samhil’s operational driver and trip records are separate.</Alert>
     <div className="iso-native-layout"><Card className="iso-native-input"><div className="iso-native-section-title"><span>01 / EVENT INTAKE</span><h2>Bring your device format.</h2></div><p>Paste the proposed JSON batch, or start with a synthetic example. Offline upload order may differ; original device sequence and occurrence times are retained.</p>

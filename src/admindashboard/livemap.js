@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { BASE_URL } from '../config';
+import './livemap.css';
 
 const mapStyle = {
   width: '100%',
@@ -33,12 +34,15 @@ const normalizeEntry = (entry, type) => {
     latitude,
     longitude,
     lastSeen: entry.last_seen || '',
+    observedAt: entry.observed_at || entry.last_seen || '',
+    sourceStatus: entry.source_status,
   };
 };
 
 const positionStatus = (item, now, error) => {
   const timestamp = Date.parse(item.lastSeen);
-  return !error && Number.isFinite(timestamp) && timestamp <= now && now - timestamp <= 120000
+  const observed = Date.parse(item.observedAt);
+  return !error && item.sourceStatus !== 'STALE' && Number.isFinite(timestamp) && timestamp <= now && now - timestamp <= 120000 && Number.isFinite(observed) && observed <= now && now - observed <= 120000
     ? 'Recent' : 'Stale / unverified';
 };
 
@@ -48,20 +52,80 @@ const TripMap = () => {
   const [error, setError] = useState('');
   const [eldError, setEldError] = useState('');
   const [now, setNow] = useState(Date.now());
+  const [query, setQuery] = useState('');
+  const [source, setSource] = useState('all');
+  const [recentOnly, setRecentOnly] = useState(false);
+  const [selected, setSelected] = useState('');
+  const [follow, setFollow] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [accounts, setAccounts] = useState([]);
+  const [account, setAccount] = useState('');
+  const [lastRefresh, setLastRefresh] = useState('');
+  const [partial, setPartial] = useState(false);
+  const [coverage, setCoverage] = useState({});
+  const [expanded, setExpanded] = useState(false);
+  const [tileError, setTileError] = useState(false);
+  const shellRef = useRef(null);
+  const expandButtonRef = useRef(null);
+  const tileLayerRef = useRef(null);
+  const visible = fleet.filter(item => (!query || item.label.toLowerCase().includes(query.toLowerCase())) && (source === 'all' || item.type === source) && (!recentOnly || positionStatus(item, now, error) === 'Recent'));
   const mapElementRef = useRef(null);
   const mapRef = useRef(null);
   const markerLayerRef = useRef(null);
   const hasFittedFleetRef = useRef(false);
+  const visibleRef = useRef([]);
+  visibleRef.current = visible;
+  const fitVisible = () => {
+    const points = visibleRef.current.map(item => [item.latitude, item.longitude]);
+    if (points.length && mapRef.current) mapRef.current.fitBounds(L.latLngBounds(points), { padding: [32, 32], maxZoom: 12 });
+  };
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 5000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => { mapRef.current?.invalidateSize?.(); }, [expanded]);
+  useEffect(() => {
+    if (!expanded || !shellRef.current) return undefined;
+    const shell = shellRef.current;
+    const restoreFocus = document.activeElement;
+    const background = [];
+    let current = shell;
+    while (current.parentElement) {
+      Array.from(current.parentElement.children).filter(node => node !== current).forEach(node => {
+        background.push([node, node.getAttribute('inert')]); node.setAttribute('inert', '');
+      });
+      current = current.parentElement;
+      if (current === document.body) break;
+    }
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    expandButtonRef.current?.focus();
+    const keydown = event => {
+      if (event.key === 'Escape') { event.preventDefault(); setExpanded(false); return; }
+      if (event.key !== 'Tab') return;
+      const items = Array.from(shell.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), [tabindex="0"]')).filter(node => node.getAttribute('aria-hidden') !== 'true');
+      const first = items[0], last = items[items.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !shell.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || !shell.contains(document.activeElement))) { event.preventDefault(); first?.focus(); }
+    };
+    document.addEventListener('keydown', keydown);
+    return () => {
+      document.removeEventListener('keydown', keydown);
+      background.forEach(([node, value]) => { if (value === null) node.removeAttribute('inert'); else node.setAttribute('inert', value); });
+      document.body.style.overflow = overflow;
+      if (restoreFocus?.isConnected) restoreFocus.focus();
+    };
+  }, [expanded]);
 
   useEffect(() => {
     if (!mapElementRef.current || mapRef.current) return undefined;
 
     const leaflet = L;
     const map = leaflet.map(mapElementRef.current, { scrollWheelZoom: true }).setView([39.8283, -98.5795], 4);
-    leaflet.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const tiles = leaflet.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
     }).addTo(map);
+    tiles.on?.('tileerror', () => setTileError(true));
+    tileLayerRef.current = tiles;
 
     mapRef.current = map;
     markerLayerRef.current = leaflet.layerGroup().addTo(map);
@@ -70,6 +134,7 @@ const TripMap = () => {
       map.remove();
       mapRef.current = null;
       markerLayerRef.current = null;
+      tileLayerRef.current = null;
     };
   }, []);
 
@@ -85,13 +150,22 @@ const TripMap = () => {
       const timeout = window.setTimeout(() => controller.abort(), 15000);
       if (showLoading && active) setLoading(true);
       try {
-        const response = await fetch(`${BASE_URL}api/liveFleetLocations`, {
+        const response = await fetch(`${BASE_URL}api/liveFleetLocations${account ? `?account_id=${encodeURIComponent(account)}` : ''}`, {
           credentials: 'include', cache: 'no-store', signal: controller.signal,
         });
-        if (!response.ok) throw new Error(`Fleet API returned ${response.status}`);
+        if (active && [401, 403].includes(response.status)) { setFleet([]); setSelected(''); setEldError(''); setCoverage({}); setLastRefresh(''); }
         const data = await response.json();
+        if (active && Array.isArray(data.authorized_accounts)) setAccounts(data.authorized_accounts);
+        if (!response.ok) {
+          throw new Error([401, 403].includes(response.status) ? (data.message || 'Authentication required. Please sign in again.') : `Fleet API returned ${response.status}`);
+        }
         if (data.status !== 'success' || !Array.isArray(data.drivers) || !Array.isArray(data.trucks)) {
+          if (active) setFleet([]);
           throw new Error('Invalid fleet location response');
+        }
+        if (account && String(data.account_id) !== account) {
+          if (active) setFleet([]);
+          throw new Error('Company response could not be verified');
         }
         if (!active) return;
 
@@ -103,12 +177,15 @@ const TripMap = () => {
           .filter(Boolean);
         setFleet([...drivers, ...trucks]);
         setNow(Date.now());
+        setLastRefresh(new Date().toISOString());
+        setPartial(Boolean(data.partial));
+        setCoverage(data.source_counts || {});
         setEldError(data.eld_error || '');
         setError('');
       } catch (fetchError) {
         if (!active) return;
         console.error('Live fleet locations could not be fetched:', fetchError);
-        if (active) setError('Unable to load live locations. Check the API connection and try again.');
+        if (active) setError(`Unable to load live locations. ${fetchError.message}`);
       } finally {
         window.clearTimeout(timeout);
         pending = false;
@@ -116,14 +193,18 @@ const TripMap = () => {
       }
     };
 
-    fetchFleet(true);
-    const interval = window.setInterval(() => fetchFleet(), 20000);
+    if (!paused) fetchFleet(true);
+    else setLoading(false);
+    const onVisible = () => { if (!document.hidden && !paused) fetchFleet(); };
+    document.addEventListener('visibilitychange', onVisible);
+    const interval = window.setInterval(() => { if (!document.hidden && !paused) fetchFleet(); }, 20000);
     return () => {
       active = false;
       if (controller) controller.abort();
       window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
     };
-  }, []);
+  }, [account, paused, refresh]);
 
   useEffect(() => {
     if (!mapRef.current || !markerLayerRef.current) return;
@@ -133,10 +214,10 @@ const TripMap = () => {
     markerLayer.clearLayers();
     const bounds = [];
 
-    fleet.forEach((item) => {
+    visible.forEach((item) => {
       const position = [item.latitude, item.longitude];
       const marker = leaflet.circleMarker(position, {
-        radius: 9,
+        radius: `${item.type}-${item.id}` === selected ? 13 : 9,
         color: '#ffffff',
         weight: 2,
         fillColor: item.type === 'truck' ? '#e58a16' : '#176b87',
@@ -163,6 +244,8 @@ const TripMap = () => {
       }
 
       marker.bindPopup(popup).addTo(markerLayer);
+      marker.on?.('click', () => setSelected(`${item.type}-${item.id}`));
+      if (`${item.type}-${item.id}` === selected && follow) mapRef.current.panTo?.(position);
       bounds.push(position);
     });
 
@@ -174,16 +257,18 @@ const TripMap = () => {
       }
       hasFittedFleetRef.current = true;
     }
-  }, [fleet, now, error]);
+  // Selection lives in the detail panel so it survives location refreshes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fleet, now, error, query, source, recentOnly, selected, follow]);
 
   const driverCount = fleet.filter((item) => item.type === 'driver').length;
   const truckCount = fleet.filter((item) => item.type === 'truck').length;
 
   return (
-    <main className="content-wrapper p-3" style={{ minHeight: 500 }}>
+    <main ref={shellRef} role={expanded ? 'dialog' : undefined} aria-modal={expanded ? 'true' : undefined} aria-labelledby="fleet-live-title" className={`content-wrapper p-3 fleet-live ${expanded ? 'fleet-live-expanded' : ''}`} style={{ minHeight: 500 }}>
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
-          <h2 className="mb-1">Live Fleet Map</h2>
+          <h2 id="fleet-live-title" className="mb-1">Live Fleet Map</h2>
           <span className="text-muted">Polls every 20 seconds. Driver app GPS and ELD positions are separate sources.</span>
         </div>
         <div className="d-flex gap-3" aria-live="polite">
@@ -191,30 +276,51 @@ const TripMap = () => {
           <span><strong>{driverCount}</strong> drivers</span>
         </div>
       </div>
+      <div className="fleet-live-stats">
+        <div><strong>{fleet.filter(item => positionStatus(item, now, error) === 'Recent').length}</strong><span>Recent positions</span></div>
+        <div><strong>{fleet.filter(item => positionStatus(item, now, error) !== 'Recent').length}</strong><span>Stale / unverified</span></div>
+        <div><strong>{visible.length}</strong><span>Visible on map</span></div>
+        <div><strong>{paused ? 'Paused' : '20 sec'}</strong><span>Refresh interval</span></div>
+      </div>
+      <div className="fleet-live-controls">
+        {accounts.length > 0 && <label>Company<select value={account} onChange={e => { setFleet([]); setSelected(''); setLastRefresh(''); hasFittedFleetRef.current = false; setAccount(e.target.value); }}><option value="">{accounts.length === 1 ? 'My company' : 'Choose company'}</option>{accounts.map(a => <option key={a.account_id} value={a.account_id}>{a.account_name}</option>)}</select></label>}
+        <label>Search<input value={query} placeholder="Find driver or truck" onChange={e => setQuery(e.target.value)} /></label>
+        <label>Source<select value={source} onChange={e => setSource(e.target.value)}><option value="all">All sources</option><option value="driver">Driver app GPS</option><option value="truck">ELD trucks</option></select></label>
+        <label><input type="checkbox" checked={recentOnly} onChange={e => setRecentOnly(e.target.checked)} /> Recent only</label>
+        <button className="btn btn-primary" disabled={loading || paused} onClick={() => setRefresh(v => v + 1)}>Refresh now</button>
+        <button className="btn btn-outline-secondary" onClick={() => setPaused(v => !v)}>{paused ? 'Resume updates' : 'Pause updates'}</button>
+        <button className="btn btn-outline-secondary" onClick={fitVisible} disabled={!visible.length}>Fit visible fleet</button>
+        <button ref={expandButtonRef} className="btn btn-outline-secondary" onClick={() => setExpanded(v => !v)}>{expanded ? 'Exit expanded map' : 'Expand map'}</button>
+      </div>
+      <p className="text-muted">Last successful refresh: {lastRefresh || 'Waiting for response'}. Position freshness ages independently of refresh. Background polling pauses while this tab is hidden.</p>
+      {partial && <div className="alert alert-warning">Partial coverage: the first 200 driver records were checked. A paginated fleet service is required for larger accounts.</div>}
+      {Object.keys(coverage).length > 0 && <p className="text-muted" aria-label="Driver App source coverage">Driver App coverage: {Object.entries(coverage).map(([status, count]) => `${status.replaceAll('_', ' ')}: ${count}`).join(' · ')}. Drivers without an eligible GPS observation are omitted from the map.</p>}
 
       {loading && <div className="alert alert-info">Loading live fleet locations...</div>}
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
       {eldError && <div className="alert alert-warning" role="alert">ELD locations unavailable: {eldError}</div>}
       {!loading && !error && fleet.length === 0 && (
         <div className="alert alert-warning" role="status">
-          No driver or truck GPS locations have been received yet.
+          No driver or truck GPS locations are eligible for this company. Check Driver App source coverage and recording consent.
         </div>
       )}
       <div ref={mapElementRef} style={mapStyle} aria-label="Live truck and driver locations" />
+      {tileError && <div role="status" className="alert alert-warning">Some base map tiles could not load. Use the fleet table for any available GPS positions. <button className="btn btn-sm btn-outline-dark" onClick={() => { setTileError(false); tileLayerRef.current?.redraw?.(); }}>Retry map tiles</button></div>}
+      {selected && (() => { const item = fleet.find(row => `${row.type}-${row.id}` === selected); return item && <section className="fleet-live-detail" aria-label="Selected position"><strong>{item.label}</strong><span>{positionStatus(item, now, error)}</span><span>Observed: {item.observedAt || 'Unknown'}</span><span>Received: {item.lastSeen || 'Unknown'}</span><label><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} /> Follow selected position</label><button className="btn btn-sm btn-outline-secondary" onClick={() => setSelected('')}>Close details</button></section>; })()}
       <div className="d-flex gap-4 mt-2" aria-label="Map legend">
         <span><i style={{ display: 'inline-block', width: 11, height: 11, borderRadius: '50%', background: '#e58a16', marginRight: 6 }} />Trucks</span>
         <span><i style={{ display: 'inline-block', width: 11, height: 11, borderRadius: '50%', background: '#176b87', marginRight: 6 }} />Driver app GPS</span>
         <span>Faded markers: older than 2 minutes or unverified.</span>
       </div>
-      <p className="text-muted mt-2">Drivers must enable Share live location and allow GPS in their app.
+      <p className="text-muted mt-2">Drivers must start a consented Phone recorder session in Driver App and allow GPS.
         Mobile browsers may pause updates when closed or in the background. Times below are server receipt times.</p>
       {fleet.length > 0 && (
         <div className="table-responsive">
           <table className="table" aria-label="Fleet position updates">
             <thead><tr><th>Name</th><th>Source</th><th>Position</th><th>Last received (UTC)</th><th>GPS coordinates</th></tr></thead>
-            <tbody>{fleet.map(item => (
+            <tbody>{visible.map(item => (
               <tr key={`${item.type}-${item.id}`}>
-                <td>{item.label}</td><td>{item.type === 'driver' ? 'Driver app GPS' : 'ELD truck'}</td>
+                <td><button className="btn btn-link p-0" onClick={() => { setSelected(`${item.type}-${item.id}`); mapRef.current.setView([item.latitude, item.longitude], 12); }}>{item.label}</button></td><td>{item.type === 'driver' ? 'Driver app GPS' : 'ELD truck'}</td>
                 <td>{positionStatus(item, now, error)}</td><td>{item.lastSeen || 'Unknown'}</td>
                 <td>{item.latitude.toFixed(5)}, {item.longitude.toFixed(5)}</td>
               </tr>

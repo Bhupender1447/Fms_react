@@ -1,3 +1,4 @@
+import CompanyReports from './admindashboard/reports/CompanyReports';
 import Header from "./websitefiles/Header";
 import Home from "./websitefiles/Home";
 import Footer from "./websitefiles/Footer";
@@ -328,6 +329,7 @@ function App() {
         <Route path="/driverdutynotification" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><DriverDutyNotification /><Footeradmin /></div>} />
         <Route path="/hos-fleet" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><FleetHosRoster /><Footeradmin /></div>} />
         <Route path="/hos/company-settings" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><CompanyHosSettings /><Footeradmin /></div>} />
+        <Route path="/reports" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><CompanyReports /><Footeradmin /></div>} />
         <Route path="/accounting" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Dashboardaccounting /><Footeradmin /></div>} />
         <Route path="/accounting/balance-sheet" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><BalanceSheet /><Footeradmin /></div>} />
         <Route path="/accounting/profit-loss" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><ProfitAndLoss /><Footeradmin /></div>} />

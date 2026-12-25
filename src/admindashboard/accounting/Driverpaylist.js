@@ -1,14 +1,19 @@
 import axios from 'axios';
 import { BASE_URL } from '../../config';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
+import PayrollInsights, { payrollInsights, payrollAmount } from './PayrollInsights';
 
 const Driverpaylist = () => {
+  const [account,setAccount]=useState('');
+  const [payrollAccounts,setPayrollAccounts]=useState([]);
+  const requestConfig=useMemo(()=>({withCredentials:true,params:account?{account_id:account}:{}}),[account]);
+  useEffect(()=>{let active=true;axios.get(`${BASE_URL}api/payroll/context`,{withCredentials:true}).then(({data})=>{if(!active)return;const rows=Array.isArray(data?.accounts)?data.accounts:[];setPayrollAccounts(rows);if(rows.length===1)setAccount(rows[0].account_id);}).catch(()=>{});return()=>{active=false;};},[]);
   const [payrollData, setPayrollData] = useState([]);
   const [filteredData, setFilteredData] = useState([]);
   const [searchName, setSearchName] = useState('');
@@ -44,35 +49,40 @@ const Driverpaylist = () => {
   const [selectedRunDetail, setSelectedRunDetail] = useState(null);
   const [historyDriverId, setHistoryDriverId] = useState('');
   const [driverHistory, setDriverHistory] = useState({ items: [], adjustments: [] });
+  const [payrollError, setPayrollError] = useState('');
+  const previewScope=JSON.stringify([account,fromDate,toDate,selectedDriverIds]);
+  const previewScopeRef=useRef(previewScope);previewScopeRef.current=previewScope;
+  useEffect(()=>{setPreviewTrips([]);setIncludedTripIds(new Set());setReviewOpen(false);},[previewScope]);
 
   const loadDrivers = useCallback(async () => {
     setLoadingDrivers(true);
     try {
-      const res = await axios.get(`${BASE_URL}api/payroll/drivers`, { withCredentials: true });
+      const res = await axios.get(`${BASE_URL}api/payroll/drivers`, requestConfig);
       if (res.data?.status && Array.isArray(res.data.drivers)) {
         setDrivers(res.data.drivers);
+        setPayrollError('');
       }
-    } catch {
-      // Ignore if test environment doesn't mock this endpoint
+    } catch (error) {
+      setDrivers([]);setPayrollError(error.response?.data?.message || 'Payroll driver data could not be loaded.');
     } finally {
       setLoadingDrivers(false);
     }
-  }, []);
+  }, [requestConfig]);
 
   const loadPayrollRuns = useCallback(async () => {
     try {
-      const res = await axios.get(`${BASE_URL}api/payroll/runs`, { withCredentials: true });
+      const res = await axios.get(`${BASE_URL}api/payroll/runs`, requestConfig);
       if (res.data?.status && Array.isArray(res.data.runs)) {
         setPayrollRuns(res.data.runs);
       }
-    } catch {
-      // Ignore if unavailable
+    } catch (error) {
+      setPayrollRuns([]);setPayrollError(error.response?.data?.message || 'Payroll history could not be loaded.');
     }
-  }, []);
+  }, [requestConfig]);
 
   const loadSettlements = async () => {
     try {
-      const res = await axios.get(`${BASE_URL}api/settlements`, { withCredentials: true });
+      const res = await axios.get(`${BASE_URL}api/settlements`, requestConfig);
       if (res.data?.status && Array.isArray(res.data.settlements)) {
         setSettlements(res.data.settlements);
         setSettlementCaps(res.data.capabilities || {});
@@ -85,8 +95,7 @@ const Driverpaylist = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const response = await axios.get(`${BASE_URL}api/getdriverpay`, { withCredentials: true });
-        console.log(response.data);
+        const response = await axios.get(`${BASE_URL}api/getdriverpay`, requestConfig);
         const data = Array.isArray(response.data) ? response.data : [];
         setPayrollData(data);
         setFilteredData(data);
@@ -100,7 +109,7 @@ const Driverpaylist = () => {
     loadSettlements();
     loadDrivers();
     loadPayrollRuns();
-  }, [loadDrivers, loadPayrollRuns]);
+  }, [loadDrivers, loadPayrollRuns, requestConfig]);
 
   const filteredDrivers = useMemo(() => {
     const q = driverSearch.trim().toLowerCase();
@@ -114,6 +123,7 @@ const Driverpaylist = () => {
   };
 
   const handlePreviewPayroll = async () => {
+    const requestedScope=previewScope;
     if (selectedDriverIds.length === 0) {
       toast.warning('Select at least one driver first.');
       return;
@@ -124,8 +134,9 @@ const Driverpaylist = () => {
         driver_ids: selectedDriverIds,
         from_date: fromDate,
         to_date: toDate,
-      }, { withCredentials: true });
+      }, requestConfig);
       const rows = Array.isArray(res.data?.trips) ? res.data.trips : [];
+      if(previewScopeRef.current!==requestedScope)return;
       setPreviewTrips(rows);
       setIncludedTripIds(new Set(rows.filter((r) => !r.already_in_payroll).map((r) => r.tms_trip_id)));
       setReviewOpen(false);
@@ -164,8 +175,11 @@ const Driverpaylist = () => {
       return acc;
     }, { totalTrips: 0, totalMiles: 0, totalEarnings: 0, additions: 0, deductions: 0, finalPayable: 0 });
   }, [selectedItemsForPayroll]);
+  const payrollReview=useMemo(()=>payrollInsights(selectedItemsForPayroll),[selectedItemsForPayroll]);
+  const summaryMoney=key=>payrollReview.groups.length===1?`${payrollReview.groups[0].currency} ${payrollAmount(payrollReview.groups[0][key])}`:'See currency breakdown';
 
   const handleFinalizePayroll = async () => {
+    if (!payrollInsights(selectedItemsForPayroll).canFinalize) {toast.warning('Resolve payroll review items and select one currency before finalizing.');return;}
     if (selectedItemsForPayroll.length === 0) {
       toast.warning('Select at least one eligible trip.');
       return;
@@ -177,7 +191,7 @@ const Driverpaylist = () => {
         to_date: toDate,
         notes: runNotes,
         items: selectedItemsForPayroll,
-      }, { withCredentials: true });
+      }, requestConfig);
       if (res.data?.status) {
         toast.success(res.data.message || 'Payroll finalized successfully.');
         setReviewOpen(false);
@@ -246,7 +260,7 @@ const Driverpaylist = () => {
 
   const viewRunDetail = async (runId) => {
     try {
-      const res = await axios.get(`${BASE_URL}api/payroll/runs/${runId}`, { withCredentials: true });
+      const res = await axios.get(`${BASE_URL}api/payroll/runs/${runId}`, requestConfig);
       if (res.data?.status) {
         setSelectedRunDetail(res.data);
       }
@@ -262,7 +276,7 @@ const Driverpaylist = () => {
       return;
     }
     try {
-      const res = await axios.get(`${BASE_URL}api/payroll/driver/${drvId}/history`, { withCredentials: true });
+      const res = await axios.get(`${BASE_URL}api/payroll/driver/${drvId}/history`, requestConfig);
       if (res.data?.status) {
         setDriverHistory({
           items: Array.isArray(res.data.items) ? res.data.items : [],
@@ -279,7 +293,7 @@ const Driverpaylist = () => {
     setSettlementMessage('');
     try {
       const body = action === 'pay' ? { payment_reference: `PAY-${Date.now()}` } : {};
-      const res = await axios.post(`${BASE_URL}api/settlements/${id}/${action}`, body, { withCredentials: true });
+      const res = await axios.post(`${BASE_URL}api/settlements/${id}/${action}`, body, requestConfig);
       if (res.data?.status) {
         setSettlementMessage(res.data.message || `Settlement ${action}d.`);
         await loadSettlements();
@@ -398,6 +412,9 @@ const Driverpaylist = () => {
           </button>
         </div>
       </div>
+      {payrollError && <div className="alert alert-warning" role="alert">{payrollError}</div>}
+      {payrollAccounts.length>0&&<label>Payroll company <select className="form-select" value={account} onChange={e=>{setAccount(e.target.value);setDrivers([]);setSettlements([]);setPayrollRuns([]);setSelectedDriverIds([]);setSelectedRunDetail(null);setDriverHistory({items:[],adjustments:[]});setPayrollError('');}}><option value="">Choose authorized company</option>{payrollAccounts.map(row=><option key={row.account_id} value={row.account_id}>{row.account_name}</option>)}</select></label>}
+      <PayrollInsights rows={selectedItemsForPayroll} previewCount={previewTrips.length} duplicateCount={previewTrips.filter(row=>row.already_in_payroll).length} runs={payrollRuns} />
 
       {payrollTab === 'runner' && (
         <div className="card mb-4 shadow-sm">
@@ -459,8 +476,8 @@ const Driverpaylist = () => {
                     <th>Driver Name</th>
                     <th>Contact</th>
                     <th>Pay Rule</th>
-                    <th>Prior Trips Paid</th>
-                    <th>Total Lifetime Paid</th>
+                    <th>Trips in Prior Runs</th>
+                    <th>Recorded Finalized Amounts</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -479,7 +496,7 @@ const Driverpaylist = () => {
                         <td className="small text-muted">{drv.phone || drv.email || '—'}</td>
                         <td><span className="badge bg-secondary">{drv.pay_type}</span> @ {Number(drv.pay_rate || 0).toFixed(2)}</td>
                         <td>{drv.payroll_trips_count || 0}</td>
-                        <td>{Number(drv.payroll_total_paid || 0).toFixed(2)}</td>
+                        <td>{drv.payroll_recorded_currencies?.length ? drv.payroll_recorded_currencies.map(row=>`${row.currency} ${row.finalized_amount}`).join(' · ') : 'No finalized records'}</td>
                       </tr>
                     );
                   })}
@@ -493,10 +510,10 @@ const Driverpaylist = () => {
                   {[
                     ['Total Trips', liveSummary.totalTrips],
                     ['Total Miles', liveSummary.totalMiles.toFixed(1)],
-                    ['Total Earnings', liveSummary.totalEarnings.toFixed(2)],
-                    ['Additional Payments', `+${liveSummary.additions.toFixed(2)}`],
-                    ['Deductions', `-${liveSummary.deductions.toFixed(2)}`],
-                    ['Final Payable Amount', liveSummary.finalPayable.toFixed(2)],
+                    ['Total Earnings', summaryMoney('base')],
+                    ['Additional Payments', summaryMoney('add')],
+                    ['Deductions', summaryMoney('ded')],
+                    ['Final Payable Amount', summaryMoney('net')],
                   ].map(([lbl, val]) => (
                     <div className="col-md-2 col-sm-4" key={lbl}>
                       <div className="p-2 border rounded bg-light text-center">
@@ -533,7 +550,7 @@ const Driverpaylist = () => {
                             <td>
                               {tr.already_in_payroll ? (
                                 <span className="badge bg-secondary" title={`Already paid in ${tr.previous_payroll_run_number || 'previous run'}`}>
-                                  Paid ({tr.previous_payroll_run_number || 'Prev'})
+                                  Recorded ({tr.previous_payroll_run_number || 'Prev'})
                                 </span>
                               ) : (
                                 <input
@@ -635,10 +652,10 @@ const Driverpaylist = () => {
                       <button
                         type="button"
                         className="btn btn-success btn-sm"
-                        disabled={finalizing}
+                        disabled={finalizing || !payrollReview.canFinalize}
                         onClick={handleFinalizePayroll}
                       >
-                        {finalizing ? 'Finalizing...' : `Confirm & Finalize Payroll (${liveSummary.finalPayable.toFixed(2)})`}
+                        {finalizing ? 'Finalizing...' : `Confirm & Finalize Payroll (${summaryMoney('net')})`}
                       </button>
                     )}
                   </div>
@@ -684,7 +701,7 @@ const Driverpaylist = () => {
                     <td className="small">{String(run.finalized_at || run.created_at || '').slice(0, 16)}</td>
                     <td className="d-flex gap-1">
                       <button type="button" className="btn btn-xs btn-outline-primary" onClick={() => viewRunDetail(run.id)}>Details</button>
-                      <a href={`${BASE_URL}api/payroll/runs/${run.id}/pdf`} target="_blank" rel="noreferrer" className="btn btn-xs btn-outline-danger">PDF</a>
+                      <a href={`${BASE_URL}api/payroll/runs/${run.id}/pdf${account ? `?account_id=${encodeURIComponent(account)}` : ''}`} target="_blank" rel="noreferrer" className="btn btn-xs btn-outline-danger">PDF</a>
                     </td>
                   </tr>
                 ))}

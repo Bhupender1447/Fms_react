@@ -1,0 +1,50 @@
+export const reportCatalog = [
+  ['Company evaluation', 'Company overview', '/reports?tab=overview', 'Orders, comparisons, source coverage and company evaluation.'],
+  ['Company evaluation', 'Carrier evaluation', '/reports?tab=carriers', 'Carrier volume, completion, cancellations and booked rate distribution.'],
+  ['Company evaluation', 'Broker / customer evaluation', '/reports?tab=brokers', 'Bill-to company volume, concentration and financial evidence.'],
+  ['Financial statements', 'Accounting overview', '/accounting', 'Existing accounting workspace and statements.'],
+  ['Financial statements', 'Profit & loss', '/accounting/profit-loss', 'Existing income and expense statement.'],
+  ['Financial statements', 'Balance sheet', '/accounting/balance-sheet', 'Assets, liabilities and equity in the accounting source.'],
+  ['Financial statements', 'General ledger', '/accounting/general-ledger', 'Accounting entries and source transactions.'],
+  ['Financial statements', 'Trial balance', '/accounting/trial-balance', 'Debit and credit account balances.'],
+  ['Financial statements', 'Chart of accounts', '/accounting/chart-of-accounts', 'Financial account classification.'],
+  ['Revenue & cash collection', 'Invoices & receivables', '/invoices', 'Issued invoices, credits and current customer balances.'],
+  ['Revenue & cash collection', 'Overdue invoices', '/invoices?status=overdue', 'Outstanding overdue invoice balances.'],
+  ['Revenue & cash collection', 'Paid invoices', '/invoices?status=paid', 'Saved paid invoice records.'],
+  ['Revenue & cash collection', 'Credit notes', '/invoices?status=credit_notes', 'Recorded invoice adjustments.'],
+  ['Revenue & cash collection', 'Order income', '/getOrderincome', 'Existing order income source report.'],
+  ['Revenue & cash collection', 'Trip income', '/gettripIncome', 'Existing trip income source report.'],
+  ['Revenue & cash collection', 'Order & trip income', '/ordertripIncome', 'Existing combined operational income report.'],
+  ['Costs & profitability', 'Income & expense account', '/revenuerxpenseslist', 'Existing revenue and expense source report.'],
+  ['Costs & profitability', 'Accounts payable / receivable', '/accountspayablereceivablelist', 'Existing payment and balance workspace.'],
+  ['Costs & profitability', 'Expenses', '/getexpense', 'Saved expense details.'],
+  ['Costs & profitability', 'OCR expenses', '/ocrexpensestable', 'Captured expense evidence and review.'],
+  ['Costs & profitability', 'Net income by location', '/netincometable', 'Existing location-based source report.'],
+  ['Costs & profitability', 'Finance manager', '/financeManager', 'Existing financial management views.'],
+  ['Costs & profitability', 'Trip profitability', '/triplist', 'Open a trip for its detailed estimated/actual profitability evidence.'],
+  ['People & service', 'Driver performance', '/drivers/performance', 'Recorded performance evidence, reviews and source coverage.'],
+  ['People & service', 'Driver payroll', '/driverpaylist', 'Saved driver payroll and settlements.'],
+  ['People & service', 'Agent payroll', '/agentpaylist', 'Recorded agent pay details.'],
+  ['People & service', 'Driver command center', '/drivers', 'Driver assignments and operational evidence.'],
+  ['People & service', 'Orders & trip history', '/orderhistory', 'Historical shipment records and saved statuses.'],
+  ['Fleet & maintenance', 'Truck management', '/trucks', 'Equipment records and performance source views.'],
+  ['Fleet & maintenance', 'Trailer performance', '/trailerPerformance', 'Trailer performance and activity source records.'],
+  ['Fleet & maintenance', 'Owner operator fleet', '/ownerfleetsummary', 'Existing owner operator fleet summary.'],
+  ['Fleet & maintenance', 'Maintenance work orders', '/maintenance/records', 'Service history, work status and recorded costs.'],
+  ['Fleet & maintenance', 'Defects & inspections', '/maintenance/defects', 'Saved defects and inspection evidence.'],
+  ['Fleet & maintenance', 'Maintenance schedules', '/maintenance/schedules', 'Upcoming service and reminders.'],
+  ['Safety, compliance & tax', 'Carrier compliance', '/carriers', 'Workspace carrier reviews and supporting documents.'],
+  ['Safety, compliance & tax', 'Fleet HOS sources', '/hos-fleet', 'Provider and driver source evidence; no inferred legal clearance.'],
+  ['Safety, compliance & tax', 'IFTA report', '/ifta/report', 'Existing mileage/fuel validation and tax report.'],
+  ['Safety, compliance & tax', 'IFTA mileage', '/ifta/mileage', 'Mileage calculation and source reconciliation.'],
+  ['Safety, compliance & tax', 'IFTA fuel', '/ifta/fuel', 'Fuel records and calculations.'],
+  ['Safety, compliance & tax', 'IFTA legacy fuel expenses', '/iftalist', 'Existing legacy fuel-expense report feed.'],
+  ['Safety, compliance & tax', 'Customs manifest review', '/customs/review', 'Existing customs document evidence.'],
+];
+export function reportMoney(value, currency) {
+  if (value === null || value === undefined) return 'Unavailable';
+  try { const n = window.BigInt(value), zero = window.BigInt(0), hundred = window.BigInt(100), absolute = n < zero ? -n : n; return `${currency} ${n < zero ? '−' : ''}${(absolute / hundred).toLocaleString()}.${(absolute % hundred).toString().padStart(2, '0')}`; } catch { return 'Unavailable'; }
+}
+export function reportCsv(rows) {
+  return '\uFEFF' + rows.map(row => row.map(value => { const text = String(value ?? ''); return `"${(/^(?:\s*[=+\-@]|[\t\r\n])/.test(text) ? "'" + text : text).replaceAll('"', '""')}"`; }).join(',')).join('\r\n');
+}

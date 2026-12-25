@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import axios from "axios";
 import { Link } from 'react-router-dom';
 import { BASE_URL } from '../../config';
@@ -8,6 +8,19 @@ const Bulkuploaddriver = () => {
   const [file, setFile] = useState(null);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const [accounts, setAccounts] = useState([]);
+  const [account, setAccount] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    axios.get(`${BASE_URL}api/account-contexts`, { withCredentials: true, signal: controller.signal })
+      .then(({ data }) => {
+        if (data?.status !== true || !Array.isArray(data.accounts)) throw new Error('Authorized companies are unavailable.');
+        setAccounts(data.accounts);
+        if (data.accounts.length === 1) setAccount(String(data.accounts[0].account_id));
+      })
+      .catch(error => setMessage(error.response?.data?.message || error.message));
+    return () => controller.abort();
+  }, []);
 
   const handleFileChange = (e) => {
     const selected = e.target.files[0];
@@ -25,27 +38,29 @@ const Bulkuploaddriver = () => {
       setMessage("⚠️ Please select a file first");
       return;
     }
+    if (!account) {
+      setMessage("⚠️ Select the company that owns these driver records");
+      return;
+    }
 
     setLoading(true);
     const formData = new FormData();
     formData.append("file", file);
+    formData.append("account_id", account);
 
     try {
       const response = await axios.post(
         `${BASE_URL}drivers/import`,
         formData,
         {
-          headers: {
-            "Content-Type": "multipart/form-data",
-            "Cookie": "ci_session=6q7i20kt2rn6qv93372kj3lis0gr5le3",
-          },
+          headers: { "Content-Type": "multipart/form-data" },
           withCredentials: true,
         }
       );
       setMessage(`✅ Upload Successful: ${response.data.message || "File imported successfully!"}`);
     } catch (error) {
       console.error(error);
-      setMessage("❌ Upload failed. Please check console for details.");
+      setMessage(`❌ ${error.response?.data?.message || "Upload failed. Please check the file and company selection."}`);
     } finally {
       setLoading(false);
     }
@@ -114,6 +129,14 @@ const Bulkuploaddriver = () => {
         </div>
 
         {/* File Upload */}
+        <div className="mb-3">
+          <label className="form-label text-light fw-semibold">Company account</label>
+          <select className="form-select" value={account} onChange={event => setAccount(event.target.value)} required>
+            <option value="">Choose authorized company</option>
+            {accounts.map(row => <option key={row.account_id} value={row.account_id}>{row.account_name || row.name || row.account_id}</option>)}
+          </select>
+        </div>
+
         <div className="mb-3">
           <label className="form-label text-light fw-semibold">Select File</label>
           <input

@@ -1,0 +1,11 @@
+.driver-speed { margin: 18px 0; border: 1px solid #cbdde5; border-radius: 16px; background: #f7fbfd; padding: 20px; color: #1e3d50; }
+.driver-speed-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+.driver-speed-heading p { font-size:.75rem; letter-spacing:.13em; color:#176c85; margin-bottom:4px; }
+.driver-speed-heading select { padding:6px; border:1px solid #b8ced7; border-radius:6px; }
+.driver-speed-grid { display:grid; grid-template-columns:2fr repeat(4,1fr); gap:10px; margin:16px 0; }
+.driver-speed-grid > div { padding:14px; background:white; border:1px solid #d7e6ec; border-radius:12px; }
+.driver-speed-grid span,.driver-speed-grid small { display:block; font-size:.8rem; }
+.driver-speed-grid strong { display:block; font-size:1.35rem; margin:8px 0; }
+.driver-speed-current { background:#173f55 !important; color:white; }
+.driver-speed svg { width:100%; background:white; border-radius:10px; margin:10px 0; }
+@media(max-width:900px) { .driver-speed-grid { grid-template-columns:repeat(2,1fr); } .driver-speed-current { grid-column:1 / -1; } }

@@ -285,7 +285,7 @@ const Dashboardaccounting = () => {
           >
             <i className="fa fa-download" aria-hidden="true" /> Update worksheet
           </a>
-          <Link className="btn btn-primary" to="/revenuerxpenseslist">
+          <Link className="btn btn-primary" to="/reports">
             <i className="fa fa-bar-chart" aria-hidden="true" /> Reports
           </Link>
         </div>

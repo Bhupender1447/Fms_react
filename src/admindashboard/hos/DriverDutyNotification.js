@@ -6,6 +6,7 @@ import { GOOGLE_MAPS_API_KEY } from '../../mapConfig';
 const DriverDutyStatus = () => {
   // State management
   const [drivers, setDrivers] = useState([]);
+  const [sourceNotice, setSourceNotice] = useState('');
   const [showDutyModal, setShowDutyModal] = useState(false);
   const [zoomImage, setZoomImage] = useState(null);
   const [showZoomModal, setShowZoomModal] = useState(false);
@@ -32,6 +33,13 @@ const DriverDutyStatus = () => {
       const data = await response.json();
 
       if (data.status === 'success') {
+        if (data.available === false) {
+          setDrivers([]);
+          setDriverLocations({});
+          setSourceNotice(data.message || 'Duty source unavailable');
+          return;
+        }
+        setSourceNotice('');
         // Group records by driver_id and select the latest based on date and time
         const latestDrivers = Object.values(
           data.drivers.reduce((acc, driver) => {
@@ -251,10 +259,10 @@ const DriverDutyStatus = () => {
     try {
       // Always fetch the latest location from the API
       const locationData = await fetchDriverLocation(driver.driver_id);
-      if (locationData?.latitude && locationData?.longitude) {
+      if (locationData?.latitude !== null && locationData?.latitude !== undefined && locationData?.longitude !== null && locationData?.longitude !== undefined) {
         const latitude = parseFloat(locationData.latitude);
         const longitude = parseFloat(locationData.longitude);
-        if (isNaN(latitude) || isNaN(longitude)) {
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
           throw new Error('Invalid coordinates provided');
         }
 
@@ -327,6 +335,7 @@ const DriverDutyStatus = () => {
   return (
     <div className="content-wrapper p-4">
       <h2 className="mb-4">Drivers On Duty</h2>
+      {sourceNotice && <div className="alert alert-warning" role="status">{sourceNotice}</div>}
 
       {/* Drivers Table */}
       <div className="table-responsive">

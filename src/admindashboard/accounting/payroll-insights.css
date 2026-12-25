@@ -1,0 +1,9 @@
+.payroll-insights { padding:22px; background:linear-gradient(130deg,#143c51,#245e73); border-radius:16px; color:white; margin:18px 0; }
+.payroll-insights-heading { display:flex; justify-content:space-between; flex-wrap:wrap; gap:14px; }
+.payroll-insights-heading span { letter-spacing:.16em; font-size:.7rem; color:#a4e5ef; }
+.payroll-insights-heading h3 { color:white; margin:8px 0; }
+.payroll-insights-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px; }
+.payroll-insights-grid article { border:1px solid #6195a6; border-radius:12px; background:#ffffff10; padding:18px; }
+.payroll-insights-grid h4 { font-size:1rem; color:#c9f4fa; }.payroll-insights-total { font-size:1.8rem; }
+.payroll-insights dl { display:grid; grid-template-columns:1fr auto; gap:6px; margin-top:14px; }.payroll-insights dd { margin:0; }
+.payroll-composition { display:flex; height:12px; background:#4e7181; border-radius:8px; overflow:hidden; margin:12px 0; }.payroll-composition span { background:#63d5dc; }.payroll-composition span+span { background:#efbc62; }

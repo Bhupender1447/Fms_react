@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import DriverSpeedAnalysis from './DriverSpeedAnalysis';
 import axios from 'axios';
 import { BASE_URL } from '../../config';
 const label = value => value.replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase());
@@ -39,7 +40,7 @@ export default function DriverAppSourcePanel({ driver, period, initialSource, on
   const hasError = request?.scope === scope && request.error;
   const status = hasError ? 'UNAVAILABLE' : source?.status === 'LIVE' && (!pointValid || clock > expires) ? 'STALE' : source?.status || 'LOADING';
   const stats = verifiedSource(initialSource, driver) ? initialSource.period_metrics : null;
-  const [heading, nextStep] = guidance[status];
+  const [heading, nextStep] = guidance[status] || guidance.UNAVAILABLE;
   const age = pointValid ? Math.max(0, Math.floor((clock - Date.parse(point.observed_at)) / 1000)) : null;
   return <section className="dcc-app-source" aria-label="Driver App live source" aria-busy={refreshing}>
     <div className="dcc-performance-heading"><div><p className="dcc-eyebrow">Connected Driver App</p><h3>Live GPS & declared duty</h3></div><span className={`dcc-app-source-status is-${status.toLowerCase()}`}>{label(status)}</span></div>
@@ -50,6 +51,7 @@ export default function DriverAppSourcePanel({ driver, period, initialSource, on
       <div className="dcc-performance-grid"><div><span>Vehicle</span><strong>{source?.vehicle_id || 'Unavailable'}</strong></div><div><span>Trip</span><strong>{source?.trip_key || 'Not linked'}</strong></div><div><span>Last GPS observation</span><strong className="dcc-app-source-time">{pointValid ? new Date(point.observed_at).toLocaleString() : 'Unavailable'}</strong></div><div><span>Position accuracy</span><strong>{pointValid ? `±${Math.round(point.accuracy_m)} m` : 'Unavailable'}</strong></div></div>
       {pointValid && <p className="dcc-source-age">Observation age: <strong>{ageLabel(age)}</strong> · GPS quality: {point.accuracy_m <= 15 ? 'High precision' : 'Usable precision'} · Upload delay: {Math.max(0, Math.round((Date.parse(point.received_at) - Date.parse(point.observed_at)) / 1000))}s</p>}
       {pointValid && ['LIVE', 'STALE', 'STOPPED'].includes(status) && <p><strong>Last reported position:</strong> {point.latitude.toFixed(5)}, {point.longitude.toFixed(5)} · phone speed {!Number.isFinite(point.speed_kph) || point.speed_kph < 0 ? 'unavailable' : `${Math.round(point.speed_kph)} km/h`}. {status !== 'LIVE' && 'This is a stored observation, not a current live position.'}</p>}
+      <DriverSpeedAnalysis point={pointValid ? point : null} status={status} analysis={verifiedSource(initialSource, driver) ? initialSource.speed_analysis : null} partial={initialSource?.truncated} />
       {source?.truncated && <p>Source range is partial. Select a shorter period for complete saved-capture retrieval.</p>}
       {stats && <div className="dcc-performance-categories">{[['Observed phone path', stats.observed_path_miles, 'mi'], ['Covered GPS capture', stats.covered_minutes, 'min'], ['Driver-declared driving in covered capture', stats.declared_driving_minutes, 'min'], ['GPS observations', stats.gps_samples, 'samples']].map(([name, value, unit]) => <div key={name}><span>{name}</span><strong>{value === null || value === undefined ? 'Unavailable' : `${Number(value).toLocaleString()} ${unit}`}</strong></div>)}</div>}
       <p>Live status refreshes every 15 seconds and expires after two minutes without fresh GPS. {onRefreshPeriod && <>Period totals: {period.from}–{period.to} (UTC). Use Refresh period totals to recompute historical capture totals.</>}</p>

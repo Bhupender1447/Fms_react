@@ -82,7 +82,9 @@ export const sections = [
       ['Income & Expense Account', '/revenuerxpenseslist'],
     ] },
     { label: 'Payroll', icon: 'credit-card', links: [['Driver Payroll', '/driverpaylist'], ['Agent Payroll', '/agentpaylist']] },
-    { label: 'Reports', icon: 'bar-chart', links: [
+    { label: 'Reports', icon: 'bar-chart', to: '/reports', links: [
+      ['Company Evaluation', '/reports'], ['Carrier Reports', '/reports?tab=carriers'],
+      ['Broker / Customer Reports', '/reports?tab=brokers'], ['All Reports', '/reports?tab=library'],
       ['Order Income', '/getOrderincome'], ['Trip Income', '/gettripIncome'], ['Order Trip Income', '/ordertripIncome'],
       ['Expenses', '/getexpense'], ['OCR Expenses', '/ocrexpensestable'], ['Net Income by Location', '/netincometable'],
       ['Finance Manager', '/financeManager'], ['IFTA Fuel Expenses', '/iftalist'],
@@ -111,6 +113,7 @@ export const sections = [
 
 function isCurrent(to, pathname, search) {
   const [targetPath, targetSearch = ''] = to.split('?');
+  if(targetPath === '/reports' && pathname === '/reports') return (new URLSearchParams(targetSearch).get('tab') || 'overview') === (new URLSearchParams(search).get('tab') || 'overview');
   return (targetPath === pathname || (targetPath === '/workspace/email' && pathname.startsWith('/workspace/email/'))) && (pathname !== '/invoices'
     || (new URLSearchParams(targetSearch).get('status') || 'all') === (new URLSearchParams(search).get('status') || 'all'));
 }
@@ -150,6 +153,12 @@ const Sidebar = () => {
   const { pathname, search } = useLocation();
   const [update, setUpdate] = useState(0);
   const [categoryDisclosure, setCategoryDisclosure] = useState(null);
+  const [query,setQuery]=useState('');
+  const destinations=visibleSections.flatMap(section=>section.items.flatMap(item=>[
+    ...(item.to?[{label:item.label,to:item.to,category:section.title,icon:item.icon}]:[]),
+    ...(item.links||[]).map(([label,to])=>({label,to,category:section.title,icon:item.icon})),
+  ])).filter((item,index,all)=>all.findIndex(candidate=>candidate.to===item.to&&candidate.label===item.label)===index);
+  const matches=destinations.filter(item=>`${item.label} ${item.category}`.toLowerCase().includes(query.trim().toLowerCase()));
   const routeKey = `${pathname}${search}`;
   const activeCategory = visibleSections.find(section => section.items.some(item => itemIsCurrent(item, pathname, search)))?.title;
   const openCategory = categoryDisclosure?.routeKey === routeKey ? categoryDisclosure.title : activeCategory;
@@ -172,9 +181,13 @@ const Sidebar = () => {
     setUpdate(value => value + 1);
   };
 
-  return <aside className="main-sidebar ifm-sidebar">
+  return <aside id="ifm-workspace-sidebar" className="main-sidebar ifm-sidebar">
     <section className="sidebar" style={{ height: 'auto' }}>
+      <div className="ifm-nav-intro"><span>YOUR OPERATING SPACE</span><strong>Freight workspace</strong><p>Plan. Dispatch. Deliver.</p></div>
+      <label className="ifm-nav-search"><i className="fa fa-search" aria-hidden="true"/><input type="search" aria-label="Filter navigation" placeholder="Find a page…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setQuery('');}}/></label>
+      {!query&&<div className="ifm-nav-shortcuts" aria-label="Quick workspaces"><Link to="/DispatchBoard" title="Open dispatch workspace"><i className="fa fa-tachometer" aria-hidden="true"/>Dispatch</Link><Link to="/drivers" title="Open driver workspace"><i className="fa fa-users" aria-hidden="true"/>Drivers</Link><Link to="/tripsmap" title="Open live map"><i className="fa fa-map-marker" aria-hidden="true"/>Live map</Link></div>}
       <nav aria-label="IFM workspace navigation">
+        {query?<div className="ifm-nav-results"><p role="status">{matches.length} matching pages</p>{matches.map(item=><Link key={`${item.to}-${item.label}`} to={item.to} onClick={()=>setQuery('')} aria-current={isCurrent(item.to,pathname,search)?'page':undefined}><i className={`fa fa-${item.icon}`} aria-hidden="true"/><span>{item.label}<small>{item.category}</small></span><i className="fa fa-angle-right" aria-hidden="true"/></Link>)}{!matches.length&&<p>Try “payroll”, “trips” or “reports”. Press Escape to clear.</p>}</div>:<>
         <ul className="sidebar-menu">
           {visibleSections.map(section => {
             const expanded = openCategory === section.title;
@@ -197,7 +210,9 @@ const Sidebar = () => {
             <Link className="ifm-sidebar-link" to="/alllogin" onClick={logout} title="Logout"><i className="fa fa-sign-out" aria-hidden="true" /><span className="ifm-sidebar-label">Logout</span></Link>
           </div></li>
         </ul>
+        </>}
       </nav>
+      <div className="ifm-nav-footer"><span className="ifm-nav-role">{role==='agent'?'Agent':'Staff'} workspace</span><span>ISOVIA · IFM</span></div>
     </section>
   </aside>;
 };

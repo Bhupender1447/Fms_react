@@ -1,0 +1,13 @@
+.fleet-live { background: #f3f6fb; }
+.fleet-live-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0; }
+.fleet-live-stats > div { background: #fff; border: 1px solid #dbe4ef; border-radius: 12px; padding: 16px; border-top: 3px solid #176b87; }
+.fleet-live-stats strong { display: block; font-size: 1.7rem; color: #163955; }
+.fleet-live-stats span { color: #52667b; }
+.fleet-live-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; background: white; padding: 16px; border-radius: 12px; margin-bottom: 12px; }
+.fleet-live-controls label { display: flex; flex-direction: column; gap: 5px; font-weight: 600; }
+.fleet-live-controls select, .fleet-live-controls input:not([type=checkbox]) { border: 1px solid #b9c9d9; border-radius: 6px; padding: 7px; }
+.fleet-live-controls label:has(input[type=checkbox]) { flex-direction: row; align-items: center; padding: 8px; }
+.fleet-live-detail { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 16px; background: #e2f2f7; border-left: 4px solid #176b87; }
+.fleet-live-expanded { position: fixed; inset: 0; z-index: 1100; overflow: auto; margin: 0 !important; }
+.fleet-live button:focus-visible { outline: 3px solid #287fb0; outline-offset: 3px; }
+@media(max-width: 700px) { .fleet-live-stats { grid-template-columns: repeat(2, 1fr); } .fleet-live-controls > label { flex: 1 1 140px; } }
