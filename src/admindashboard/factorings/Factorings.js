@@ -3,6 +3,7 @@ import { BASE_URL } from '../../config';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ReactPaginate from 'react-paginate';
+import { exportTableToPdf, exportTableToExcel } from '../../utils/tableExport';
 
 const Factorings = () => {
   const [data, setData] = useState([]);
@@ -70,10 +71,10 @@ const Factorings = () => {
             <div className="box">
               <div className="box-header">
                 <div className="col-md-6 col-xs-12 pull pull-right">
-                  <button id="exportButton" className="btn btn-default ">
+                  <button type="button" id="exportButton" className="btn btn-default " onClick={() => exportTableToPdf({ title: "Factorings", filename: "factorings_report", data })}>
                     <span className="fa fa-file-pdf-o" /> Export to PDF
                   </button>
-                  <button id="exportButtonExcl" className="btn btn-default">
+                  <button type="button" id="exportButtonExcl" className="btn btn-default" onClick={() => exportTableToExcel({ title: "Factorings", filename: "factorings_report", data })}>
                     <span className="fa fa-file-excel-o" /> Export to Excel
                   </button>
                 </div>

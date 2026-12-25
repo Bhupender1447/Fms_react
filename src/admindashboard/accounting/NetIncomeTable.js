@@ -4,6 +4,11 @@ import React, { useEffect, useState } from 'react';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import {
+  ensurePdfBrandAssets,
+  renderBrandedPdfHeader,
+  applyBrandedWatermarkAndFooter,
+} from '../../utils/pdfBranding';
 
 const NetIncomeTable = () => {
   const [incomeData, setIncomeData] = useState([]);
@@ -78,9 +83,13 @@ const NetIncomeTable = () => {
   };
 
   // PDF Export Function
-  const exportPDF = () => {
+  const exportPDF = async () => {
+    const assets = await ensurePdfBrandAssets();
     const doc = new jsPDF();
-    doc.text("Net Income by Location", 14, 15);
+    renderBrandedPdfHeader(doc, assets, {
+      title: "Net Income by Location",
+      subtitle: `Generated: ${new Date().toLocaleString()}`,
+    });
 
     const tableColumn = ["Location", "Company", "Income", "Date"];
     const tableRows = [];
@@ -98,9 +107,11 @@ const NetIncomeTable = () => {
     autoTable(doc, {
       head: [tableColumn],
       body: tableRows,
-      startY: 20,
+      startY: 28,
+      margin: { bottom: 16 },
     });
 
+    applyBrandedWatermarkAndFooter(doc, assets);
     doc.save("Net_Income_Report.pdf");
   };
   console.log(filteredData)

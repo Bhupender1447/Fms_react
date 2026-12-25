@@ -167,13 +167,14 @@ const Orders = () => {
                        {item.delivery_address}
                       </td>
                       <td>
-                        <Link
+                        <a
                           target="_blank"
-                          to="/pdf/invoice.php?id=30"
+                          rel="noreferrer"
+                          href={`${BASE_URL}pdf/invoice.php?id=${item.id}`}
                           className="btn btn-danger btn-sm"
                         >
                           Confirmation
-                        </Link>
+                        </a>
                         <Link to={invoiceOrderUrl(item.id)} className="btn btn-warning btn-xs">Invoice</Link>
                         <Link
                           to={"/update/"+item.id}

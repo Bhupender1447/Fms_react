@@ -283,13 +283,14 @@ const Orders = () => {
                         </td>
                         <td>{item.gross_amount ? `${item.gross_amount} ` : ''}{item.currency || '—'}</td>
                         <td>
-                          <Link
+                          <a
                             target="_blank"
-                            to={`${BASE_URL}pdf/invoice.php?id=${item.id}`}
+                            rel="noreferrer"
+                            href={`${BASE_URL}pdf/invoice.php?id=${item.id}`}
                             className="btn btn-danger btn-sm"
                           >
                             Confirmation
-                          </Link>
+                          </a>
                           {item.tmsTriptId && <Link to={`/tripviewer/${item.tmsTriptId}`} className="btn btn-default btn-xs">
                             Map
                           </Link>}

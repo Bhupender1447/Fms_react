@@ -1,4 +1,5 @@
 import {Link } from 'react-router-dom';
+import { exportTableToPdf, exportTableToExcel } from '../../utils/tableExport';
 
 const Yardsdata = () => {
   return (
@@ -22,10 +23,10 @@ const Yardsdata = () => {
           <div className="box">
             <div className="box-header">
               <div className="col-md-6 col-xs-12 pull pull-right">
-                <button id="exportButton" className="btn btn-default ">
+                <button type="button" id="exportButton" className="btn btn-default " onClick={() => exportTableToPdf({ title: "Yards", filename: "yards_report" })}>
                   <span className="fa fa-file-pdf-o" /> Export to PDF
                 </button>
-                <button id="exportButtonExcl" className="btn btn-default">
+                <button type="button" id="exportButtonExcl" className="btn btn-default" onClick={() => exportTableToExcel({ title: "Yards", filename: "yards_report" })}>
                   <span className="fa fa-file-excel-o" /> Export to Excel
                 </button>
               </div>

@@ -4,6 +4,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import {
+  ensurePdfBrandAssets,
+  renderBrandedPdfHeader,
+  applyBrandedWatermarkAndFooter,
+} from '../../utils/pdfBranding';
 import * as XLSX from 'xlsx';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
@@ -219,12 +224,16 @@ const Driverpaylist = () => {
     XLSX.writeFile(wb, `${filenamePrefix}_${fromDate}_to_${toDate}.xlsx`);
   };
 
-  const exportPreviewPDF = () => {
+  const exportPreviewPDF = async () => {
+    const assets = await ensurePdfBrandAssets();
     const doc = new jsPDF('l');
-    doc.setFontSize(13);
-    doc.text(`Driver Payroll Preview (${fromDate} to ${toDate})`, 14, 14);
+    renderBrandedPdfHeader(doc, assets, {
+      title: `Driver Payroll Preview (${fromDate} to ${toDate})`,
+      subtitle: `Generated: ${new Date().toLocaleString()}`,
+    });
     autoTable(doc, {
-      startY: 20,
+      startY: 28,
+      margin: { bottom: 16 },
       head: [['Trip ID', 'Order', 'Driver', 'Carrier', 'Pickup', 'Delivery', 'Miles', 'Rate', 'Calc', 'Add/Ded', 'Final Pay']],
       body: selectedItemsForPayroll.map((it) => [
         it.tms_trip_id,
@@ -241,6 +250,7 @@ const Driverpaylist = () => {
       ]),
       styles: { fontSize: 8 },
     });
+    applyBrandedWatermarkAndFooter(doc, assets);
     doc.save(`Driver_Payroll_Preview_${fromDate}_${toDate}.pdf`);
   };
 
@@ -340,10 +350,13 @@ const Driverpaylist = () => {
     setFilteredData(sortedData);
   };
 
-  const exportPDF = () => {
-    const doc = new jsPDF();
-    doc.setFontSize(12); // Set a smaller font size
-    doc.text("Driver Payroll Report", 14, 15);
+  const exportPDF = async () => {
+    const assets = await ensurePdfBrandAssets();
+    const doc = new jsPDF('l');
+    renderBrandedPdfHeader(doc, assets, {
+      title: "Driver Payroll Report",
+      subtitle: `Generated: ${new Date().toLocaleString()}`,
+    });
 
     const tableColumn = [
       "Driver Name", "Account No", "Payment Method", "Company",
@@ -371,12 +384,14 @@ const Driverpaylist = () => {
     autoTable(doc, {
       head: [tableColumn],
       body: tableRows,
-      startY: 20,
+      startY: 28,
+      margin: { bottom: 16 },
       theme: 'grid',
       styles: { fontSize: 8 },
       headStyles: { fontSize: 8 },
     });
 
+    applyBrandedWatermarkAndFooter(doc, assets);
     doc.save("Driver_Payroll_Report.pdf");
   };
 

@@ -14,6 +14,11 @@ import {
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
+import {
+  ensurePdfBrandAssets,
+  renderBrandedPdfHeader,
+  applyBrandedWatermarkAndFooter,
+} from "../utils/pdfBranding";
 import { Alert, Button, EmptyState, Input, Select } from "./components";
 import { BASE_URL } from "../config";
 import RecordInsights from './RecordInsights';
@@ -183,10 +188,13 @@ export default function EntityManagementWorkspace({
     }
   };
 
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
+    const assets = await ensurePdfBrandAssets();
     const doc = new jsPDF({ orientation: "landscape" });
-    doc.setFontSize(13);
-    doc.text(`${title} (${filtered.length} records)`, 14, 15);
+    renderBrandedPdfHeader(doc, assets, {
+      title: `${title} (${filtered.length} records)`,
+      subtitle: `Generated: ${new Date().toLocaleString()}`,
+    });
     const cols = exportColumns.length
       ? exportColumns
       : [
@@ -197,9 +205,11 @@ export default function EntityManagementWorkspace({
     autoTable(doc, {
       head: [cols.map((c) => c.header)],
       body: filtered.map((row) => cols.map((c) => String(c.accessor(row) ?? "—"))),
-      startY: 22,
+      startY: 28,
+      margin: { bottom: 16 },
       styles: { fontSize: 8 },
     });
+    applyBrandedWatermarkAndFooter(doc, assets);
     doc.save(`${exportFileName}.pdf`);
   };
 
