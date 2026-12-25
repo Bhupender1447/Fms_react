@@ -99,12 +99,12 @@ export default function CreateRoute() {
 	const calculatePtvRoute = async (routeStops = stops) => {
 		const requestInputs = latestRouteInputs.current;
 		if (routeStops === stops && routeData?.fingerprint === routeFingerprint) {
-			setRouteRequestStatus('Using the existing PTV route for the current stop order.');
+			setRouteRequestStatus('Using the existing MileMaker route for the current stop order.');
 			setRouteRequestError('');
 			return routeData;
 		}
-		if (routeStops.length < 2) throw new Error('Add at least two stops before calculating a PTV truck route.');
-		if (routeStops.length > 20) throw new Error('PTV route preview supports up to 20 stops at a time. Reduce the stop count before requesting a route.');
+		if (routeStops.length < 2) throw new Error('Add at least two stops before calculating a MileMaker truck route.');
+		if (routeStops.length > 20) throw new Error('MileMaker route preview supports up to 20 stops at a time. Reduce the stop count before requesting a route.');
 		const startAddress = String(depot.startAddress || '').trim();
 		const endAddress = String(depot.endAddress || '').trim();
 
@@ -143,7 +143,7 @@ export default function CreateRoute() {
 			? resolvedStops.map((stop) => ({ lat: stop.latitude, lng: stop.longitude }))
 			: resolvedStops.slice(1, -1).map((stop) => ({ lat: stop.latitude, lng: stop.longitude }));
 		const routeChoice = options.objective === 'distance' ? 'shortest' : options.objective === 'cost' ? 'economic' : 'fast';
-		const result = await MapService.getRoute(startPoint, endPoint, waypoints, { type: 'truck' }, routeChoice, true);
+		const result = await MapService.getRoute(startPoint, endPoint, waypoints, { type: 'truck' }, routeChoice, true, { provider: 'milemaker' });
 		const latestInputs = latestRouteInputs.current;
 		if ((latestInputs.stops !== requestInputs.stops && latestInputs.stops !== routeStops)
 			|| latestInputs.depot !== requestInputs.depot || latestInputs.objective !== requestInputs.objective) {
@@ -151,7 +151,7 @@ export default function CreateRoute() {
 		}
 		const hasMetric = (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
 		if (result?.status !== true || !hasMetric(result.distanceKms) || !hasMetric(result.duration)) {
-			throw new Error('PTV returned incomplete route distance or duration. No route metrics were applied.');
+			throw new Error('MileMaker returned incomplete route distance or duration. No route metrics were applied.');
 		}
 		const path = MapService.parseRoutePath(result?.path);
 		const nextRouteData = {
@@ -163,14 +163,14 @@ export default function CreateRoute() {
 			result,
 			path,
 			stops: resolvedStops,
-			provider: 'PTV truck routing',
+			provider: 'MileMaker Guide 20 (Truck)',
 		};
 		setStops(resolvedStops);
 		setRouteData(nextRouteData);
 		setRouteRequestError('');
 		setRouteRequestStatus(path.length >= 2
-			? 'PTV returned a truck route for the current stop order.'
-			: 'PTV returned route metrics, but no usable road geometry. The map will show stop markers only.');
+			? 'MileMaker returned a commercial truck route for the current stop order.'
+			: 'MileMaker returned route metrics, but no usable road geometry. The map will show stop markers only.');
 
 		const distanceKm = Number(result.distanceKms);
 		const durationSeconds = Number(result.duration);
@@ -188,12 +188,12 @@ export default function CreateRoute() {
 		setMapCreated(true);
 		setIsCalculatingRoute(true);
 		setRouteRequestError('');
-		setRouteRequestStatus('Resolving stop locations and requesting a PTV truck route…');
+		setRouteRequestStatus('Resolving stop locations and requesting a MileMaker truck route…');
 		requestAnimationFrame(() => document.getElementById('route-map-preview')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }));
 		try {
 			await calculatePtvRoute();
 		} catch (error) {
-			setRouteRequestError(error.message || 'PTV route calculation failed.');
+			setRouteRequestError(error.message || 'MileMaker route calculation failed.');
 			setRouteRequestStatus('');
 		} finally {
 			setIsCalculatingRoute(false);
@@ -205,11 +205,11 @@ export default function CreateRoute() {
 		setEstimateRequested(false);
 		setIsCalculatingRoute(true);
 		setRouteRequestError('');
-		setRouteRequestStatus('Using the current stop sequence to request PTV route distance and duration…');
+		setRouteRequestStatus('Using the current stop sequence to request MileMaker route distance and duration…');
 		try {
 			await calculatePtvRoute();
 		} catch (error) {
-			setRouteRequestError(error.message || 'Could not load PTV route metrics. Enter distance and speed assumptions manually.');
+			setRouteRequestError(error.message || 'Could not load MileMaker route metrics. Enter distance and speed assumptions manually.');
 			setRouteRequestStatus('');
 		} finally {
 			setIsCalculatingRoute(false);
@@ -257,14 +257,14 @@ export default function CreateRoute() {
 			setEstimateRequested(false);
 			setEstimateInputs((current) => ({ ...current, distanceKm: '', averageSpeedKmh: '' }));
 			setMapCreated(true);
-			setRouteRequestStatus('Refreshing the PTV road route for the updated stop order...');
+			setRouteRequestStatus('Refreshing the MileMaker truck route for the updated stop order...');
 			try {
 				await calculatePtvRoute(reorderedStops);
-				setStopOptimizationStatus('Stop order was optimized by Google Route Optimization and the PTV road route was refreshed.');
+				setStopOptimizationStatus('Stop order was optimized by Google Route Optimization and the MileMaker truck route was refreshed.');
 			} catch (error) {
 				setRouteRequestStatus('');
-				setRouteRequestError(error.message || 'PTV route refresh failed.');
-				setStopOptimizationError('Stop order was optimized by Google Route Optimization, but PTV route refresh failed. The updated stops are retained; retry the PTV route before using its metrics.');
+				setRouteRequestError(error.message || 'MileMaker route refresh failed.');
+				setStopOptimizationError('Stop order was optimized by Google Route Optimization, but MileMaker route refresh failed. The updated stops are retained; retry the MileMaker route before using its metrics.');
 			}
 		} catch (error) {
 			setStopOptimizationError(error.message || 'Could not optimize stop order with the backend optimizer.');
@@ -336,7 +336,7 @@ export default function CreateRoute() {
 				<button type="button" className="btn btn-outline-secondary" onClick={() => navigate('/routes/manage', { state: { drafts: location.state?.drafts || [] } })}>Route manager</button>
 			</div>
 
-			<div className="route-safety-notice" role="status"><strong>Preview only</strong><span>Map and estimate actions may request geocoding and PTV truck-routing data. Optional stop-order optimization uses a backend preview optimizer. Route plans stay in page memory; no database write, driver assignment, HOS calculation, or dispatch is run.</span></div>
+			<div className="route-safety-notice" role="status"><strong>Preview only</strong><span>Map and estimate actions may request geocoding and MileMaker Guide 20 truck-routing data. Optional stop-order optimization uses a backend preview optimizer. Route plans stay in page memory; no database write, driver assignment, HOS calculation, or dispatch is run.</span></div>
 
 			<nav className="route-step-nav" aria-label="Route planning steps">
 				<a href="#route-plan-heading"><b>1</b><span>Plan details<small>Name and driver</small></span></a>
@@ -348,7 +348,7 @@ export default function CreateRoute() {
 				<div className="route-form-grid">
 					<label className="route-field"><span>Route name *</span><input className="form-control" required value={routeName} onChange={(event) => setRouteName(event.target.value)} placeholder="e.g. London north deliveries" /></label>
 					<label className="route-field"><span>Driver for this route *</span><input className="form-control" required value={driverName} onChange={(event) => setDriverName(event.target.value)} placeholder="Local preview driver name or ID" /></label>
-					<label className="route-field"><span>PTV routing objective</span><select className="form-control" value={options.objective} onChange={(event) => setOptions((current) => ({ ...current, objective: event.target.value }))}><option value="time">Fastest truck route</option><option value="distance">Shortest truck route</option><option value="cost">Most economical PTV route</option></select></label>
+					<label className="route-field"><span>MileMaker routing objective</span><select className="form-control" value={options.objective} onChange={(event) => setOptions((current) => ({ ...current, objective: event.target.value }))}><option value="time">Practical truck route</option><option value="distance">Shortest truck route</option><option value="cost">Fastest truck route</option></select></label>
 					<label className="route-field"><span>Depot start</span><input className="form-control" value={depot.startAddress} onChange={(event) => setDepot((current) => ({ ...current, startAddress: event.target.value }))} placeholder="Depot address" /></label>
 					<label className="route-field"><span>Depot end</span><input className="form-control" value={depot.endAddress} onChange={(event) => setDepot((current) => ({ ...current, endAddress: event.target.value }))} placeholder="Optional return address" /></label>
 				</div>
@@ -357,7 +357,7 @@ export default function CreateRoute() {
 					<label><input type="checkbox" checked={options.balanceWorkload} onChange={(event) => setOptions((current) => ({ ...current, balanceWorkload: event.target.checked }))} /> Draft preference: balance workload</label>
 					<label><input type="checkbox" checked={options.minimizeVehicles} onChange={(event) => setOptions((current) => ({ ...current, minimizeVehicles: event.target.checked }))} /> Draft preference: minimize trucks</label>
 				</div>
-				<p className="route-estimate-note">These draft preferences are not enforced by PTV in this preview. Only the selected PTV routing objective is sent; stop order remains as entered.</p>
+				<p className="route-estimate-note">These draft preferences are preview-only in this screen. Only the selected MileMaker routing objective is sent; stop order remains as entered.</p>
 			</section>
 
 			<ExcelStopUploader onStopsChange={(nextStops) => { setStops(nextStops); setSaveMessage(''); }} />
@@ -423,23 +423,23 @@ export default function CreateRoute() {
 			</section>
 
 			{mapCreated && <section id="route-map-preview" className="route-section" aria-labelledby="route-map-preview-heading">
-				<div className="route-section-heading"><div><h2 id="route-map-preview-heading">PTV truck route preview</h2><p>PTV routes the current stop order. "Optimize stop order" uses Google Route Optimization, then automatically refreshes the PTV road route. This is not PTV stop-order optimization or truck-constraint clearance.</p></div><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setMapCreated(false)}>Hide map</button></div>
+				<div className="route-section-heading"><div><h2 id="route-map-preview-heading">MileMaker truck route preview</h2><p>MileMaker routes the current stop order. "Optimize stop order" uses Google Route Optimization, then automatically refreshes the MileMaker truck route. This is not truck-constraint clearance.</p></div><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setMapCreated(false)}>Hide map</button></div>
 				{routeRequestStatus && <p className="route-inline-success" role="status">{routeRequestStatus}</p>}
-				{routeRequestError && <div className="route-validation route-validation-error" role="alert"><strong>Route preview unavailable</strong><p>{routeRequestError}</p><button type="button" className="btn btn-outline-primary btn-sm" disabled={isCalculatingRoute || isOptimizingStops} onClick={createMapPreview}>{isCalculatingRoute ? 'Calculating…' : 'Retry PTV route'}</button></div>}
+				{routeRequestError && <div className="route-validation route-validation-error" role="alert"><strong>Route preview unavailable</strong><p>{routeRequestError}</p><button type="button" className="btn btn-outline-primary btn-sm" disabled={isCalculatingRoute || isOptimizingStops} onClick={createMapPreview}>{isCalculatingRoute ? 'Calculating…' : 'Retry MileMaker route'}</button></div>}
 				{routeData && routeData.fingerprint === routeFingerprint && <div className="route-route-summary" role="status">
 					<span><strong>{routeData.provider}</strong></span>
 					<span>{routeData.result.distanceKms ?? '—'} km</span>
 					<span>{routeData.result.durationText || 'Duration unavailable'}</span>
 					<span>Objective: {options.objective}</span>
-					{providerToll && <span>PTV-reported tolls: {providerToll.amount.toFixed(2)} {providerToll.currency || '(currency not provided)'}</span>}
+					{providerToll && <span>MileMaker-reported tolls: {providerToll.amount.toFixed(2)} {providerToll.currency || '(currency not provided)'}</span>}
 				</div>}
 				<RouteMap stops={routeData?.fingerprint === routeFingerprint ? routeData.stops : stops} routePath={routeData?.fingerprint === routeFingerprint ? routeData.path : []} providerRoute={Boolean(routeData?.fingerprint === routeFingerprint && routeData.path.length >= 2)} />
 			</section>}
 
 			{showEstimate && <section className="route-section" aria-labelledby="route-estimate-heading">
-				<div className="route-section-heading"><div><h2 id="route-estimate-heading">Route cost estimate</h2><p>Distance and driving time come from PTV when available. Fuel consumption, fuel price, and driver rate are your assumptions.</p></div><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowEstimate(false)}>Hide estimate</button></div>
-				{routeRequestError && <p className="route-inline-error" role="status">PTV metrics unavailable: {routeRequestError} You can still enter distance and speed manually.</p>}
-				{providerToll && <p className="route-estimate-note">PTV-reported tolls are displayed separately and are not included in the fuel and driver estimate subtotal.</p>}
+				<div className="route-section-heading"><div><h2 id="route-estimate-heading">Route cost estimate</h2><p>Distance and driving time come from MileMaker when available. Fuel consumption, fuel price, and driver rate are your assumptions.</p></div><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setShowEstimate(false)}>Hide estimate</button></div>
+				{routeRequestError && <p className="route-inline-error" role="status">MileMaker metrics unavailable: {routeRequestError} You can still enter distance and speed manually.</p>}
+				{providerToll && <p className="route-estimate-note">MileMaker-reported tolls are displayed separately and are not included in the fuel and driver estimate subtotal.</p>}
 				<div className="route-estimate-grid">
 					<label className="route-field"><span>Route distance (km) *</span><input className="form-control" type="number" min="0" step="any" value={estimateInputs.distanceKm} onChange={(event) => setEstimateInputs((current) => ({ ...current, distanceKm: event.target.value }))} /></label>
 					<label className="route-field"><span>Average speed (km/h) *</span><input className="form-control" type="number" min="0.1" step="any" value={estimateInputs.averageSpeedKmh} onChange={(event) => setEstimateInputs((current) => ({ ...current, averageSpeedKmh: event.target.value }))} /></label>
@@ -462,7 +462,7 @@ export default function CreateRoute() {
 				<button className="btn btn-outline-primary" type="button" disabled={!stops.length || isCalculatingRoute || isOptimizingStops} onClick={createMapPreview}><i className="fa fa-map" aria-hidden="true" /> {isCalculatingRoute && mapCreated ? 'Calculating map…' : 'Create map'}</button>
 				<button className="btn btn-outline-primary" type="button" disabled={!stops.length || isCalculatingRoute || isOptimizingStops} onClick={createEstimate}><i className="fa fa-calculator" aria-hidden="true" /> {isCalculatingRoute && showEstimate ? 'Loading estimate…' : 'Create estimate'}</button>
 				<button className="btn btn-outline-primary" type="button" disabled={!stops.length || isOptimizingStops} onClick={openRouteView}><i className="fa fa-list-ol" aria-hidden="true" /> View route</button>
-				<button className="btn btn-outline-primary" type="button" title="Google Route Optimization preview; 4 to 20 stops, fixed endpoints, no depot addresses. PTV road routing refreshes automatically." disabled={stops.length < 4 || stops.length > 20 || isOptimizingStops || isCalculatingRoute} onClick={optimizeStopOrderPreview}><i className="fa fa-random" aria-hidden="true" /> {isOptimizingStops ? 'Optimizing stops…' : 'Optimize stop order'}</button>
+				<button className="btn btn-outline-primary" type="button" title="Google Route Optimization preview; 4 to 20 stops, fixed endpoints, no depot addresses. MileMaker truck routing refreshes automatically." disabled={stops.length < 4 || stops.length > 20 || isOptimizingStops || isCalculatingRoute} onClick={optimizeStopOrderPreview}><i className="fa fa-random" aria-hidden="true" /> {isOptimizingStops ? 'Optimizing stops…' : 'Optimize stop order'}</button>
 				<button className="btn btn-outline-secondary" type="button" disabled={!validation.valid || validVehiclePool.length === 0} onClick={() => setShowRequestPreview((current) => !current)}><i className="fa fa-code" aria-hidden="true" /> {showRequestPreview ? 'Hide request preview' : 'Preview API request'}</button>
 				<button className="btn btn-primary" type="button" disabled={!canCreateDraft} onClick={saveLocalDraft}><i className="fa fa-save" aria-hidden="true" /> Create local draft</button>
 				<button className="btn btn-outline-secondary" type="button" disabled title="Enable only after server authorization and persistence are implemented."><i className="fa fa-ban" aria-hidden="true" /> Save to IFM</button>

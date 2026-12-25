@@ -48,7 +48,7 @@ export default function RouteMap({ stops = [], routePath = [], providerRoute = f
           </CircleMarker>
         ))}
       </MapContainer>
-      <p className="route-map-caption">{providerRoute ? 'PTV road geometry for the displayed stop order; the path is not a stop-order optimization or dispatch authorization.' : 'Schematic stop sequence only; no provider road route is available.'}</p>
+      <p className="route-map-caption">{providerRoute ? 'MileMaker Guide 20 road geometry for the displayed stop order; the path is not a stop-order optimization or dispatch authorization.' : 'Schematic stop sequence only; no provider road route is available.'}</p>
     </div>
   );
 }

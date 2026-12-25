@@ -17,7 +17,7 @@ const defaultCenter = {
 /**
  * FmsMap - Unified Map component providing a professional layout:
  * Sidebar for route details + Map display.
- * Supports Google Maps and PTV via MapService abstraction.
+ * Defaults to MileMaker Maps (Guide 20 truck routing) with Google Maps coexistence.
  */
 const FmsMap = ({ initialOrigin, initialDestination, height = '600px', title = "Map" }) => {
   const { isLoaded, loadError } = useJsApiLoader({
@@ -28,7 +28,7 @@ const FmsMap = ({ initialOrigin, initialDestination, height = '600px', title = "
 
   const [place1, setPlace1] = useState(initialOrigin || '');
   const [place2, setPlace2] = useState(initialDestination || '');
-  const [provider, setProvider] = useState('google'); // 'google' | 'ptv'
+  const [provider, setProvider] = useState('milemaker'); // 'milemaker' | 'google'
   const [routeChoice, setRouteChoice] = useState('fast');
   const [routeInfo, setRouteInfo] = useState(null);
   const [error, setError] = useState(null);
@@ -56,10 +56,10 @@ const FmsMap = ({ initialOrigin, initialDestination, height = '600px', title = "
       const destination = { lat: parseFloat(coords2.lat), lng: parseFloat(coords2.lng) };
 
       // 2. Decide vehicle profile based on provider
-      // PTV applies the configured truck profile. Google uses traffic-aware car routing.
-      const vehicleProfile = provider === 'ptv' ? { type: 'truck' } : { type: 'car' };
+      // MileMaker Guide 20 applies commercial North American truck routing. Google provides car/traffic estimate.
+      const vehicleProfile = provider === 'milemaker' ? { type: 'truck' } : { type: 'car' };
 
-      const routeResult = await MapService.getRoute(origin, destination, [], vehicleProfile, routeChoice);
+      const routeResult = await MapService.getRoute(origin, destination, [], vehicleProfile, routeChoice, true, { provider });
       
       let extractedToll = 0;
       let hasTolls = false;
@@ -81,6 +81,7 @@ const FmsMap = ({ initialOrigin, initialDestination, height = '600px', title = "
       console.log("Map Routing Response:", routeResult);
 
       setRouteInfo({
+        providerLabel: routeResult.provider === 'milemaker_truck' ? 'MileMaker Guide 20 (Truck)' : 'Google Maps (Car)',
         distance: routeResult.distance,
         distanceMiles: routeResult.distanceMiles,
         distanceKms: routeResult.distanceKms,
@@ -117,16 +118,16 @@ const FmsMap = ({ initialOrigin, initialDestination, height = '600px', title = "
         <div className="fms-map-provider-switch">
           <label style={{ margin: 0, fontWeight: 500 }}>Provider:</label>
           <select value={provider} onChange={(e) => setProvider(e.target.value)}>
+            <option value="milemaker">MileMaker Maps (Truck Routing)</option>
             <option value="google">Google Maps (Car Routing)</option>
-            <option value="ptv">PTV Maps (Truck Routing)</option>
           </select>
-          {provider === 'ptv' && (
+          {provider === 'milemaker' && (
             <>
               <label style={{ margin: '0 0 0 10px', fontWeight: 500 }}>Route Option:</label>
               <select value={routeChoice} onChange={(e) => setRouteChoice(e.target.value)}>
-                <option value="fast">Fastest</option>
-                <option value="shortest">Shortest</option>
-                <option value="economic">Economic</option>
+                <option value="fast">Practical (Truck)</option>
+                <option value="shortest">Shortest (Truck)</option>
+                <option value="fastest">Fastest (Truck)</option>
               </select>
             </>
           )}
@@ -168,6 +169,12 @@ const FmsMap = ({ initialOrigin, initialDestination, height = '600px', title = "
 
           {routeInfo && (
             <div className="route-info-card">
+              {routeInfo.providerLabel && (
+                <div className="route-info-row">
+                  <span className="route-info-label">Provider:</span>
+                  <span className="route-info-value" style={{ fontWeight: 600 }}>{routeInfo.providerLabel}</span>
+                </div>
+              )}
               <div className="route-info-row">
                 <span className="route-info-label">Distance:</span>
                 <span className="route-info-value">
@@ -226,9 +233,9 @@ const FmsMap = ({ initialOrigin, initialDestination, height = '600px', title = "
                   key={routePath.length + provider}
                   path={routePath} 
                   options={{ 
-                    strokeColor: provider === 'ptv' ? '#28a745' : '#0055ff', 
+                    strokeColor: provider === 'milemaker' ? '#16a34a' : '#0055ff', 
                     strokeWeight: 5,
-                    strokeOpacity: 0.8
+                    strokeOpacity: 0.85
                   }} 
                 />
               )}

@@ -15,6 +15,10 @@ export default function TripRouteMapPanel({ selectedTrip, onClose }) {
   const [markers, setMarkers] = useState([]);
   const [routePath, setRoutePath] = useState([]);
   const [distanceText, setDistanceText] = useState("");
+  const [providerMode, setProviderMode] = useState("milemaker");
+  const [activeProviderLabel, setActiveProviderLabel] = useState("MileMaker Guide 20 (Truck)");
+  const [stateBreakdown, setStateBreakdown] = useState([]);
+  const [tollSummary, setTollSummary] = useState(null);
   const mapRef = useRef(null);
 
   const { isLoaded } = useJsApiLoader({
@@ -32,6 +36,8 @@ export default function TripRouteMapPanel({ selectedTrip, onClose }) {
     setRoutePath([]);
     setMarkers([]);
     setDistanceText("");
+    setStateBreakdown([]);
+    setTollSummary(null);
 
     try {
       const res = await axios.get(`${BASE_URL}api/trip/${encodeURIComponent(tripKey)}`, {
@@ -99,19 +105,27 @@ export default function TripRouteMapPanel({ selectedTrip, onClose }) {
       if (savedRoute && savedRoute.is_route_locked && Array.isArray(savedRoute.route_geometry) && savedRoute.route_geometry.length >= 2) {
         const restoredPath = MapService.parseRoutePath(savedRoute.route_geometry);
         setRoutePath(restoredPath.length >= 2 ? restoredPath : allMarkers.map((m) => ({ lat: m.lat, lng: m.lng })));
+        const savedLabel = savedRoute.provider === "milemaker_truck" || !savedRoute.provider
+          ? "MileMaker Guide 20 · Saved Route"
+          : "Google · Saved Route";
+        setActiveProviderLabel(savedLabel);
         setDistanceText(`${savedRoute.planned_miles || 0} mi (${savedRoute.planned_kms || 0} km) · Saved Route`);
+        if (Array.isArray(savedRoute.state_breakdown)) setStateBreakdown(savedRoute.state_breakdown);
+        if (savedRoute.toll_amount !== undefined) setTollSummary(savedRoute.toll_amount);
         return;
       }
 
       const truckId = data.truck_id || selectedTrip?.truck_id || null;
+      const isMileMaker = providerMode !== "google";
       const routeRes = await MapService.getRoute(
         { lat: origin.lat, lng: origin.lng, address: originAddr },
         { lat: dest.lat, lng: dest.lng, address: destAddr },
         stopPoints.map((s) => ({ lat: s.lat, lng: s.lng, address: s.title })),
-        truckId ? { type: "truck", id: truckId } : { type: "car" },
+        isMileMaker ? { type: "truck", id: truckId || undefined } : { type: "car" },
         "fast",
         true,
         {
+          provider: isMileMaker ? "milemaker" : "google",
           countryRestriction: data.default_country_restriction || undefined,
         }
       );
@@ -122,6 +136,9 @@ export default function TripRouteMapPanel({ selectedTrip, onClose }) {
       } else {
         setRoutePath(allMarkers.map((m) => ({ lat: m.lat, lng: m.lng })));
       }
+      setActiveProviderLabel(routeRes?.provider === "milemaker_truck" ? "MileMaker Guide 20 (Truck)" : "Google Maps (Car)");
+      setStateBreakdown(Array.isArray(routeRes?.stateMileage) ? routeRes.stateMileage : []);
+      if (routeRes?.tolls?.amount !== undefined) setTollSummary(routeRes.tolls.amount);
       if (routeRes?.distanceMiles || routeRes?.distanceKms) {
         setDistanceText(`${routeRes.distanceMiles || 0} mi (${routeRes.distanceKms || 0} km)`);
       }
@@ -130,7 +147,7 @@ export default function TripRouteMapPanel({ selectedTrip, onClose }) {
     } finally {
       setLoading(false);
     }
-  }, [tripKey, selectedTrip]);
+  }, [tripKey, selectedTrip, providerMode]);
 
   useEffect(() => {
     loadTripRoute();
@@ -166,9 +183,22 @@ export default function TripRouteMapPanel({ selectedTrip, onClose }) {
             <strong>{active.driver_name || selectedTrip.driver_name || "Unassigned"}</strong> · Truck:{" "}
             <strong>{active.truck_number || selectedTrip.truck_number || active.truckunitnumber || "—"}</strong>
             {distanceText ? ` · Route Distance: ${distanceText}` : ""}
+            {tollSummary !== null && Number(tollSummary) > 0 ? ` · Tolls: ~$${Number(tollSummary).toFixed(2)}` : ""}
+            {" · "}
+            <span className="badge bg-success">{activeProviderLabel}</span>
           </div>
         </div>
-        <div className="d-flex gap-2">
+        <div className="d-flex align-items-center gap-2">
+          <select
+            className="form-select form-select-sm"
+            style={{ width: "auto" }}
+            aria-label="Trip route map provider"
+            value={providerMode}
+            onChange={(e) => setProviderMode(e.target.value)}
+          >
+            <option value="milemaker">MileMaker (Truck)</option>
+            <option value="google">Google (Car)</option>
+          </select>
           {active.tmsTriptId && (
             <Link to={`/tripviewer/${active.tmsTriptId}`} className="btn btn-sm btn-outline-primary">
               Full Trip Viewer
@@ -219,8 +249,20 @@ export default function TripRouteMapPanel({ selectedTrip, onClose }) {
                 </div>
               </div>
 
-              {loading && <div className="small text-primary mt-2">Calculating synchronized route...</div>}
+              {loading && <div className="small text-primary mt-2">Calculating MileMaker truck route...</div>}
               {error && <div className="small text-danger mt-2">{error}</div>}
+              {stateBreakdown.length > 0 && (
+                <div className="mt-2 pt-2 border-top">
+                  <div className="small fw-semibold mb-1">Jurisdictions ({stateBreakdown.length})</div>
+                  <div className="d-flex flex-wrap gap-1">
+                    {stateBreakdown.map((sb, i) => (
+                      <span key={`${sb.stateCode || sb.state_code || i}`} className="badge bg-light text-dark border">
+                        {sb.stateCode || sb.state_code}: {sb.totalMiles ?? sb.total_miles ?? 0} mi
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -238,7 +280,11 @@ export default function TripRouteMapPanel({ selectedTrip, onClose }) {
                   {routePath.length >= 2 && (
                     <PolylineF
                       path={routePath}
-                      options={{ strokeColor: "#0055ff", strokeOpacity: 0.9, strokeWeight: 5 }}
+                      options={{
+                        strokeColor: activeProviderLabel.includes("MileMaker") ? "#16a34a" : "#0055ff",
+                        strokeOpacity: 0.9,
+                        strokeWeight: 5,
+                      }}
                     />
                   )}
                   {markers.map((m, i) => (

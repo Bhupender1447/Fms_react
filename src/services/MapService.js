@@ -29,13 +29,14 @@ class MapService {
     return response.data;
   }
 
-  static async getRoute(origin, destination, waypoints = [], vehicle = null, routeChoice = 'fast', includeTolls = false, extraOptions = {}) {
+  static async getRoute(origin, destination, waypoints = [], vehicle = { type: 'truck' }, routeChoice = 'fast', includeTolls = true, extraOptions = {}) {
     try {
+      const resolvedVehicle = vehicle || { type: 'truck' };
       const payload = {
         origin,
         destination,
         waypoints,
-        vehicle, // if null, backend defaults to standard car (Google Maps)
+        vehicle: resolvedVehicle, // Backend defaults truck routing to MileMaker Guide 20 unless provider === 'google'
         routeChoice,
         includeTolls,
         ...(extraOptions && typeof extraOptions === 'object' ? extraOptions : {})
@@ -190,7 +191,7 @@ class MapService {
   /**
    * Get ETA and Distance information
    */
-  static async getEtaAndDistance(origin, destination, waypoints = [], vehicle = null) {
+  static async getEtaAndDistance(origin, destination, waypoints = [], vehicle = { type: 'truck' }) {
     try {
       const response = await this.getRoute(origin, destination, waypoints, vehicle);
       return {

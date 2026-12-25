@@ -29,7 +29,7 @@ export default function RouteDetails() {
 				<div><p className="route-eyebrow">SESSION PREVIEW · NOT DISPATCHED</p><h1>{route.routeNumber}</h1><p>{draft.routeName}</p></div>
 				<Link className="btn btn-outline-secondary" to="/routes/manage" state={{ drafts: location.state?.drafts || [draft] }}><i className="fa fa-arrow-left" aria-hidden="true" /> Back to routes</Link>
 			</div>
-			<div className="route-safety-notice" role="status"><strong>Not operational</strong><span>This route has not been optimized by PTV, saved to IFM, assigned to a driver, or sent to a Driver App.</span></div>
+			<div className="route-safety-notice" role="status"><strong>Not operational</strong><span>This route has not been finalized in MileMaker dispatch, saved to IFM, assigned to a driver, or sent to a Driver App.</span></div>
 			<section className="route-summary-grid" aria-label="Route information">
 				<div className="route-summary"><span>Vehicle profile</span><strong>{route.vehicle?.id || 'Not provided'}</strong></div>
 				<div className="route-summary"><span>Driver label (local)</span><strong>{route.driver?.name || 'Not selected'}</strong></div>
@@ -48,7 +48,7 @@ export default function RouteDetails() {
 				)}
 			</section>
 			<section className="route-section"><div className="route-section-heading"><div><h2>Controls</h2><p>Operational mutations remain disabled until backend authorization and persistence are implemented.</p></div></div>
-				<div className="route-action-bar route-detail-controls"><button className="btn btn-outline-secondary" disabled title="Requires verified active-account route permission.">Assign Driver</button><button className="btn btn-outline-secondary" disabled title="Requires verified fleet inventory and route persistence.">Assign Truck</button><button className="btn btn-outline-secondary" disabled title="Requires verified PTV V2 backend job adapter.">Reoptimize remaining</button><button className="btn btn-outline-secondary" disabled title="Requires verified route persistence and Driver App integration.">Send to Driver</button><button className="btn btn-outline-secondary" disabled title="No tracking event store is connected.">View history</button></div>
+				<div className="route-action-bar route-detail-controls"><button className="btn btn-outline-secondary" disabled title="Requires verified active-account route permission.">Assign Driver</button><button className="btn btn-outline-secondary" disabled title="Requires verified fleet inventory and route persistence.">Assign Truck</button><button className="btn btn-outline-secondary" disabled title="Requires persisted route optimization adapter.">Reoptimize remaining</button><button className="btn btn-outline-secondary" disabled title="Requires verified route persistence and Driver App integration.">Send to Driver</button><button className="btn btn-outline-secondary" disabled title="No tracking event store is connected.">View history</button></div>
 			</section>
 		</main>
 	);
