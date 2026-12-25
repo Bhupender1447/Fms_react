@@ -120,7 +120,10 @@ describe("Triplist Dispatch Status & Complete Trip workflow", () => {
     expect(screen.getAllByText(/TRUCK-008/).length).toBeGreaterThan(0);
     expect(screen.getByText("08:30")).toBeInTheDocument();
     expect(screen.getByText("15:45")).toBeInTheDocument();
-    expect(screen.getByTestId("trip-sync-map-panel")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Open Route Map/i }));
+    expect(await screen.findByTestId("trip-sync-map-panel")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Close trip map/i }));
 
     const completeButtons = screen.getAllByRole("button", { name: /Complete Trip/i });
     fireEvent.click(completeButtons[0]);

@@ -32,6 +32,8 @@ jest.mock("react-toastify", () => ({
 describe("Dec 11 IFM Batch 3 Workflows", () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    axios.get.mockResolvedValue({ data: {} });
+    axios.post.mockResolvedValue({ data: {} });
   });
 
   test("Assign Trip displays trucks, trailers, drivers and saves cleanly to /triplist", async () => {

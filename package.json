@@ -38,7 +38,7 @@
   "scripts": {
     "start": "react-scripts start",
     "build": "react-scripts build",
-    "test": "node ../tests/frontend/run.cjs",
+    "test": "react-scripts test --testMatch=\"**/src/**/*.test.{js,jsx}\"",
     "accounting-template": "node scripts/create-accounting-update-workbook.js",
     "eject": "react-scripts eject"
   },
