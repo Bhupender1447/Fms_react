@@ -4,6 +4,11 @@ import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import {
+  ensurePdfBrandAssets,
+  renderBrandedPdfHeader,
+  applyBrandedWatermarkAndFooter,
+} from "../../utils/pdfBranding";
 import { BASE_URL } from "../../config";
 import { IftaFilterBar, IftaSubNav, loadIftaFilters } from "./iftaState";
 import "./IftaTable.css";
@@ -54,19 +59,17 @@ export default function IftaFinalReport() {
   const auditLog = report?.audit_log || [];
   const warnings = report?.review_warnings || [];
 
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
+    const assets = await ensurePdfBrandAssets();
     const doc = new jsPDF({ orientation: "landscape" });
-    doc.setFontSize(14);
-    doc.text(`Final IFTA Tax Report — ${report?.company_name || "IFM Carrier"}`, 14, 15);
-    doc.setFontSize(10);
-    doc.text(
-      `Period: ${filters.from_date || "All"} to ${filters.to_date || "All"} | Truck: ${filters.truck_unit || "All Fleet"} | Total Miles: ${summary.total_miles || 0} mi | Fuel: ${summary.total_fuel_litres || 0} L (${summary.total_fuel_gallons || 0} Gal) | Avg Economy: ${summary.avg_mpg || 0} MPG (${summary.avg_km_per_l || 0} km/L) | Net Tax Due/(Credit): $${Number(summary.net_tax_due || 0).toFixed(2)}`,
-      14,
-      22
-    );
+    renderBrandedPdfHeader(doc, assets, {
+      title: `Final IFTA Tax Report — ${report?.company_name || "IFM Carrier"}`,
+      subtitle: `Period: ${filters.from_date || "All"} to ${filters.to_date || "All"} | Truck: ${filters.truck_unit || "All Fleet"} | Miles: ${summary.total_miles || 0} mi | Fuel: ${summary.total_fuel_litres || 0} L | Net Tax: $${Number(summary.net_tax_due || 0).toFixed(2)}`,
+    });
 
     autoTable(doc, {
       startY: 28,
+      margin: { bottom: 16 },
       head: [["Jurisdiction", "Country", "Taxable Miles", "Taxable KMs", "Taxable Fuel (L)", "Tax-Paid Fuel (L)", "Net Taxable (L)", "Tax Rate", "Net Tax Due / Credit"]],
       body: stateRows.map((s) => [
         `${s.StCntryName} (${s.State})`,
@@ -84,6 +87,7 @@ export default function IftaFinalReport() {
 
     if (truckRows.length) {
       autoTable(doc, {
+        margin: { bottom: 16 },
         head: [["Truck Unit", "Trips", "Loaded (km)", "Empty (km)", "Total Miles", "Fuel (L)", "Fuel (Gal)", "MPG", "km/L", "Est. Tax Due"]],
         body: truckRows.map((t) => [
           t.truck_unit,
@@ -101,6 +105,7 @@ export default function IftaFinalReport() {
       });
     }
 
+    applyBrandedWatermarkAndFooter(doc, assets);
     doc.save(`IFTA_Final_Report_${filters.from_date || "all"}_${filters.to_date || "all"}.pdf`);
     toast.success("Downloaded IFTA Final Report PDF.");
   };

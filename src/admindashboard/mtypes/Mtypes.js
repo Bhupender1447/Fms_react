@@ -2,6 +2,7 @@ import axios from 'axios'
 import { BASE_URL } from '../../config';
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { exportTableToPdf, exportTableToExcel } from '../../utils/tableExport'
 
 const Mtypes = () => {
   const [data, setData] = useState([])
@@ -72,10 +73,10 @@ const Mtypes = () => {
             <br /> <br />
             <div className="box">
               <div className="col-md-6 col-xs-12 pull pull-right">
-                <button id="exportButton" className="btn btn-default ">
+                <button type="button" id="exportButton" className="btn btn-default " onClick={() => exportTableToPdf({ title: "Maintenance Types", filename: "maintenance_types_report", data })}>
                   <span className="fa fa-file-pdf-o" /> Export to PDF
                 </button>
-                <button id="exportButtonExcl" className="btn btn-default">
+                <button type="button" id="exportButtonExcl" className="btn btn-default" onClick={() => exportTableToExcel({ title: "Maintenance Types", filename: "maintenance_types_report", data })}>
                   <span className="fa fa-file-excel-o" /> Export to Excel
                 </button>
               </div>

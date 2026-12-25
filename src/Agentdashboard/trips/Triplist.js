@@ -102,13 +102,14 @@ console.log(list)
                               <td>{item.delivery_address}</td>
                               <td>
                                
-                                <Link
+                                <a
                                   target="_blank"
-                                  to={`${BASE_URL}pdf/invoice_log.php?id=${item.id}`}
+                                  rel="noreferrer"
+                                  href={`${BASE_URL}pdf/invoice_log.php?id=${encodeURIComponent(item.order_id || item.id)}${item.trip_row_id ? `&trip_id=${encodeURIComponent(item.trip_row_id)}` : ''}`}
                                   className="btn btn-danger btn-xs"
                                 >
                                   Dispatch
-                                </Link>
+                                </a>
                                 <Link to={invoiceTripUrl(item.tmsTriptId)} className="btn btn-warning btn-xs">Invoice</Link>
                               
                                 <Link to={{ pathname: '/tripdetails', state: { value: item } }}>

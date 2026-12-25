@@ -4,6 +4,11 @@ import React, { useEffect, useState } from 'react';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import {
+    ensurePdfBrandAssets,
+    renderBrandedPdfHeader,
+    applyBrandedWatermarkAndFooter,
+} from '../../utils/pdfBranding';
 import { Link } from 'react-router-dom';
 
 const Agentpaylist = () => {
@@ -58,10 +63,13 @@ const Agentpaylist = () => {
         setFilteredData(sortedData);
     };
 
-    const exportPDF = () => {
+    const exportPDF = async () => {
+        const assets = await ensurePdfBrandAssets();
         const doc = new jsPDF();
-        doc.setFontSize(12);
-        doc.text("Agent Payroll Report", 14, 15);
+        renderBrandedPdfHeader(doc, assets, {
+            title: "Agent Payroll Report",
+            subtitle: `Generated: ${new Date().toLocaleString()}`,
+        });
 
         const tableColumn = [
             "Agent ID", "First Name", "Last Name", "Email", "Phone", "Compensation"
@@ -91,12 +99,14 @@ const Agentpaylist = () => {
         autoTable(doc, {
             head: [tableColumn],
             body: tableRows,
-            startY: 20,
+            startY: 28,
+            margin: { bottom: 16 },
             theme: 'grid',
             styles: { fontSize: 8 },
             headStyles: { fontSize: 8 },
         });
 
+        applyBrandedWatermarkAndFooter(doc, assets);
         doc.save("Agent_Payroll_Report.pdf");
     };
 
