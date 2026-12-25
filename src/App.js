@@ -3,6 +3,7 @@ import Header from "./websitefiles/Header";
 import Home from "./websitefiles/Home";
 import Footer from "./websitefiles/Footer";
 import { Route, Routes, useLocation } from "react-router-dom";
+import ProtectedRoute from "./components/ProtectedRoute";
 // import Contactus from "./websitefiles/Contactus";
 // import Aboutus from "./websitefiles/Aboutus";
 // import Service from "./websitefiles/Service";
@@ -277,6 +278,7 @@ function App() {
         <Route path="/driver-login" element={<><WebsiteLayout /><Header /><Driverlogin /><Footer /></>} />
         <Route path="/agents-login" element={<><WebsiteLayout /><Header /><Agentslogin /><Footer /></>} />
         <Route path="/registration" element={<><WebsiteLayout /><Header /><Registerpage /><Footer /></>} />
+        <Route path="/carrier-onboarding" element={<CarrierGuestOnboarding />} />
         {/* 
         <Route path="/carrier-upload/:formId" element={<><Header /><Carrieruploadpdf /><Footer /></>} />
        
@@ -298,8 +300,7 @@ function App() {
         {/*end website */}
 
         {/* Agent */}
-
-
+        <Route element={<ProtectedRoute allowedRoles={['agent']} redirectTo="/agents-login" />}>
         <Route path="/agentdashboard" element={<div className="skin-blue sidebar-mini"><Agentheader /><AgentDashboard /></div>} />
         <Route path="/agentorder" element={<div className="skin-blue sidebar-mini"><Agentheader /><Orderlist /></div>} />
         <Route path="/agentupdate/:id" element={<div className="skin-blue sidebar-mini"><Agentheader /><Update /></div>} />
@@ -307,13 +308,14 @@ function App() {
         <Route path="/agentgetOrderincome" element={<div className="skin-blue sidebar-mini"><Agentheader /><OrderIncomeList /></div>} />
         <Route path="/agentordertripIncome" element={<div className="skin-blue sidebar-mini"><Agentheader /><OrderTripIncomeList /></div>} />
         <Route path="/agentexpense" element={<div className="skin-blue sidebar-mini"><Agentheader /><Expense /></div>} />
-        <Route path="/gettripIncome" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><TripIncome /><Footeradmin /></div>} />
-
+        </Route>
 
         {/*end Agent */}
 
 
         {/* admin panel */}
+        <Route element={<ProtectedRoute allowedRoles={['admin', 'user']} redirectTo="/admin-login" />}>
+        <Route path="/gettripIncome" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><TripIncome /><Footeradmin /></div>} />
 
 
 
@@ -408,7 +410,6 @@ function App() {
         <Route path="/vendors/create" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Createvendors /><Footeradmin /></div>} />
         <Route path="/vendors/update/:id" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Updatevendors /><Footeradmin /></div>} />
         <Route path="/carriers" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><CarrierManagementCenter /><Footeradmin /></div>} />
-        <Route path="/carrier-onboarding" element={<CarrierGuestOnboarding />} />
         <Route path="/carriers/create" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Createcarriers /><Footeradmin /></div>} />
         <Route path="/carriers/update/:id" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Updatecarriers /><Footeradmin /></div>} />
         <Route path="/carriers/updateupload" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Updatecarriersupload /><Footeradmin /></div>} />
@@ -493,10 +494,12 @@ function App() {
         <Route path="/elddashboard" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><EldDashboard /><Footeradmin /></div>} />
         <Route path="/trips/split/:tripId" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><SplitTripCityHighway /><Footeradmin /></div>} />
         <Route path="/trips/add-stop/:tripId" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><AddAdditionalStop /><Footeradmin /></div>} />
+        </Route>
         {/*end admin panel */}
 
 
         {/* driver */}
+        <Route element={<ProtectedRoute allowedRoles={['driver']} redirectTo="/driver-login" />}>
         <Route path="/driverdashboard" element={<div className="skin-blue sidebar-mini"><Driverheader /><DriverDashboard /></div>} />
         <Route path="/driverincome" element={<div className="skin-blue sidebar-mini"><Driverheader /><Income /></div>} />
         <Route path="/drivertrip" element={<div className="skin-blue sidebar-mini"><Driverheader /><TripDriverlist /></div>} />
@@ -515,6 +518,7 @@ function App() {
         <Route path="/livelocation" element={<div className="skin-blue sidebar-mini"><Driverheader /><LiveLocationMap /></div>} />
         <Route path="/expense" element={<div className="skin-blue sidebar-mini"><Driverheader /><ExpenseManager /></div>} />
         <Route path="/drivercustompaper" element={<div className="skin-blue sidebar-mini"><Driverheader /><DriverCustomPaperwork /></div>} />
+        </Route>
 
         {/*end driver */}
 

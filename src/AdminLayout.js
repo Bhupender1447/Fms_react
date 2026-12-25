@@ -21,7 +21,7 @@ const AdminLayout = ({ children }) => {
       `${process.env.PUBLIC_URL}/plugins/fileinput/fileinput.min.css`,
       `${process.env.PUBLIC_URL}/css/style.css`,
       `${process.env.PUBLIC_URL}/css/responsive.css`,
-      "http://www.shieldui.com/shared/components/latest/css/light/all.min.css",
+      "https://www.shieldui.com/shared/components/latest/css/light/all.min.css",
       `${process.env.PUBLIC_URL}/css/admin-modern.css`,
       `${process.env.PUBLIC_URL}/css/isovia-brand.css`,
       `${process.env.PUBLIC_URL}/css/isovia-experience.css`,
