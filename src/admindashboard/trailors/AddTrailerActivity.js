@@ -13,7 +13,6 @@ const AddTrailerActivity = () => {
   });
 
   const baseURL = `${BASE_URL}api`;
-  const cookie = "ci_session=cq79u31gmd21agdi2omau8es8oik794n"; // replace if needed
 
   // ---------------------------
   // Fetch Driver List
@@ -21,7 +20,6 @@ const AddTrailerActivity = () => {
   const fetchDrivers = async () => {
     try {
       const res = await axios.get(`${baseURL}/fetchdriversProductData`, {
-        headers: { Cookie: cookie },
         withCredentials: true,
       });
 
@@ -62,7 +60,6 @@ const AddTrailerActivity = () => {
 
     try {
       const res = await axios.post(`${baseURL}/addTrailerActivity`, data, {
-        headers: { Cookie: cookie },
         withCredentials: true,
       });
 

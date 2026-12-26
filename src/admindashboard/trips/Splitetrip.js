@@ -164,9 +164,7 @@ const SplitRoutes = () => {
   const fetchSplitRoutes = useCallback(() => {
     axios
       .get(`${BASE_URL}api/fetchProductDatadocs/${tripId}`, {
-        headers: {
-          Cookie: "ci_session=so5jso1nk4pf757mcg7i1nir4g7rk4fn", // Add the session cookie
-        },
+        withCredentials: true,
       })
       .then((res) => {
         // Transform the API response into the required format

@@ -37,7 +37,6 @@ const TrailerPerformance = () => {
   const [loading, setLoading] = useState(false);
 
   const baseURL = `${BASE_URL}api`;
-  const cookie = "ci_session=cq79u31gmd21agdi2omau8es8oik794n";
 
   // Fetch Performance API
   const fetchPerformance = async () => {
@@ -52,7 +51,6 @@ const TrailerPerformance = () => {
       const url = `${baseURL}/trailerPerformance?trailer_id=${filter.trailer_id}&start=${filter.start}&end=${filter.end}`;
 
       const res = await axios.get(url, {
-        headers: { Cookie: cookie },
         withCredentials: true,
       });
 

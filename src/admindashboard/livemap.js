@@ -10,6 +10,16 @@ const mapStyle = {
   minHeight: '420px',
 };
 
+const MAP_STATE_KEY = 'ifm.live-map.state.v1';
+const readMapState = () => {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(MAP_STATE_KEY) || '{}');
+    return value && typeof value === 'object' ? value : {};
+  } catch {
+    return {};
+  }
+};
+
 const normalizeEntry = (entry, type) => {
   if (!entry || [entry.latitude ?? entry.lat, entry.longitude ?? entry.lng ?? entry.lon]
     .some(value => value === null || value === undefined || typeof value === 'boolean'
@@ -47,23 +57,26 @@ const positionStatus = (item, now, error) => {
 };
 
 const TripMap = () => {
+  const initialStateRef = useRef(null);
+  if (!initialStateRef.current) initialStateRef.current = readMapState();
   const [fleet, setFleet] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [eldError, setEldError] = useState('');
   const [now, setNow] = useState(Date.now());
-  const [query, setQuery] = useState('');
-  const [source, setSource] = useState('all');
-  const [recentOnly, setRecentOnly] = useState(false);
+  const [query, setQuery] = useState(initialStateRef.current.query || '');
+  const [source, setSource] = useState(initialStateRef.current.source || 'all');
+  const [recentOnly, setRecentOnly] = useState(Boolean(initialStateRef.current.recentOnly));
   const [selected, setSelected] = useState('');
   const [follow, setFollow] = useState(false);
   const [paused, setPaused] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [accounts, setAccounts] = useState([]);
-  const [account, setAccount] = useState('');
+  const [account, setAccount] = useState(initialStateRef.current.account || '');
   const [lastRefresh, setLastRefresh] = useState('');
   const [partial, setPartial] = useState(false);
   const [coverage, setCoverage] = useState({});
+  const [projection, setProjection] = useState({});
   const [expanded, setExpanded] = useState(false);
   const [tileError, setTileError] = useState(false);
   const shellRef = useRef(null);
@@ -73,6 +86,7 @@ const TripMap = () => {
   const mapElementRef = useRef(null);
   const mapRef = useRef(null);
   const markerLayerRef = useRef(null);
+  const [mapRevision, setMapRevision] = useState(0);
   const hasFittedFleetRef = useRef(false);
   const visibleRef = useRef([]);
   visibleRef.current = visible;
@@ -81,6 +95,12 @@ const TripMap = () => {
     if (points.length && mapRef.current) mapRef.current.fitBounds(L.latLngBounds(points), { padding: [32, 32], maxZoom: 12 });
   };
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 5000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => {
+    try {
+      const saved = readMapState();
+      window.localStorage.setItem(MAP_STATE_KEY, JSON.stringify({ ...saved, query, source, recentOnly, account }));
+    } catch { /* Storage is optional. */ }
+  }, [query, source, recentOnly, account]);
   useEffect(() => { mapRef.current?.invalidateSize?.(); }, [expanded]);
   useEffect(() => {
     if (!expanded || !shellRef.current) return undefined;
@@ -119,7 +139,9 @@ const TripMap = () => {
     if (!mapElementRef.current || mapRef.current) return undefined;
 
     const leaflet = L;
-    const map = leaflet.map(mapElementRef.current, { scrollWheelZoom: true }).setView([39.8283, -98.5795], 4);
+    const savedView = initialStateRef.current.viewport;
+    const initialView = Array.isArray(savedView?.center) && savedView.center.length === 2 ? savedView.center : [39.8283, -98.5795];
+    const map = leaflet.map(mapElementRef.current, { scrollWheelZoom: true }).setView(initialView, Number(savedView?.zoom) || 4);
     const tiles = leaflet.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
@@ -129,6 +151,16 @@ const TripMap = () => {
 
     mapRef.current = map;
     markerLayerRef.current = leaflet.layerGroup().addTo(map);
+    map.on('zoomend', () => setMapRevision(value => value + 1));
+    map.on('moveend', () => {
+      const center = map.getCenter();
+      try {
+        window.localStorage.setItem(MAP_STATE_KEY, JSON.stringify({
+          ...readMapState(),
+          viewport: { center: [center.lat, center.lng], zoom: map.getZoom() },
+        }));
+      } catch { /* Storage is optional. */ }
+    });
 
     return () => {
       map.remove();
@@ -180,6 +212,7 @@ const TripMap = () => {
         setLastRefresh(new Date().toISOString());
         setPartial(Boolean(data.partial));
         setCoverage(data.source_counts || {});
+        setProjection(data.pagination || {});
         setEldError(data.eld_error || '');
         setError('');
       } catch (fetchError) {
@@ -214,27 +247,43 @@ const TripMap = () => {
     markerLayer.clearLayers();
     const bounds = [];
 
-    visible.forEach((item) => {
-      const position = [item.latitude, item.longitude];
+    const clusters = new Map();
+    const clusterAtZoom = mapRef.current.getZoom() <= 10 && visible.length > 20;
+    visible.forEach(item => {
+      let key = `${item.type}-${item.id}`;
+      if (clusterAtZoom) {
+        const pixel = mapRef.current.latLngToContainerPoint([item.latitude, item.longitude]);
+        key = `${Math.floor(pixel.x / 56)}:${Math.floor(pixel.y / 56)}`;
+      }
+      if (!clusters.has(key)) clusters.set(key, []);
+      clusters.get(key).push(item);
+    });
+
+    clusters.forEach((items) => {
+      const item = items[0];
+      const count = items.length;
+      const position = count === 1
+        ? [item.latitude, item.longitude]
+        : [items.reduce((sum, row) => sum + row.latitude, 0) / count, items.reduce((sum, row) => sum + row.longitude, 0) / count];
       const marker = leaflet.circleMarker(position, {
-        radius: `${item.type}-${item.id}` === selected ? 13 : 9,
+        radius: count > 1 ? Math.min(18, 9 + count / 5) : (`${item.type}-${item.id}` === selected ? 13 : 9),
         color: '#ffffff',
         weight: 2,
-        fillColor: item.type === 'truck' ? '#e58a16' : '#176b87',
+        fillColor: count > 1 ? '#6b4fd3' : (item.type === 'truck' ? '#e58a16' : '#176b87'),
         fillOpacity: positionStatus(item, now, error) === 'Recent' ? 1 : 0.35,
       });
 
       const popup = document.createElement('div');
       const title = document.createElement('strong');
-      title.textContent = item.label;
+      title.textContent = count > 1 ? `${count} fleet positions` : item.label;
       popup.appendChild(title);
 
       const kind = document.createElement('div');
-      kind.textContent = item.type === 'truck' ? 'ELD truck' : 'Driver app';
+      kind.textContent = count > 1 ? 'Cluster: zoom in to inspect' : (item.type === 'truck' ? 'ELD truck' : 'Driver app');
       popup.appendChild(kind);
 
       const status = document.createElement('div');
-      status.textContent = `Position: ${positionStatus(item, now, error)}`;
+      status.textContent = count > 1 ? `${items.filter(row => positionStatus(row, now, error) === 'Recent').length} recent` : `Position: ${positionStatus(item, now, error)}`;
       popup.appendChild(status);
 
       if (item.lastSeen) {
@@ -244,7 +293,10 @@ const TripMap = () => {
       }
 
       marker.bindPopup(popup).addTo(markerLayer);
-      marker.on?.('click', () => setSelected(`${item.type}-${item.id}`));
+      marker.on?.('click', () => {
+        if (count > 1) mapRef.current.setView(position, Math.min(13, mapRef.current.getZoom() + 3));
+        else setSelected(`${item.type}-${item.id}`);
+      });
       if (`${item.type}-${item.id}` === selected && follow) mapRef.current.panTo?.(position);
       bounds.push(position);
     });
@@ -259,7 +311,7 @@ const TripMap = () => {
     }
   // Selection lives in the detail panel so it survives location refreshes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fleet, now, error, query, source, recentOnly, selected, follow]);
+  }, [fleet, now, error, query, source, recentOnly, selected, follow, mapRevision]);
 
   const driverCount = fleet.filter((item) => item.type === 'driver').length;
   const truckCount = fleet.filter((item) => item.type === 'truck').length;
@@ -293,8 +345,8 @@ const TripMap = () => {
         <button ref={expandButtonRef} className="btn btn-outline-secondary" onClick={() => setExpanded(v => !v)}>{expanded ? 'Exit expanded map' : 'Expand map'}</button>
       </div>
       <p className="text-muted">Last successful refresh: {lastRefresh || 'Waiting for response'}. Position freshness ages independently of refresh. Background polling pauses while this tab is hidden.</p>
-      {partial && <div className="alert alert-warning">Partial coverage: the first 200 driver records were checked. A paginated fleet service is required for larger accounts.</div>}
-      {Object.keys(coverage).length > 0 && <p className="text-muted" aria-label="Driver App source coverage">Driver App coverage: {Object.entries(coverage).map(([status, count]) => `${status.replaceAll('_', ' ')}: ${count}`).join(' · ')}. Drivers without an eligible GPS observation are omitted from the map.</p>}
+      {partial && <div className="alert alert-warning">Partial coverage: this response is bounded to {projection.limit || 250} driver records. Reduce filters or paginate before treating the fleet count as complete.</div>}
+      {Object.keys(coverage).length > 0 && <p className="text-muted" aria-label="Driver App source coverage">Driver App coverage: {Object.entries(coverage).map(([status, count]) => `${status.replaceAll('_', ' ')}: ${count}`).join(' · ')}. Examined {projection.examined ?? fleet.length} of {projection.limit ? `${projection.examined ?? 0}` : 'the bounded'} driver records using {projection.db_query_count ?? 'unknown'} bulk projection queries. Drivers without an eligible GPS observation are omitted from the map.</p>}
 
       {loading && <div className="alert alert-info">Loading live fleet locations...</div>}
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
@@ -304,7 +356,7 @@ const TripMap = () => {
           No driver or truck GPS locations are eligible for this company. Check Driver App source coverage and recording consent.
         </div>
       )}
-      <div ref={mapElementRef} style={mapStyle} aria-label="Live truck and driver locations" />
+      <div ref={mapElementRef} style={mapStyle} role="region" aria-label="Live truck and driver locations" />
       {tileError && <div role="status" className="alert alert-warning">Some base map tiles could not load. Use the fleet table for any available GPS positions. <button className="btn btn-sm btn-outline-dark" onClick={() => { setTileError(false); tileLayerRef.current?.redraw?.(); }}>Retry map tiles</button></div>}
       {selected && (() => { const item = fleet.find(row => `${row.type}-${row.id}` === selected); return item && <section className="fleet-live-detail" aria-label="Selected position"><strong>{item.label}</strong><span>{positionStatus(item, now, error)}</span><span>Observed: {item.observedAt || 'Unknown'}</span><span>Received: {item.lastSeen || 'Unknown'}</span><label><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} /> Follow selected position</label><button className="btn btn-sm btn-outline-secondary" onClick={() => setSelected('')}>Close details</button></section>; })()}
       <div className="d-flex gap-4 mt-2" aria-label="Map legend">

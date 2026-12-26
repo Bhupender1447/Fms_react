@@ -2,15 +2,15 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { BASE_URL } from '../../config';
+import { readEncryptedQueue, writeEncryptedQueue } from './recorderSecureStorage';
 
 export const DriverRecorderContext = createContext(null);
 export const RECORDER_CONTRACT = 'ifm-driver-app.v1';
-const queueKey = id => `ifm.native-eld.queue:${id}`;
 const pausedKey = id => `ifm.native-eld.paused:${id}`;
 const accountKey = id => `ifm.native-eld.account:${id}`;
 export function recorderIdentity() { try { return JSON.parse(localStorage.getItem('logindetail') || '{}'); } catch { return {}; } }
 export function recorderUuid() { if (window.crypto?.randomUUID) return window.crypto.randomUUID(); if (!window.crypto?.getRandomValues) throw new Error('Secure device identity is unavailable.'); const b = window.crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128; const h = [...b].map(v => v.toString(16).padStart(2, '0')).join(''); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`; }
-export function readRecorderQueue(id) { try { const data = JSON.parse(localStorage.getItem(queueKey(id)) || '[]'); if (!Array.isArray(data)) throw new Error(); return data; } catch { throw new Error('Pending capture storage could not be read. Existing records were preserved.'); } }
+export async function readRecorderQueue(id) { return readEncryptedQueue(id); }
 const validSession = (session, account) => session && String(session.account_id) === String(account) && /^[a-f0-9]{32}$/.test(session.session_ref) && Number.isSafeInteger(session.last_sequence) && session.last_sequence >= 0;
 
 export function useDriverRecorderRuntime(userId) {
@@ -21,8 +21,8 @@ export function useDriverRecorderRuntime(userId) {
   const current = useRef(null), alive = useRef(true), flushGate = useRef(false), startGate = useRef(false), stopGate = useRef(false), pointRef = useRef(null), batteryRef = useRef(null), lastCapture = useRef(0);
   const device = useRef(''); current.current = { session, paused, ownsCapture }; batteryRef.current = battery;
   const sessionReference = session?.session_ref;
-  const updateQueueCount = useCallback(() => { try { const rows = readRecorderQueue(userId); if (alive.current) setQueued(rows.length); return rows; } catch (failure) { if (alive.current) setError(failure.message); return null; } }, [userId]);
-  const writeQueue = useCallback(rows => { localStorage.setItem(queueKey(userId), JSON.stringify(rows)); if (alive.current) setQueued(rows.length); }, [userId]);
+  const updateQueueCount = useCallback(async () => { try { const rows = await readRecorderQueue(userId); if (alive.current) setQueued(rows.length); return rows; } catch (failure) { if (alive.current) setError(failure.message); return null; } }, [userId]);
+  const writeQueue = useCallback(async rows => { await writeEncryptedQueue(userId, rows); if (alive.current) setQueued(rows.length); }, [userId]);
   const lock = useCallback(callback => {
     if (!navigator.locks?.request) return Promise.reject(new Error('This browser cannot safely coordinate recorder uploads. Use a browser with recording support.'));
     return navigator.locks.request(`ifm-driver-recorder-queue:${userId}`, callback);
@@ -46,7 +46,7 @@ export function useDriverRecorderRuntime(userId) {
     }).catch(failure => { if (!controller.signal.aborted) setError(failure.response?.data?.message || failure.message); });
     return () => controller.abort();
   }, [account, userId]);
-  useEffect(() => { const update = () => setOnline(navigator.onLine); window.addEventListener('online', update); window.addEventListener('offline', update); const storage = event => { if (event.key === queueKey(userId)) updateQueueCount(); if (event.key === pausedKey(userId) && current.current?.session) { const stopped = localStorage.getItem(pausedKey(userId)) === current.current.session.session_ref; setPaused(stopped); setPendingStop(stopped); } }; window.addEventListener('storage', storage); return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); window.removeEventListener('storage', storage); }; }, [userId, updateQueueCount]);
+  useEffect(() => { const update = () => setOnline(navigator.onLine); const queueChanged = event => { if (String(event.detail?.id) === String(userId)) updateQueueCount(); }; window.addEventListener('online', update); window.addEventListener('offline', update); window.addEventListener('ifm-recorder-queue-changed', queueChanged); const storage = event => { if (event.key === pausedKey(userId) && current.current?.session) { const stopped = localStorage.getItem(pausedKey(userId)) === current.current.session.session_ref; setPaused(stopped); setPendingStop(stopped); } }; window.addEventListener('storage', storage); return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); window.removeEventListener('ifm-recorder-queue-changed', queueChanged); window.removeEventListener('storage', storage); }; }, [userId, updateQueueCount]);
   useEffect(() => { if (!navigator.getBattery) return undefined; let manager, active = true; const update = () => { if (active && manager) setBattery({ level: Math.round(manager.level * 100), charging: manager.charging }); }; navigator.getBattery().then(value => { if (!active) return; manager = value; update(); manager.addEventListener('levelchange', update); manager.addEventListener('chargingchange', update); }).catch(() => {}); return () => { active = false; manager?.removeEventListener('levelchange', update); manager?.removeEventListener('chargingchange', update); }; }, []);
   useEffect(() => {
     if (!session?.performance_linked || !session?.device_matches || paused) { setOwnsCapture(false); return undefined; }
@@ -59,16 +59,16 @@ export function useDriverRecorderRuntime(userId) {
     if (!current.current?.session || flushGate.current || stopGate.current || !navigator.onLine) return false;
     flushGate.current = true; if (alive.current) setSyncing(true);
     try { return await lock(async () => {
-      const active = current.current?.session; if (!active) return false; const rows = readRecorderQueue(userId); const events = rows.filter(row => row.session_ref === active.session_ref).sort((a, b) => a.event.sequence - b.event.sequence).slice(0, 100).map(row => row.event); if (!events.length) return true;
+      const active = current.current?.session; if (!active) return false; const rows = await readRecorderQueue(userId); const events = rows.filter(row => row.session_ref === active.session_ref).sort((a, b) => a.event.sequence - b.event.sequence).slice(0, 100).map(row => row.event); if (!events.length) return true;
       const { data } = await axios.post(`${BASE_URL}api/driver/eld/device/${encodeURIComponent(active.session_ref)}/events`, { device_id: device.current, events }, { withCredentials: true, timeout: 20000 });
       if (data?.status !== true || data.source_contract !== RECORDER_CONTRACT || !Array.isArray(data.accepted) || data.accepted.length !== events.length || !Number.isSafeInteger(data.last_sequence) || data.last_sequence < events[events.length - 1].sequence || data.accepted.some((row, index) => row.event_ref !== events[index].event_ref || row.sequence !== events[index].sequence)) throw new Error('The server did not confirm this exact upload batch. Pending records were retained.');
-      const refs = new Set(data.accepted.map(row => row.event_ref)); writeQueue(readRecorderQueue(userId).filter(row => row.session_ref !== active.session_ref || !refs.has(row.event.event_ref)));
+      const refs = new Set(data.accepted.map(row => row.event_ref)); await writeQueue((await readRecorderQueue(userId)).filter(row => row.session_ref !== active.session_ref || !refs.has(row.event.event_ref)));
       if (alive.current) { setSession(value => value?.session_ref === active.session_ref ? { ...value, last_sequence: Math.max(value.last_sequence, data.last_sequence) } : value); setNotice(`Driver App connected: ${events.length} capture event${events.length === 1 ? '' : 's'} confirmed.`); setError(''); } return true;
     }); } catch (failure) { if (alive.current) { setError(failure.response?.data?.message || failure.message); if ([401, 403, 409].includes(failure.response?.status)) { setPaused(true); const ref = current.current?.session?.session_ref; if (ref) localStorage.setItem(pausedKey(userId), ref); } } return false; }
     finally { flushGate.current = false; if (alive.current) setSyncing(false); }
   }, [lock, userId, writeQueue]);
   const append = useCallback(async (type, data) => {
-    try { return await lock(() => { const state = current.current; if (!state?.session?.performance_linked || state.paused || !state.ownsCapture) return false; const rows = readRecorderQueue(userId); if (rows.length >= 2000) throw new Error('Offline capture storage is full. Recording is paused until pending data is confirmed.'); const previous = rows.filter(row => row.session_ref === state.session.session_ref).reduce((max, row) => Math.max(max, row.event.sequence), state.session.last_sequence); const value = { event_ref: recorderUuid(), sequence: previous + 1, event_type: type, occurred_at: new Date().toISOString(), data }; writeQueue([...rows, { session_ref: state.session.session_ref, event: value }]); return true; }); }
+    try { return await lock(async () => { const state = current.current; if (!state?.session?.performance_linked || state.paused || !state.ownsCapture) return false; const rows = await readRecorderQueue(userId); if (rows.length >= 2000) throw new Error('Offline capture storage is full. Recording is paused until pending data is confirmed.'); const previous = rows.filter(row => row.session_ref === state.session.session_ref).reduce((max, row) => Math.max(max, row.event.sequence), state.session.last_sequence); const value = { event_ref: recorderUuid(), sequence: previous + 1, event_type: type, occurred_at: new Date().toISOString(), data }; await writeQueue([...rows, { session_ref: state.session.session_ref, event: value }]); return true; }); }
     catch (failure) { if (alive.current) { setError(failure.message); setPaused(true); if (current.current?.session) localStorage.setItem(pausedKey(userId), current.current.session.session_ref); } return false; }
   }, [lock, userId, writeQueue]);
   const captureNow = useCallback(async () => { const point = pointRef.current; if (!point || Date.now() - Date.parse(point.observed_at) > 60000) { if (alive.current) setNotice('Waiting for a fresh GPS observation.'); return; } const recorded = await append('PHONE_TELEMETRY', { ...point, online: navigator.onLine, battery_level: batteryRef.current?.level ?? null, battery_charging: batteryRef.current?.charging ?? null, source: 'PHONE_GPS', device_authenticated: false, engine_authenticated: false }); if (recorded) { lastCapture.current = Date.now(); await flush(); } }, [append, flush]);
@@ -80,9 +80,12 @@ export function useDriverRecorderRuntime(userId) {
   useEffect(() => { if (!sessionReference || !online) return undefined; flush(); const timer = window.setInterval(flush, 5000); return () => window.clearInterval(timer); }, [sessionReference, online, flush]);
   useEffect(() => {
     if (!pendingStop || !sessionReference || !online || syncing || stopGate.current) return undefined;
-    let rows; try { rows = readRecorderQueue(userId); } catch { return undefined; } if (rows.some(row => row.session_ref === sessionReference)) return undefined;
-    let active = true; stopGate.current = true; setBusy(true);
-    axios.post(`${BASE_URL}api/driver/eld/device/${encodeURIComponent(sessionReference)}/stop`, {}, { withCredentials: true, timeout: 20000 }).then(({ data }) => { if (data?.status !== true || data.session_ref !== sessionReference) throw new Error('Stop confirmation could not be verified.'); if (active && alive.current) { setSession(null); setPendingStop(false); setPaused(false); localStorage.removeItem(pausedKey(userId)); setNotice('Recording stopped. All pending captures for this session were confirmed.'); } }).catch(failure => { if (active && alive.current) setError(failure.response?.data?.message || failure.message); }).finally(() => { stopGate.current = false; if (alive.current) setBusy(false); });
+    let active = true;
+    readRecorderQueue(userId).then(rows => {
+      if (!active || rows.some(row => row.session_ref === sessionReference)) return;
+      stopGate.current = true; setBusy(true);
+      axios.post(`${BASE_URL}api/driver/eld/device/${encodeURIComponent(sessionReference)}/stop`, {}, { withCredentials: true, timeout: 20000 }).then(({ data }) => { if (data?.status !== true || data.session_ref !== sessionReference) throw new Error('Stop confirmation could not be verified.'); if (active && alive.current) { setSession(null); setPendingStop(false); setPaused(false); localStorage.removeItem(pausedKey(userId)); setNotice('Recording stopped. All pending captures for this session were confirmed.'); } }).catch(failure => { if (active && alive.current) setError(failure.response?.data?.message || failure.message); }).finally(() => { stopGate.current = false; if (alive.current) setBusy(false); });
+    }).catch(failure => { if (active && alive.current) setError(failure.message); });
     return () => { active = false; };
   }, [pendingStop, sessionReference, online, syncing, queued, userId]);
   const start = async fields => { if (startGate.current || !context || !account || !device.current) return; startGate.current = true; setBusy(true); setError(''); try { const { data } = await axios.post(`${BASE_URL}api/driver/eld/device/start`, { ...fields, account_id: account, device_id: device.current, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }, { withCredentials: true, timeout: 20000 }); if (data?.status !== true || data.source_contract !== RECORDER_CONTRACT || !validSession(data.session, account) || !data.session.performance_linked) throw new Error('The recording identity could not be verified.'); if (alive.current) { localStorage.removeItem(pausedKey(userId)); setPaused(false); setPendingStop(false); setSession(data.session); setDuty(data.session.last_duty || data.session.initial_duty); lastCapture.current = 0; setNotice('Driver App linked. GPS captures will appear in the performance workspace after upload.'); } } catch (failure) { if (alive.current) setError(failure.response?.data?.message || failure.message); } finally { startGate.current = false; if (alive.current) setBusy(false); } };

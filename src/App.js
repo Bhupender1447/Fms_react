@@ -15,6 +15,7 @@ import Driverheader from "./Driverdashboard/Driverheader";
 import { DriverRecorderProvider } from "./Driverdashboard/eld/DriverRecorderContext";
 
 const CompanyReports = lazy(() => import('./admindashboard/reports/CompanyReports'));
+const IsoviaAdministration = lazy(() => import('./admindashboard/IsoviaAdministration'));
 const Dashboard = lazy(() => import("./admindashboard/Dashboard"));
 const CreateRoute = lazy(() => import("./admindashboard/routes/CreateRoute"));
 const ManageRoutes = lazy(() => import("./admindashboard/routes/ManageRoutes"));
@@ -303,6 +304,7 @@ function App() {
 
 
         <Route path="/admin" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Dashboard /><Footeradmin /></div>} />
+        <Route path="/isovia-admin" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><IsoviaAdministration /><Footeradmin /></div>} />
         <Route path="/planning/orders" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Planner kind="orders" /><Footeradmin /></div>} />
         <Route path="/planning/trips" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Planner kind="trips" /><Footeradmin /></div>} />
         <Route path="/workspace/email/*" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><CommunicationsWorkspace /><Footeradmin /></div>} />

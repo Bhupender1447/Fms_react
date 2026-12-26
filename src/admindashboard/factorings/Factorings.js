@@ -30,9 +30,9 @@ const Factorings = () => {
         }).toString(),
         {
           headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'Cookie': 'ci_session=06vlfcjjenfs9pp507kpsbcetr7h8va3'
-          }
+            'Content-Type': 'application/x-www-form-urlencoded'
+          },
+          withCredentials: true
         }
       );
       console.log("Response:", response.data);
