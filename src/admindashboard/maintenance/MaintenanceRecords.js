@@ -4,6 +4,7 @@ import axios from "axios";
 import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
 import { MaintenanceSubNav, formatAssetLabel } from "./MaintenanceNav";
+import RecordInsights from '../../design-system/RecordInsights';
 
 const EMPTY_RECORD = {
   id: "",
@@ -38,6 +39,7 @@ export default function MaintenanceRecords() {
   const [trucks, setTrucks] = useState([]);
   const [trailers, setTrailers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError,setLoadError]=useState('');
   const [saving, setSaving] = useState(false);
 
   const [assetTypeFilter, setAssetTypeFilter] = useState(queryParams.get("asset_type") || "ALL");
@@ -49,6 +51,7 @@ export default function MaintenanceRecords() {
 
   const loadRecords = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const res = await axios.get(`${BASE_URL}api/maintenance/records`, {
         params: {
@@ -58,6 +61,7 @@ export default function MaintenanceRecords() {
         },
         withCredentials: true,
       });
+      if (!res.data?.status||!Array.isArray(res.data.records))throw new Error(res.data?.message||'Service history could not be verified.');
       if (res.data?.status) {
         setRecords(res.data.records || []);
         setSchedules(res.data.schedules || []);
@@ -65,6 +69,7 @@ export default function MaintenanceRecords() {
         setTrailers(res.data.trailers || []);
       }
     } catch (err) {
+      setRecords([]);setLoadError(err.response?.data?.message||err.message||'Service history unavailable.');
       toast.error(err.response?.data?.message || "Could not load service history.");
     } finally {
       setLoading(false);
@@ -163,6 +168,8 @@ export default function MaintenanceRecords() {
       </section>
 
       <MaintenanceSubNav />
+      {loadError&&<p role="alert">{loadError}</p>}
+      <RecordInsights title="Service & work-order charts" rows={records} loading={loading} unavailable={!!loadError} secondaryLabel="Recorded work type" getSecondary={row=>row.record_type} getDate={row=>row.service_date} dateLabel="Recorded service dates" scope="Loaded work orders under the selected asset/status filters. Record counts do not establish repair completion, actual costs or inspection clearance."/>
 
       <div className="box">
         <div className="box-body">

@@ -132,7 +132,7 @@ describe("Triplist Dispatch Status & Complete Trip workflow", () => {
       expect(screen.getByText(/Proof of Delivery \(POD\) document is not yet uploaded/i)).toBeInTheDocument();
     });
 
-    fireEvent.change(document.getElementById("dispatch-milestone-note"), {
+    fireEvent.change(screen.getByLabelText('Reason / Dispatcher Note (logged with user & timestamp)'), {
       target: { value: "Dispatcher marked delivered" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Mark Delivered/i }));

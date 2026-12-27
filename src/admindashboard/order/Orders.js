@@ -1,6 +1,6 @@
 import { invoiceOrderUrl } from '../invoices/invoiceWorkflowLinks';
 import axios from 'axios';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ReactPaginate from 'react-paginate';
 import { toast } from 'react-toastify';
@@ -233,7 +233,7 @@ const Orders = () => {
         <div className="row">
           <div className="col-md-12 col-xs-12">
             <WorkspaceSummary items={[["All orders",orderCounts.total],["Needs assignment",orderCounts.unassigned],["Assigned",orderCounts.assigned],["Completed / closed",orderCounts.closed]]} unavailable={loading || Boolean(loadError)} />
-            <RecordInsights title="Order analytics" rows={filteredOrders} loading={loading} unavailable={Boolean(loadError)} secondaryLabel="Order currency · record counts" getSecondary={row => row.currency} workflow={['Order review','Carrier assignment','Shipment execution','Document review','Billing']} />
+            <RecordInsights title="Order analytics" getDate={row=>row.pickup_date} dateLabel="Scheduled order pickups by date" rows={filteredOrders} loading={loading} unavailable={Boolean(loadError)} secondaryLabel="Order currency · record counts" getSecondary={row => row.currency} workflow={['Order review','Carrier assignment','Shipment execution','Document review','Billing']} />
             {loadError && <Alert tone="danger" title="Orders unavailable" action={<Button variant="secondary" onClick={loadOrders}>Try again</Button>}>{loadError}</Alert>}
             <div className="box">
               <div className="box-header d-flex flex-wrap align-items-center justify-content-between">
@@ -252,7 +252,7 @@ const Orders = () => {
                 <div className="table-responsive"><table className="table table-hover table-striped align-middle">
                   <thead>
                     <tr className="active">
-                      <th scope="col">Order</th><th scope="col">Customer / shipment</th><th scope="col">Carrier & equipment</th><th scope="col">Pickup</th><th scope="col">Delivery</th><th scope="col">Schedule</th><th scope="col">Assignment & status</th><th scope="col">Value currency</th><th style={{ minWidth: 320 }}>Actions</th>
+                      <th scope="col">Order</th><th scope="col">Customer / shipment</th><th scope="col">Carrier & equipment</th><th scope="col">Pickup</th><th scope="col">Delivery / schedule</th><th scope="col">Assignment, status & value</th><th style={{ minWidth: 320 }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -263,7 +263,8 @@ const Orders = () => {
                       </tr>
                     )}
                     {!loading && !loadError && currentItems.map((item) => (
-                      <tr key={item.id}>
+                      <React.Fragment key={item.id}>
+                      <tr>
                         <td><strong>{item.customer_orderno || item.loadno || `Order ${item.id}`}</strong><div className="small text-muted">Order #{item.id}{item.tmsTriptId ? ` · ${item.tmsTriptId}` : ''}</div></td>
                         <td>{item.company || item.customer_name || '—'}<div className="small text-muted">{item.shipment_type || item.trailortype || 'Shipment type not set'}</div></td>
                         <td>
@@ -272,17 +273,17 @@ const Orders = () => {
                           {item.truck_number && <div className="small text-muted">Truck: {item.truck_number}</div>}
                         </td>
                         <td style={{ minWidth: 180 }}>{item.pickup_address || 'Address not set'}</td>
-                        <td style={{ minWidth: 180 }}>{item.delivery_address || 'Address not set'}</td>
-                        <td><div><i className="fa fa-arrow-up text-success" /> {item.pickup_date ? String(item.pickup_date).slice(0, 10) : '—'}</div><div className="small text-muted"><i className="fa fa-arrow-down" /> {item.delivery_date || item.deliver_date ? String(item.delivery_date || item.deliver_date).slice(0, 10) : '—'}</div></td>
+                        <td style={{ minWidth: 180 }}>{item.delivery_address || 'Address not set'}<div className="small text-muted"><i className="fa fa-arrow-up text-success" /> <span>{item.pickup_date ? String(item.pickup_date).slice(0, 10) : '—'}</span> · <i className="fa fa-arrow-down" /> <span>{item.delivery_date || item.deliver_date ? String(item.delivery_date || item.deliver_date).slice(0, 10) : '—'}</span></div></td>
                         <td>
                           <span className={`label ${!item.carrier_name && ['', '0', 'na', 'null'].includes(String(item.driver_id ?? '0').trim().toLowerCase()) ? 'label-warning' : 'label-success'}`}>
                             {item.assignment_status || (!['', '0', 'na', 'null'].includes(String(item.driver_id ?? '0').trim().toLowerCase()) ? 'Assigned' : 'Not Assigned')}
                           </span>
                           <div className="small text-muted">Status: {item.status || 'Open'}</div>
-                          <div className="small text-muted">Trip: {item.has_trip ? 'Created' : 'No trip yet'}</div>
+                          <div className="small text-muted">Trip: {String(item.has_trip) !== '0' && item.has_trip ? 'Created' : 'No trip yet'}</div>
+                          <div className="small text-muted">{item.gross_amount !== undefined && item.gross_amount !== null ? `${item.gross_amount} ` : ''}{item.currency || '—'}</div>
                         </td>
-                        <td>{item.gross_amount ? `${item.gross_amount} ` : ''}{item.currency || '—'}</td>
                         <td>
+                          <details><summary>More actions</summary>
                           <a
                             target="_blank"
                             rel="noreferrer"
@@ -345,8 +346,11 @@ const Orders = () => {
                           >
                             <i className="fa fa-trash" />
                           </button>
+                          </details>
                         </td>
                       </tr>
+                      <tr><td colSpan={7}><ol className="d-flex flex-wrap gap-3 mb-0 ps-4">{['Created','Assigned','Confirmed','In transit','At delivery','Documents','Complete','Invoice','Payment'].map(label=><li key={label}>{label}</li>)}</ol></td></tr>
+                      </React.Fragment>
                     ))}
                   </tbody>
                 </table></div>

@@ -145,7 +145,7 @@ describe("Createtrips OCR + Save Trip workflow", () => {
       return Promise.resolve({ data: {} });
     });
 
-    const { container } = render(
+    render(
       <MemoryRouter>
         <Createtrips />
       </MemoryRouter>
@@ -155,7 +155,7 @@ describe("Createtrips OCR + Save Trip workflow", () => {
       expect(axios.get).toHaveBeenCalledWith(expect.stringContaining("api/getOrderData"));
     });
 
-    const fileInput = container.querySelector('input[type="file"]');
+    const fileInput = screen.getByLabelText('Upload rate confirmation document');
     const testPdf = new File(["%PDF-1.4 test"], "rate_73908.pdf", { type: "application/pdf" });
     fireEvent.change(fileInput, { target: { files: [testPdf] } });
 
@@ -174,13 +174,13 @@ describe("Createtrips OCR + Save Trip workflow", () => {
 
     // Edit Information shows populated actual inputs
     fireEvent.click(screen.getByRole("button", { name: /Edit Information/i }));
-    expect(document.getElementById("loadno").value).toBe("73908");
-    expect(document.getElementById("broker_name").value).toBe("Freightmate Inc.");
-    expect(document.getElementById("carrier_name").value).toBe("SAMHIL LOGISTICS INC");
-    expect(document.getElementById("pickup_location_name").value).toBe("BAYTECH PLASTIC PRODUCTS");
-    expect(document.getElementById("pickup_address").value).toBe("1000 WYEVALLEY ROAD, MIDLAND, ON L4R 1Y9");
-    expect(document.getElementById("delivery_location_name").value).toBe("HAYWARD CANADA");
-    expect(document.getElementById("delivery_address").value).toBe("2880 PLYMOUTH DRIVE, OAKVILLE, ON L6H 5R4");
+    expect(screen.getByLabelText('Load number')).toHaveValue("73908");
+    expect(screen.getByLabelText('Broker Name (Extracted / New Broker)')).toHaveValue("Freightmate Inc.");
+    expect(screen.getByLabelText('Carrier Name (Assigned Carrier)')).toHaveValue("SAMHIL LOGISTICS INC");
+    expect(screen.getByLabelText('Pickup Facility Name')).toHaveValue("BAYTECH PLASTIC PRODUCTS");
+    expect(screen.getByLabelText('Pickup Address')).toHaveValue("1000 WYEVALLEY ROAD, MIDLAND, ON L4R 1Y9");
+    expect(screen.getByLabelText('Delivery Facility Name')).toHaveValue("HAYWARD CANADA");
+    expect(screen.getByLabelText('Delivery Address')).toHaveValue("2880 PLYMOUTH DRIVE, OAKVILLE, ON L6H 5R4");
 
     // Back to Review -> Review & Save -> click Save Trip twice rapidly
     fireEvent.click(screen.getByRole("button", { name: /Apply Changes \/ Back to Review/i }));
@@ -253,11 +253,11 @@ describe("Createtrips OCR + Save Trip workflow", () => {
 
     // Fill fields and let backend reject with 422
     toast.error.mockClear();
-    fireEvent.change(document.getElementById("broker_name"), { target: { name: "broker_name", value: "Freightmate Inc." } });
-    fireEvent.change(document.getElementById("pickup_location_name"), { target: { name: "pickup_location_name", value: "BAYTECH PLASTIC PRODUCTS" } });
-    fireEvent.change(document.getElementById("pickup_address"), { target: { name: "pickup_address", value: "1000 WYEVALLEY ROAD" } });
-    fireEvent.change(document.getElementById("delivery_location_name"), { target: { name: "delivery_location_name", value: "HAYWARD CANADA" } });
-    fireEvent.change(document.getElementById("delivery_address"), { target: { name: "delivery_address", value: "2880 PLYMOUTH DRIVE" } });
+    fireEvent.change(screen.getByLabelText('Broker Name (Extracted / New Broker)'), { target: { name: "broker_name", value: "Freightmate Inc." } });
+    fireEvent.change(screen.getByLabelText('Pickup Facility Name'), { target: { name: "pickup_location_name", value: "BAYTECH PLASTIC PRODUCTS" } });
+    fireEvent.change(screen.getByLabelText('Pickup Address'), { target: { name: "pickup_address", value: "1000 WYEVALLEY ROAD" } });
+    fireEvent.change(screen.getByLabelText('Delivery Facility Name'), { target: { name: "delivery_location_name", value: "HAYWARD CANADA" } });
+    fireEvent.change(screen.getByLabelText('Delivery Address'), { target: { name: "delivery_address", value: "2880 PLYMOUTH DRIVE" } });
 
     fireEvent.click(screen.getByRole("button", { name: /^Save Trip$/i }));
 

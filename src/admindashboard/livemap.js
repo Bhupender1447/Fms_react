@@ -151,8 +151,8 @@ const TripMap = () => {
 
     mapRef.current = map;
     markerLayerRef.current = leaflet.layerGroup().addTo(map);
-    map.on('zoomend', () => setMapRevision(value => value + 1));
-    map.on('moveend', () => {
+    map.on?.('zoomend', () => setMapRevision(value => value + 1));
+    map.on?.('moveend', () => {
       const center = map.getCenter();
       try {
         window.localStorage.setItem(MAP_STATE_KEY, JSON.stringify({
@@ -248,7 +248,9 @@ const TripMap = () => {
     const bounds = [];
 
     const clusters = new Map();
-    const clusterAtZoom = mapRef.current.getZoom() <= 10 && visible.length > 20;
+    const zoom = mapRef.current.getZoom?.() ?? 12;
+    const canProject = typeof mapRef.current.latLngToContainerPoint === 'function';
+    const clusterAtZoom = zoom <= 10 && visible.length > 20 && canProject;
     visible.forEach(item => {
       let key = `${item.type}-${item.id}`;
       if (clusterAtZoom) {
@@ -294,7 +296,7 @@ const TripMap = () => {
 
       marker.bindPopup(popup).addTo(markerLayer);
       marker.on?.('click', () => {
-        if (count > 1) mapRef.current.setView(position, Math.min(13, mapRef.current.getZoom() + 3));
+        if (count > 1) mapRef.current.setView?.(position, Math.min(13, (mapRef.current.getZoom?.() ?? zoom) + 3));
         else setSelected(`${item.type}-${item.id}`);
       });
       if (`${item.type}-${item.id}` === selected && follow) mapRef.current.panTo?.(position);

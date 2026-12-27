@@ -13,7 +13,7 @@ import {
 } from "react-icons/fi";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import * as XLSX from "xlsx";
+import { downloadRows } from '../utils/spreadsheet';
 import {
   ensurePdfBrandAssets,
   renderBrandedPdfHeader,
@@ -213,7 +213,7 @@ export default function EntityManagementWorkspace({
     doc.save(`${exportFileName}.pdf`);
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     const cols = exportColumns.length
       ? exportColumns
       : [
@@ -224,14 +224,11 @@ export default function EntityManagementWorkspace({
     const sheetRows = filtered.map((row) => {
       const obj = {};
       cols.forEach((c) => {
-        obj[c.header] = row[c.key] ?? c.accessor(row) ?? "";
+        obj[c.header] = row[c.key] ?? c.accessor?.(row) ?? "";
       });
       return obj;
     });
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(sheetRows);
-    XLSX.utils.book_append_sheet(wb, ws, pluralLabel.slice(0, 31));
-    XLSX.writeFile(wb, `${exportFileName}.xlsx`);
+    await downloadRows(sheetRows, pluralLabel, `${exportFileName}.xlsx`);
   };
 
   const computedStats = summaryStats.length

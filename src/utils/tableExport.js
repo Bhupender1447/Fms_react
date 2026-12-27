@@ -111,7 +111,7 @@ export async function exportTableToExcel({
     toast.warning(`No ${title} records available to export.`);
     return;
   }
-  const XLSX = await import(/* webpackChunkName: "report-excel" */ "xlsx");
+  const { downloadRows } = await import('./spreadsheet');
   const sheetRows = rows.map((r) => {
     const obj = {};
     r.forEach((cell, idx) => {
@@ -120,9 +120,6 @@ export async function exportTableToExcel({
     });
     return obj;
   });
-  const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.json_to_sheet(sheetRows);
-  XLSX.utils.book_append_sheet(wb, ws, String(title).slice(0, 31) || "Sheet1");
   const safeName = String(filename || "report").replace(/[^a-zA-Z0-9_-]/g, "_");
-  XLSX.writeFile(wb, `${safeName}.xlsx`);
+  await downloadRows(sheetRows, title, `${safeName}.xlsx`);
 }

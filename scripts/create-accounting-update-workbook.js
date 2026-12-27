@@ -1,9 +1,9 @@
 const fs = require('fs');
 const path = require('path');
-const XLSX = require('xlsx');
+const ExcelJS = require('exceljs');
 
 const outputPath = path.join(__dirname, '..', 'public', 'templates', 'isovia-account-update-workbook.xlsx');
-const workbook = XLSX.utils.book_new();
+const workbook = new ExcelJS.Workbook();
 
 const guideRows = [
   ['ISOVIA ACCOUNT UPDATE WORKSHEET'],
@@ -51,10 +51,10 @@ const promptRows = [
 ];
 
 const addSheet = (name, rows, widths, filterRange) => {
-  const worksheet = XLSX.utils.aoa_to_sheet(rows);
-  worksheet['!cols'] = widths.map((wch) => ({ wch }));
-  if (filterRange) worksheet['!autofilter'] = { ref: filterRange };
-  XLSX.utils.book_append_sheet(workbook, worksheet, name);
+  const worksheet = workbook.addWorksheet(name);
+  worksheet.addRows(rows);
+  worksheet.columns.forEach((column, index) => { column.width = widths[index]; });
+  if (filterRange) worksheet.autoFilter = filterRange;
 };
 
 addSheet('Start Here', guideRows, [24, 105]);
@@ -62,12 +62,11 @@ addSheet('Update Requests', requestRows, [16, 24, 20, 18, 24, 24, 24, 24, 18, 40
 addSheet('Account Areas', accountRows, [28, 40, 88], 'A1:C9');
 addSheet('ChatGPT Prompt', promptRows, [28, 120]);
 
-workbook.Props = {
-  Title: 'Isovia Account Update Worksheet',
-  Subject: 'Blank accounting change request and ChatGPT review template',
-  Author: 'Isovia',
-};
+workbook.title = 'Isovia Account Update Worksheet';
+workbook.subject = 'Blank accounting change request and ChatGPT review template';
+workbook.creator = 'Isovia';
 
 fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-XLSX.writeFile(workbook, outputPath);
-console.log(`Created blank accounting worksheet: ${outputPath}`);
+workbook.xlsx.writeFile(outputPath)
+  .then(() => console.log(`Created blank accounting worksheet: ${outputPath}`))
+  .catch(error => { console.error(error.message); process.exitCode = 1; });

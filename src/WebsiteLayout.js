@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import "./Websitelayout.css";
 import { acquireStylesheets, loadLayoutScript } from "./design-system/layoutStyles";
 
 const WebsiteLayout = ({ children }) => {
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     // ---- CSS CDN Links ----
@@ -21,7 +20,6 @@ const WebsiteLayout = ({ children }) => {
 
     const releaseStyles = acquireStylesheets(cssLinks, 'public');
     let active = true;
-    let loaderTimer;
     const loadScript = loadLayoutScript;
 
     const jsScripts = [
@@ -56,8 +54,6 @@ const WebsiteLayout = ({ children }) => {
         window.gsap.registerPlugin(window.ScrollTrigger);
       }
 
-      // ---- Hide Loader ----
-      loaderTimer = setTimeout(() => { if (active) setLoading(false); }, 500);
     })();
 
     // ---- Tawk.to Chat ----
@@ -69,7 +65,6 @@ const WebsiteLayout = ({ children }) => {
     document.body.appendChild(tawk);
     return () => {
       active = false;
-      clearTimeout(loaderTimer);
       releaseStyles();
       tawk.remove();
     };
@@ -78,14 +73,7 @@ const WebsiteLayout = ({ children }) => {
 
   return (
     <>
-      {/* ---- Page Loader ---- */}
-      {loading && (
-        <div className="page-loader">
-          <div className="spinner"></div>
-        </div>
-      )}
-
-      <div className={`website-wrapper ${loading ? "blur-content" : ""}`}>
+      <div className="website-wrapper">
         {children}
       </div>
     </>

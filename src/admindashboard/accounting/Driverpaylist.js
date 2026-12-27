@@ -9,7 +9,7 @@ import {
   renderBrandedPdfHeader,
   applyBrandedWatermarkAndFooter,
 } from '../../utils/pdfBranding';
-import * as XLSX from 'xlsx';
+import { downloadRows } from '../../utils/spreadsheet';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import PayrollInsights, { payrollInsights, payrollAmount } from './PayrollInsights';
@@ -214,7 +214,7 @@ const Driverpaylist = () => {
     }
   };
 
-  const exportPayrollExcel = (itemsToExport, filenamePrefix = 'Driver_Payroll') => {
+  const exportPayrollExcel = async (itemsToExport, filenamePrefix = 'Driver_Payroll') => {
     const wsData = (itemsToExport || []).map((it) => ({
       'Trip ID': it.tms_trip_id,
       'Order ID': it.order_id || '',
@@ -232,10 +232,7 @@ const Driverpaylist = () => {
       'Currency': it.currency || 'CAD',
       'Reason': it.adjustment_reason || '',
     }));
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(wsData);
-    XLSX.utils.book_append_sheet(wb, ws, 'Payroll');
-    XLSX.writeFile(wb, `${filenamePrefix}_${fromDate}_to_${toDate}.xlsx`);
+    await downloadRows(wsData, 'Payroll', `${filenamePrefix}_${fromDate}_to_${toDate}.xlsx`);
   };
 
   const exportPreviewPDF = async () => {

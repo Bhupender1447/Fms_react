@@ -4,10 +4,10 @@ import { Link, useLocation } from 'react-router-dom';
 import { FiSearch, FiMaximize2, FiMinimize2, FiList, FiArrowUpRight, FiX } from 'react-icons/fi';
 import { sections } from '../admindashboard/Sidebar';
 
-export const workspaceCommands = sections.flatMap(section => section.items.flatMap(item => [
+export const workspaceCommands = [{ label: 'Dashboard / Control Panel', to: '/admin', category: 'Workspace' }, ...sections.flatMap(section => section.items.flatMap(item => [
   ...(item.to ? [{ label: item.label, to: item.to, category: section.title }] : []),
   ...(item.links || []).map(([label, to]) => ({ label, to, category: section.title })),
-])).filter((command, index, commands) => commands.findIndex(item => item.to === command.to) === index);
+]))].filter((command, index, commands) => commands.findIndex(item => item.to === command.to) === index);
 
 const agentCommands = workspaceCommands.filter(command => ['Orders', 'Trips'].includes(command.label)
   || ['/orderlist', '/createorder', '/triplist', '/createtrips', '/invoices'].includes(command.to));

@@ -6,7 +6,6 @@ import { usePlanningContext } from './planning/planningData';
 
 export const sections = [
   { title: 'Workspace', items: [
-    { label: 'Control Panel', icon: 'dashboard', to: '/admin' },
     { label: 'Email & Messaging', icon: 'envelope-o', to: '/workspace/email' },
   ] },
   { title: 'Planning', items: [
@@ -15,6 +14,9 @@ export const sections = [
   ] },
   { title: 'Dispatch & Operations', items: [
     { label: 'Dispatch Board', icon: 'tachometer', to: '/DispatchBoard' },
+    { label: 'Driver Time Off', icon: 'calendar-minus-o', to: '/workspace/driver-leave' },
+    { label: 'Trailer Pool', icon: 'cubes', to: '/workspace/trailer-pool' },
+    { label: 'Exception Queue', icon: 'exclamation-triangle', to: '/work-items' },
     { label: 'Loadboard', icon: 'exchange', to: '/loadboard', links: [
       ['Load Board', '/loadboard'], ['Ratex Index', '/loadboard/ratex-index'],
     ] },
@@ -59,9 +61,13 @@ export const sections = [
   ] },
   { title: 'Documents & Customs', items: [
     { label: 'eManifest Portal', icon: 'globe', links: [
-      ['Custom Paperwork', '/custompage'], ['Customs Manifest Review', '/customs/review'],
-      ['Cover Sheets', '/listcoversheet'], ['Border Connect ACE', '/borderconnect/acetripform'],
-      ['Border Connect ACI', '/borderconnect/acitripform'],
+      ['BorderConnect ACE', '/borderconnect/acetripform'],
+      ['BorderConnect ACI', '/borderconnect/acitripform'],
+      ['ACE / ACI Submission Sheet', '/customs/submissions'],
+    ] },
+    { label: 'Customs Documentation', icon: 'file-text-o', links: [
+      ['Customs Paperwork', '/custompage'], ['Customs Manifest Review', '/customs/review'],
+      ['Cover Sheet', '/listcoversheet'],
     ] },
   ] },
   { title: 'Finance & Reporting', items: [
@@ -184,6 +190,7 @@ const Sidebar = () => {
   return <aside id="ifm-workspace-sidebar" className="main-sidebar ifm-sidebar">
     <section className="sidebar" style={{ height: 'auto' }}>
       <div className="ifm-nav-intro"><span>YOUR OPERATING SPACE</span><strong>Freight workspace</strong><p>Plan. Dispatch. Deliver.</p></div>
+      <Link className="ifm-dashboard-pinned" to="/admin" aria-label="Dashboard home" title="Dashboard"><i className="fa fa-dashboard" aria-hidden="true"/><span>Dashboard</span></Link>
       <label className="ifm-nav-search"><i className="fa fa-search" aria-hidden="true"/><input type="search" aria-label="Filter navigation" placeholder="Find a page…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setQuery('');}}/></label>
       {!query&&<div className="ifm-nav-shortcuts" aria-label="Quick workspaces"><Link to="/DispatchBoard" title="Open dispatch workspace"><i className="fa fa-tachometer" aria-hidden="true"/>Dispatch</Link><Link to="/drivers" title="Open driver workspace"><i className="fa fa-users" aria-hidden="true"/>Drivers</Link><Link to="/tripsmap" title="Open live map"><i className="fa fa-map-marker" aria-hidden="true"/>Live map</Link></div>}
       <nav aria-label="IFM workspace navigation">

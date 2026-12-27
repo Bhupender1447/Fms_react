@@ -1,21 +1,25 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import ProtectedRoute from "./components/ProtectedRoute";
 import WebsiteLayout from "./WebsiteLayout";
 import AdminLayout from "./AdminLayout";
 import Header from "./websitefiles/Header";
-import Home from "./websitefiles/Home";
 import Footer from "./websitefiles/Footer";
-import Adminheader from "./admindashboard/Adminheader";
 import Footeradmin from "./admindashboard/Footer";
-import Agentheader from "./Agentdashboard/Agentheader";
-import Driverheader from "./Driverdashboard/Driverheader";
 import { DriverRecorderProvider } from "./Driverdashboard/eld/DriverRecorderContext";
 
+const Home = lazy(() => import('./websitefiles/Home'));
+const Adminheader = lazy(() => import('./admindashboard/Adminheader'));
+const Agentheader = lazy(() => import('./Agentdashboard/Agentheader'));
+const Driverheader = lazy(() => import('./Driverdashboard/Driverheader'));
+
+const DriverLeave = lazy(() => import('./admindashboard/planning/DriverLeave'));
+const TrailerPool = lazy(() => import('./admindashboard/planning/TrailerPool'));
 const CompanyReports = lazy(() => import('./admindashboard/reports/CompanyReports'));
 const IsoviaAdministration = lazy(() => import('./admindashboard/IsoviaAdministration'));
+const WorkItemCenter = lazy(() => import('./admindashboard/work-items/WorkItemCenter'));
 const Dashboard = lazy(() => import("./admindashboard/Dashboard"));
 const CreateRoute = lazy(() => import("./admindashboard/routes/CreateRoute"));
 const ManageRoutes = lazy(() => import("./admindashboard/routes/ManageRoutes"));
@@ -167,7 +171,8 @@ const IftaValidation = lazy(() => import("./admindashboard/ifta/IftaValidation")
 const IftaFinalReport = lazy(() => import("./admindashboard/ifta/IftaFinalReport"));
 const AceTripForm = lazy(() => import("./admindashboard/borderconnect/AceTripForm"));
 const AciTripForm = lazy(() => import("./admindashboard/borderconnect/AciTripForm"));
-const CustomsManifestReview = lazy(() => import("./admindashboard/borderconnect/CustomsManifestReview"));
+const CustomsReviewWorkspace = lazy(() => import("./admindashboard/borderconnect/CustomsReviewWorkspace"));
+const SubmissionSheet = lazy(() => import("./admindashboard/borderconnect/SubmissionSheet"));
 const CustomPaperwork = lazy(() => import("./admindashboard/CustomPaperwork/CustomPaperwork"));
 const DriverCustomPaperwork = lazy(() => import("./Driverdashboard/CustomPaperwork/DriverCustomPaperwork"));
 const ListCoversheet = lazy(() => import("./admindashboard/listCoversheet/ListCoversheet"));
@@ -229,11 +234,6 @@ const MaintenanceSchedules = lazy(() => import("./admindashboard/maintenance/Mai
 
 function App() {
 
-  const [, setCurrentPageUrl] = useState("");
-  let location = useLocation();
-  useEffect(() => {
-    setCurrentPageUrl(location.pathname);
-  }, [location]);
 
   return (
     <>
@@ -286,6 +286,7 @@ function App() {
         {/* Agent */}
         <Route element={<ProtectedRoute allowedRoles={['agent']} redirectTo="/agents-login" />}>
         <Route path="/agentdashboard" element={<div className="skin-blue sidebar-mini"><Agentheader /><AgentDashboard /></div>} />
+        <Route path="/agent/trailer-pool" element={<div className="skin-blue sidebar-mini"><Agentheader /><TrailerPool /></div>} />
         <Route path="/agentorder" element={<div className="skin-blue sidebar-mini"><Agentheader /><Orderlist /></div>} />
         <Route path="/agentupdate/:id" element={<div className="skin-blue sidebar-mini"><Agentheader /><Update /></div>} />
         <Route path="/agentincome" element={<div className="skin-blue sidebar-mini"><Agentheader /><Incomeagent /></div>} />
@@ -304,7 +305,12 @@ function App() {
 
 
         <Route path="/admin" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Dashboard /><Footeradmin /></div>} />
+        <Route path="/dashboard" element={<Navigate to="/admin" replace/>}/>
+        <Route path="/workspace/dashboard" element={<Navigate to="/admin" replace/>}/>
         <Route path="/isovia-admin" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><IsoviaAdministration /><Footeradmin /></div>} />
+        <Route path="/workspace/driver-leave" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><DriverLeave staff /><Footeradmin /></div>} />
+        <Route path="/workspace/trailer-pool" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><TrailerPool /><Footeradmin /></div>} />
+        <Route path="/work-items" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><WorkItemCenter /><Footeradmin /></div>} />
         <Route path="/planning/orders" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Planner kind="orders" /><Footeradmin /></div>} />
         <Route path="/planning/trips" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Planner kind="trips" /><Footeradmin /></div>} />
         <Route path="/workspace/email/*" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><CommunicationsWorkspace /><Footeradmin /></div>} />
@@ -459,7 +465,8 @@ function App() {
         <Route path="/ifta/report" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><IftaFinalReport /><Footeradmin /></div>} />
         <Route path="/borderconnect/acetripform" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><AceTripForm /><Footeradmin /></div>} />
         <Route path="/borderconnect/acitripform" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><AciTripForm /><Footeradmin /></div>} />
-        <Route path="/customs/review" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><CustomsManifestReview /><Footeradmin /></div>} />
+        <Route path="/customs/review" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><CustomsReviewWorkspace /><Footeradmin /></div>} />
+        <Route path="/customs/submissions" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><SubmissionSheet /><Footeradmin /></div>} />
         <Route path="/custompage" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><CustomPaperwork /><Footeradmin /></div>} />
         <Route path="/listcoversheet" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><ListCoversheet /><Footeradmin /></div>} />
         <Route path="/revenuerxpenseslist" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><RevenueExpensesList /><Footeradmin /></div>} />
@@ -485,6 +492,7 @@ function App() {
 
         {/* driver */}
         <Route element={<ProtectedRoute allowedRoles={['driver']} redirectTo="/driver-login" />}>
+        <Route path="/driver/time-off" element={<div className="skin-blue sidebar-mini"><Driverheader /><DriverLeave /></div>} />
         <Route path="/driverdashboard" element={<div className="skin-blue sidebar-mini"><Driverheader /><DriverDashboard /></div>} />
         <Route path="/driverincome" element={<div className="skin-blue sidebar-mini"><Driverheader /><Income /></div>} />
         <Route path="/drivertrip" element={<div className="skin-blue sidebar-mini"><Driverheader /><TripDriverlist /></div>} />

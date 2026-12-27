@@ -129,6 +129,7 @@ export default function Assigntrip() {
     drivers: "",
     co_driver_id: "",
     city_driver_id: "",
+    schedule_timezone: "",
     carriers: "",
     rate: "",
     cur: "CAD",
@@ -169,6 +170,7 @@ export default function Assigntrip() {
         drivers: current.driver_id || "",
         co_driver_id: current.co_driver_id || "",
         city_driver_id: current.city_driver_id || "",
+        schedule_timezone: "",
         carriers: current.carriers || "",
         rate: current.rate ?? payload.product_data.rate ?? "",
         cur: current.cur || payload.product_data.currency || "CAD",
@@ -517,6 +519,13 @@ export default function Assigntrip() {
 
             <Card style={{ padding: "20px" }}>
               <form onSubmit={handleSubmit}>
+                <label>Appointment time zone for leave checks
+                  <select name="schedule_timezone" className="form-control" value={formData.schedule_timezone} onChange={handleFieldChange}>
+                    <option value="">Use saved facility time zones</option>
+                    {['UTC','America/Toronto','America/Vancouver','America/Edmonton','America/Winnipeg','America/Halifax','America/St_Johns','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix'].map(zone=><option key={zone}>{zone}</option>)}
+                  </select>
+                  <small>Review this when pickup or delivery has no saved time zone. Unverified overlap with approved time off blocks assignment.</small>
+                </label>
                 <div style={{ display: "grid", gap: "16px" }}>
                   <DeadheadSummary {...deadheadRecord} />
                   <DeadheadOptions value={deadheadOptions} onChange={setDeadheadOptions} />

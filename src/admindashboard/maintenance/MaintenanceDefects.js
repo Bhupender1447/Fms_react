@@ -3,6 +3,7 @@ import axios from "axios";
 import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
 import { MaintenanceSubNav, formatAssetLabel } from "./MaintenanceNav";
+import RecordInsights from '../../design-system/RecordInsights';
 
 export default function MaintenanceDefects() {
   const [defects, setDefects] = useState([]);
@@ -10,6 +11,7 @@ export default function MaintenanceDefects() {
   const [trucks, setTrucks] = useState([]);
   const [trailers, setTrailers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError,setLoadError]=useState('');
 
   const [defForm, setDefForm] = useState({
     asset_type: "TRUCK",
@@ -35,11 +37,13 @@ export default function MaintenanceDefects() {
 
   const loadAll = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const [dRes, iRes] = await Promise.all([
         axios.get(`${BASE_URL}api/maintenance/defects`, { withCredentials: true }),
         axios.get(`${BASE_URL}api/maintenance/inspections`, { withCredentials: true }),
       ]);
+      if(!dRes.data?.status||!Array.isArray(dRes.data.defects)||!iRes.data?.status||!Array.isArray(iRes.data.inspections))throw new Error('Defect and inspection responses could not be verified.');
       if (dRes.data?.status) {
         setDefects(dRes.data.defects || []);
         setTrucks(dRes.data.trucks || []);
@@ -49,6 +53,7 @@ export default function MaintenanceDefects() {
         setInspections(iRes.data.inspections || []);
       }
     } catch (err) {
+      setDefects([]);setInspections([]);setLoadError(err.response?.data?.message||err.message||'Defects and inspections unavailable.');
       toast.error(err.response?.data?.message || "Could not load defects & inspections.");
     } finally {
       setLoading(false);
@@ -119,6 +124,9 @@ export default function MaintenanceDefects() {
       </section>
 
       <MaintenanceSubNav />
+      {loadError&&<p role="alert">{loadError}</p>}
+      <RecordInsights title="Defect charts" rows={defects} loading={loading} unavailable={!!loadError} secondaryLabel="Recorded severity" getSecondary={row=>row.severity} scope="Loaded defect records. Severity and recorded status are source observations, not an independent vehicle-safety determination."/>
+      <RecordInsights title="Inspection record charts" rows={inspections} loading={loading} unavailable={!!loadError} categoryLabel="Recorded result" getCategory={row=>row.result} secondaryLabel="Inspection type" getSecondary={row=>row.inspection_type} getDate={row=>row.expiry_date} dateLabel="Recorded inspection expiry dates" scope="Loaded inspection records only. Recorded results and expiry dates require authorized evidence review."/>
 
       <div className="row">
         {/* Log Defect */}

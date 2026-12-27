@@ -2,7 +2,7 @@
 // Matching localhost/127.0.0.1 also keeps cookie sessions on the same site.
 export function resolveApiUrl(configuredUrl, environment, hostname, pathname = '') {
   const localHosts = ['localhost', '127.0.0.1'];
-  const local = environment === 'development' && localHosts.includes(hostname);
+  const local = localHosts.includes(hostname);
   const stagingFallback = typeof pathname === 'string' && pathname.startsWith('/newisoviatest')
     ? 'https://isovia.ca/newisoviatest/fms_api/'
     : 'https://isovia.ca/fms_api/';

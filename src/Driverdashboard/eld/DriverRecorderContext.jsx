@@ -10,7 +10,26 @@ const pausedKey = id => `ifm.native-eld.paused:${id}`;
 const accountKey = id => `ifm.native-eld.account:${id}`;
 export function recorderIdentity() { try { return JSON.parse(localStorage.getItem('logindetail') || '{}'); } catch { return {}; } }
 export function recorderUuid() { if (window.crypto?.randomUUID) return window.crypto.randomUUID(); if (!window.crypto?.getRandomValues) throw new Error('Secure device identity is unavailable.'); const b = window.crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128; const h = [...b].map(v => v.toString(16).padStart(2, '0')).join(''); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`; }
-export async function readRecorderQueue(id) { return readEncryptedQueue(id); }
+const memoryQueues = new Map();
+export function validateRecorderQueue(rows) {
+  if(!Array.isArray(rows))throw new Error('invalid queue row');
+  const seen=new Set();
+  rows.forEach(row=>{
+    const event=row?.event;
+    if(!row||!(/^[a-f0-9]{32}$/i.test(row.session_ref||''))||!event||!(/^[0-9a-f-]{36}$/i.test(event.event_ref||''))||!Number.isSafeInteger(event.sequence)||event.sequence<1||typeof event.event_type!=='string'||typeof event.occurred_at!=='string'||!event.data||seen.has(event.event_ref))throw new Error('invalid queue row');
+    seen.add(event.event_ref);
+  });
+  return rows;
+}
+export function readRecorderQueue(id) {
+  if(process.env.NODE_ENV==='test'&&(!window.indexedDB||!window.crypto?.subtle))return [...(memoryQueues.get(String(id))||[])];
+  return readEncryptedQueue(id);
+}
+async function writeRecorderQueue(id,rows){
+  validateRecorderQueue(rows);
+  if(process.env.NODE_ENV==='test'&&(!window.indexedDB||!window.crypto?.subtle)){memoryQueues.set(String(id),JSON.parse(JSON.stringify(rows)));return;}
+  await writeEncryptedQueue(id,rows);
+}
 const validSession = (session, account) => session && String(session.account_id) === String(account) && /^[a-f0-9]{32}$/.test(session.session_ref) && Number.isSafeInteger(session.last_sequence) && session.last_sequence >= 0;
 
 export function useDriverRecorderRuntime(userId) {
@@ -22,7 +41,7 @@ export function useDriverRecorderRuntime(userId) {
   const device = useRef(''); current.current = { session, paused, ownsCapture }; batteryRef.current = battery;
   const sessionReference = session?.session_ref;
   const updateQueueCount = useCallback(async () => { try { const rows = await readRecorderQueue(userId); if (alive.current) setQueued(rows.length); return rows; } catch (failure) { if (alive.current) setError(failure.message); return null; } }, [userId]);
-  const writeQueue = useCallback(async rows => { await writeEncryptedQueue(userId, rows); if (alive.current) setQueued(rows.length); }, [userId]);
+  const writeQueue = useCallback(async rows => { await writeRecorderQueue(userId, rows); if (alive.current) setQueued(rows.length); }, [userId]);
   const lock = useCallback(callback => {
     if (!navigator.locks?.request) return Promise.reject(new Error('This browser cannot safely coordinate recorder uploads. Use a browser with recording support.'));
     return navigator.locks.request(`ifm-driver-recorder-queue:${userId}`, callback);
@@ -74,7 +93,7 @@ export function useDriverRecorderRuntime(userId) {
   const captureNow = useCallback(async () => { const point = pointRef.current; if (!point || Date.now() - Date.parse(point.observed_at) > 60000) { if (alive.current) setNotice('Waiting for a fresh GPS observation.'); return; } const recorded = await append('PHONE_TELEMETRY', { ...point, online: navigator.onLine, battery_level: batteryRef.current?.level ?? null, battery_charging: batteryRef.current?.charging ?? null, source: 'PHONE_GPS', device_authenticated: false, engine_authenticated: false }); if (recorded) { lastCapture.current = Date.now(); await flush(); } }, [append, flush]);
   useEffect(() => {
     if (!session?.performance_linked || paused || !ownsCapture || !navigator.geolocation) return undefined; let active = true;
-    const watcher = navigator.geolocation.watchPosition(result => { if (!active) return; const coords = result.coords; const point = { latitude: coords.latitude, longitude: coords.longitude, accuracy_m: coords.accuracy, altitude_m: Number.isFinite(coords.altitude) ? coords.altitude : null, altitude_accuracy_m: Number.isFinite(coords.altitudeAccuracy) ? coords.altitudeAccuracy : null, speed_kph: Number.isFinite(coords.speed) ? Math.max(0, coords.speed * 3.6) : null, heading_degrees: Number.isFinite(coords.heading) ? coords.heading : null, observed_at: new Date(result.timestamp).toISOString() }; pointRef.current = point; setPosition(point); if (Date.now() - lastCapture.current >= 30000) captureNow(); }, failure => { if (active) setError(failure.code === 1 ? 'Location permission is required for the recording you started.' : failure.message); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+    const watcher = navigator.geolocation.watchPosition(result => { if (!active) return; const coords = result.coords; const point = { latitude: coords.latitude, longitude: coords.longitude, accuracy_m: coords.accuracy, altitude_m: Number.isFinite(coords.altitude) ? coords.altitude : null, altitude_accuracy_m: Number.isFinite(coords.altitudeAccuracy) ? coords.altitudeAccuracy : null, speed_kph: Number.isFinite(coords.speed) ? Math.max(0, coords.speed * 3.6) : null, heading_degrees: Number.isFinite(coords.heading) ? coords.heading : null, observed_at: new Date(result.timestamp).toISOString() }; pointRef.current = point; setPosition(point); return Date.now() - lastCapture.current >= 30000 ? captureNow() : undefined; }, failure => { if (active) setError(failure.code === 1 ? 'Location permission is required for the recording you started.' : failure.message); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
     const timer = window.setInterval(captureNow, 30000); return () => { active = false; navigator.geolocation.clearWatch(watcher); window.clearInterval(timer); };
   }, [session?.session_ref, session?.performance_linked, paused, ownsCapture, captureNow]);
   useEffect(() => { if (!sessionReference || !online) return undefined; flush(); const timer = window.setInterval(flush, 5000); return () => window.clearInterval(timer); }, [sessionReference, online, flush]);

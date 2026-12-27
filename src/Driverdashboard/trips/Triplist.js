@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { dispatchError, dispatchRequest } from '../../admindashboard/drivers/dispatchApi';
+import RecordInsights from '../../design-system/RecordInsights';
 import './trip-workflow.css';
 
 const views = [ ['all','All'], ['pending','Pending dispatch'], ['accepted','Accepted trips'], ['progress','In progress'], ['completed','Completed'], ['rejected','Rejected'] ];
@@ -57,6 +58,7 @@ export default function TripDriverlist({ embedded = false }) {
     <header className="workflow-top"><div><p>Connected to your company's dispatch</p><h1>{embedded?'Your dispatch board':'Assigned trips'}</h1><p>Acceptance confirms the assignment. Pre-trip preparation and driving status are separate steps.</p></div><button className="driver-button driver-button-light" disabled={busy} onClick={()=>setRevision(value=>value+1)}>Refresh Trips</button></header>
     {error&&<div className="workflow-alert is-error" role="alert">{error}</div>}{notice&&<div className="workflow-alert" role="status">{notice}</div>}
     <nav className="workflow-tabs" aria-label="Trip workflow stages">{views.map(([key,label])=><button key={key} aria-pressed={view===key} onClick={()=>setView(key)}>{label}<strong>{key==='all'?assignments.length:assignments.filter(assignment=>category(assignment)===key).length}</strong></button>)}</nav>
+    <details open><summary>My trip charts & scheduling activity</summary><RecordInsights title="My assigned trip analytics" rows={visible} getCategory={row=>category(row)} secondaryLabel="Recorded dispatch status" getSecondary={row=>row.dispatch_status} getDate={row=>row.trip.pickup_date} dateLabel="My scheduled pickups by date" loading={loading} unavailable={!!error} scope="Loaded assignments for the signed-in driver and selected stage. This is not company-wide performance."/></details>
     {loading?<p role="status">Loading assigned trips…</p>:!visible.length?<div className="workflow-card"><h2>No trips in this stage</h2><p>New dispatches and company updates appear here automatically. Refresh to check again.</p></div>:visible.map(assignment=>{
       const trip=assignment.trip;
       const open=selected===String(assignment.assignment_id);

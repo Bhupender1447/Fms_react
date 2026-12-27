@@ -1,0 +1,155 @@
+{
+  "input_name": "JavaScript/TypeScript dependency updates",
+  "analysis_method": "npm-check-updates",
+  "status": "success",
+  "result": {
+    "finding": "23 dependency update(s) available",
+    "confidence": "high",
+    "evidence": [
+      "C:\\xampp\\htdocs\\Fms_react\\.github\\modernize\\.memory\\runs\\20261226190141\\javascript\\js-assessment-report.md"
+    ],
+    "values": [
+      {
+        "category": "Updates",
+        "package": "bootstrap",
+        "current": "^5.3.3",
+        "latest": "^5.3.9"
+      },
+      {
+        "category": "Updates",
+        "package": "jspdf-autotable",
+        "current": "^5.0.2",
+        "latest": "^5.0.9"
+      },
+      {
+        "category": "Updates",
+        "package": "axios",
+        "current": "^1.6.8",
+        "latest": "^1.23.0"
+      },
+      {
+        "category": "Updates",
+        "package": "chart.js",
+        "current": "^4.4.9",
+        "latest": "^4.6.4"
+      },
+      {
+        "category": "Updates",
+        "package": "react-helmet-async",
+        "current": "^3.0.0",
+        "latest": "^3.2.0"
+      },
+      {
+        "category": "Updates",
+        "package": "react-icons",
+        "current": "^5.5.0",
+        "latest": "^5.7.0"
+      },
+      {
+        "category": "Updates",
+        "package": "react-paginate",
+        "current": "^8.2.0",
+        "latest": "^8.3.0"
+      },
+      {
+        "category": "Updates",
+        "package": "react-toastify",
+        "current": "^11.0.5",
+        "latest": "^11.2.0"
+      },
+      {
+        "category": "Updates",
+        "package": "@testing-library/jest-dom",
+        "current": "^5.17.0",
+        "latest": "^8.0.0"
+      },
+      {
+        "category": "Updates",
+        "package": "@testing-library/react",
+        "current": "^13.4.0",
+        "latest": "^16.3.3"
+      },
+      {
+        "category": "Updates",
+        "package": "@testing-library/user-event",
+        "current": "^13.5.0",
+        "latest": "^14.6.15"
+      },
+      {
+        "category": "Updates",
+        "package": "datatables.net",
+        "current": "^2.0.6",
+        "latest": "^3.1.8"
+      },
+      {
+        "category": "Updates",
+        "package": "datatables.net-bs4",
+        "current": "^2.0.6",
+        "latest": "^3.1.8"
+      },
+      {
+        "category": "Updates",
+        "package": "jquery",
+        "current": "^3.7.1",
+        "latest": "^4.1.0"
+      },
+      {
+        "category": "Updates",
+        "package": "jspdf",
+        "current": "^3.0.0",
+        "latest": "^4.2.1"
+      },
+      {
+        "category": "Updates",
+        "package": "react",
+        "current": "^18.2.0",
+        "latest": "^19.3.1"
+      },
+      {
+        "category": "Updates",
+        "package": "react-chartjs-2",
+        "current": "^5.3.0",
+        "latest": "^6.0.2"
+      },
+      {
+        "category": "Updates",
+        "package": "react-datepicker",
+        "current": "^7.3.0",
+        "latest": "^9.1.0"
+      },
+      {
+        "category": "Updates",
+        "package": "react-dom",
+        "current": "^18.2.0",
+        "latest": "^19.3.1"
+      },
+      {
+        "category": "Updates",
+        "package": "react-leaflet",
+        "current": "^4.2.1",
+        "latest": "^5.0.0"
+      },
+      {
+        "category": "Updates",
+        "package": "react-router-dom",
+        "current": "^6.22.3",
+        "latest": "^7.18.8"
+      },
+      {
+        "category": "Updates",
+        "package": "recharts",
+        "current": "^2.13.0",
+        "latest": "^3.11.3"
+      },
+      {
+        "category": "Updates",
+        "package": "web-vitals",
+        "current": "^2.1.4",
+        "latest": "^6.2.3"
+      }
+    ]
+  },
+  "execution_time_seconds": 0,
+  "timestamp": "2026-12-26T19:02:01.440Z",
+  "run_id": "20261226190141"
+}

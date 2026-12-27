@@ -299,7 +299,7 @@ describe("Interconnected IFTA Suite (Mileage, Fuel, Final Report)", () => {
       expect(screen.getByText(/Upload Fuel Statement/i)).toBeInTheDocument();
     });
 
-    const input = document.querySelector('input[type="file"][accept*=".pdf"]');
+    const input = screen.getByLabelText('Upload Fuel Statement (PDF / CSV)');
     const file = new File(["pdf"], "invoice_536715.pdf", { type: "application/pdf" });
     fireEvent.change(input, { target: { files: [file] } });
 

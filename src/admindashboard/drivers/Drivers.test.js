@@ -124,10 +124,10 @@ describe("Drivers Command Center Add Driver & Status workflow", () => {
     expect(axios.post).not.toHaveBeenCalled();
 
     // Fill fields and submit
-    fireEvent.change(document.getElementById("dcc-add-fname"), { target: { value: "Harpreet" } });
-    fireEvent.change(document.getElementById("dcc-add-lname"), { target: { value: "Gill" } });
-    fireEvent.change(document.getElementById("dcc-add-phone"), { target: { value: "416-555-0199" } });
-    fireEvent.change(document.getElementById("dcc-add-email"), { target: { value: "harpreet@isovia.ca" } });
+    fireEvent.change(screen.getByLabelText('First name *'), { target: { value: "Harpreet" } });
+    fireEvent.change(screen.getByLabelText('Last name *'), { target: { value: "Gill" } });
+    fireEvent.change(screen.getByLabelText('Phone *'), { target: { value: "416-555-0199" } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: "harpreet@isovia.ca" } });
     fireEvent.click(screen.getByRole("button", { name: /Save Driver/i }));
 
     await waitFor(() => {

@@ -1,0 +1,7 @@
+version: 1
+captured_at: "2026-12-26T19:01:41.628Z"
+language: "javascript"
+selected_groups:
+  - "cloud-readiness"
+analysis_coverage: "issue-only"
+coverage_source: "default"

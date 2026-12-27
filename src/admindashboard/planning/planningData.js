@@ -22,14 +22,38 @@ export function spanInRange(event, from, to) {
 }
 export const errorMessage = error => error.response?.status===401 ? 'Your session has ended. Please sign in again.' : error.response?.data?.message || error.message || 'Could not load planning records.';
 
+// Sidebar, page and chart strip mount together. Share only their pending
+// context request; never cache authorization responses across navigations.
+const pendingContexts = new Map();
+function subscribeContext() {
+  const identity = localStorage.getItem('logindetail') || '';
+  let entry = pendingContexts.get(identity);
+  if (!entry) {
+    const controller = new AbortController();
+    entry = { controller, subscribers: 0 };
+    entry.promise = axios.get(`${BASE_URL}api/planner/context`, { withCredentials: true, signal: controller.signal, timeout: 15000 })
+      .finally(() => { if (pendingContexts.get(identity) === entry) pendingContexts.delete(identity); });
+    pendingContexts.set(identity, entry);
+  }
+  entry.subscribers += 1;
+  return { promise: entry.promise, release: () => {
+    entry.subscribers -= 1;
+    if (!entry.subscribers) {
+      if (pendingContexts.get(identity) === entry) pendingContexts.delete(identity);
+      entry.controller.abort();
+    }
+  } };
+}
+
 export function usePlanningContext() {
   const [accounts,setAccounts]=useState([]),[selected,setSelected]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
   useEffect(()=>{const controller=new AbortController();
-    axios.get(`${BASE_URL}api/planner/context`,{withCredentials:true,signal:controller.signal}).then(({data})=>{
+    const subscription = subscribeContext();
+    subscription.promise.then(({data})=>{
       if(controller.signal.aborted)return;if(data?.status!==true || !Array.isArray(data.accounts))throw new Error('Invalid workspace response');
       setAccounts(data.accounts.map(account=>({...account,viewer_id:data.viewer_id})));if(data.accounts.length===1)setSelected(String(data.accounts[0].account_id));
     }).catch(e=>{if(!controller.signal.aborted)setError(errorMessage(e));}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
-    return()=>controller.abort();
+    return()=>{controller.abort();subscription.release();};
   },[]);
   return {accounts,account:accounts.find(a=>String(a.account_id)===selected),setSelected,error,loading};
 }

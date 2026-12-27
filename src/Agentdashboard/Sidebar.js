@@ -103,6 +103,7 @@ const Sidebar = () => {
           </li>
           <li><Link className="dropdown-item" to="/agentgetOrderincome"><i className="fa fa-user" /> <span>Order Income</span></Link></li>
           <li><Link className="dropdown-item" to="/agentordertripIncome"><i className="fa fa-user" /> <span>Order Trip Income</span></Link></li>
+          <li><Link className="dropdown-item" to="/agent/trailer-pool"><i className="fa fa-cubes" /> <span>Trailer Pool</span></Link></li>
           <li><Link className="dropdown-item" to="/agentexpense"><i className="fa fa-user" /> <span>Expense</span></Link></li>
           <li><Link className="dropdown-item" to="/gettripIncome"><i className="fa fa-user" /> <span>Trip Income</span></Link></li>
           <li className="nav-item" id="dashboardMainMenu">

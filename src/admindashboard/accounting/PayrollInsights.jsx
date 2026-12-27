@@ -1,6 +1,7 @@
 /* global BigInt */
 import React from 'react';
 import './payroll-insights.css';
+import MetricChart from '../../design-system/DataCharts';
 
 export const payrollMinor = value => {
   const text=String(value ?? '');
@@ -32,6 +33,7 @@ export default function PayrollInsights({rows,previewCount,duplicateCount,runs})
   return <section className="payroll-insights" aria-label="Payroll analysis">
     <div className="payroll-insights-heading"><div><span>PAYROLL COMMAND CENTER</span><h3>Review • reconcile • finalize</h3><p>Trip-based gross driver pay, additions and deductions. Tax withholding and statutory payroll calculations are not included.</p></div><div><strong>{rows.length}</strong> selected of {previewCount} preview trips<br/>{duplicateCount} already recorded</div></div>
     <div className="payroll-insights-grid">{groups.map(g=><article key={g.currency}><h4>{g.currency} selected payroll</h4><strong className="payroll-insights-total">{g.currency} {payrollAmount(g.net)}</strong><dl>{[['Base earnings',g.base],['Additions',g.add],['Deductions',g.ded]].map(([label,amount])=><React.Fragment key={label}><dt>{label}</dt><dd>{payrollAmount(amount)}</dd></React.Fragment>)}</dl><p>{g.drivers.size} drivers · {g.trips} trips · {g.miles.toFixed(1)} recorded miles</p><div className="payroll-composition" role="img" aria-label={`${g.currency} earnings ${payrollAmount(g.base)}, additions ${payrollAmount(g.add)}, deductions ${payrollAmount(g.ded)}`}><span style={{flex:Number(g.base)||1}}/><span style={{flex:Number(g.add)}}/></div><small>Teal: base earnings · amber: additions. Deductions are listed separately.</small></article>)}</div>
+    {groups.map(g=><MetricChart key={g.currency} title={`${g.currency} payroll comparison`} unit={g.currency} scope="Selected validated preview trips only. Deductions are shown separately from earnings; this is not tax or statutory payroll advice." rows={[['Base earnings',g.base],['Additions',g.add],['Deductions',g.ded],['Net payable',g.net]].map(([label,value])=>({label,value:value<=9007199254740991n?Number(value)/100:null}))}/>)}
     {!groups.length&&<p>Select drivers and preview trips to build a payroll review. No amounts are estimated from speed data.</p>}
     {groups.length>1&&<p role="alert">Multiple currencies selected. Finalize CAD and USD as separate payroll runs.</p>}
     {warnings.length>0&&<div role="alert"><strong>{warnings.length} review items</strong><ul>{warnings.slice(0,10).map((warning,i)=><li key={i}>{warning}</li>)}</ul></div>}
