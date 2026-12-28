@@ -1,0 +1,25 @@
+import React, { useState } from 'react';
+import './data-charts.css';
+
+export const chartPalette = ['#6557bc','#167c91','#ca8244','#ad507a','#46947a','#7f94aa'];
+export function dailyCounts(rows, getDate) {
+  const groups=new Map();let missing=0;
+  rows.forEach(row=>{const raw=getDate(row);const key=typeof raw==='string'?raw.slice(0,10):'';const date=new Date(`${key}T00:00:00Z`);if(!/^\d{4}-\d{2}-\d{2}$/.test(key)||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==key){missing++;return;}groups.set(key,(groups.get(key)||0)+1);});
+  return {points:[...groups].sort(([a],[b])=>a.localeCompare(b)).map(([label,value])=>({label,value})),missing};
+}
+export function DonutChart({groups,title='Category distribution'}) {
+  const total=groups.reduce((sum,g)=>sum+g.value,0),shown=groups.length>6?[...groups.slice(0,5),{label:'Other categories',value:groups.slice(5).reduce((s,g)=>s+g.value,0)}]:groups;
+  let offset=0;
+  return <div className="data-donut"><svg viewBox="0 0 160 160" role="img" aria-label={`${title}: ${total?shown.map(g=>`${g.label}: ${g.value}`).join('; '):'No loaded records'}`}><circle cx="80" cy="80" r="56" fill="none" stroke="#e9eef5" strokeWidth="22"/>{shown.map((group,i)=>{const share=total?group.value/total*100:0;const start=offset;offset+=share;return <circle key={group.label} cx="80" cy="80" r="56" fill="none" stroke={chartPalette[i]} strokeWidth="22" pathLength="100" strokeDasharray={`${share} ${100-share}`} strokeDashoffset={-start} transform="rotate(-90 80 80)"/>;})}<text x="80" y="78" textAnchor="middle" className="data-donut-count">{total.toLocaleString()}</text><text x="80" y="98" textAnchor="middle" className="data-donut-label">loaded records</text></svg><ul>{shown.map((group,i)=><li key={group.label}><i style={{background:chartPalette[i]}}/><span>{group.label}</span><strong>{group.value} · {total?(group.value/total*100).toFixed(1):'0'}%</strong></li>)}</ul></div>;
+}
+export function ActivityChart({rows,getDate,title='Recorded activity by date',scope}) {
+  const [table,setTable]=useState(false);const {points,missing}=dailyCounts(rows,getDate);
+  const max=Math.max(1,...points.map(p=>p.value));const first=points.length?Date.parse(points[0].label):0,last=points.length?Date.parse(points[points.length-1].label):first;
+  const coords=points.map(p=>({x:42+(Date.parse(p.label)-first)/Math.max(86400000,last-first)*700,y:172-p.value/max*130,...p}));
+  return <article className="data-activity"><header><div><h3>{title}</h3><p>{scope}</p></div><button type="button" onClick={()=>setTable(v=>!v)}>{table?'Show graph':'View date counts'}</button></header>{!points.length?<p>No valid recorded dates in these loaded records.</p>:table?<table><caption>{title}</caption><thead><tr><th>Date</th><th>Records</th></tr></thead><tbody>{points.map(p=><tr key={p.label}><td>{p.label}</td><td>{p.value}</td></tr>)}</tbody></table>:<><svg viewBox="0 0 800 215" role="img" aria-label={`${title}. ${points.length} recorded dates; use View date counts for exact values.`}>{[0,.5,1].map(level=><g key={level}><line x1="42" x2="750" y1={172-level*130} y2={172-level*130} stroke="#e3eaf3"/><text x="30" y={176-level*130} textAnchor="end">{(max*level).toLocaleString(undefined,{maximumFractionDigits:1})}</text></g>)}{coords.map(p=><g key={p.label}><title>{p.label}: {p.value} records</title><line x1={p.x} x2={p.x} y1="172" y2={p.y} stroke="#6557bc" strokeWidth={points.length>100?2:7}/><circle cx={p.x} cy={p.y} r="3" fill="#167c91"/></g>)}<text x="42" y="202">{points[0].label}</text><text x="750" y="202" textAnchor="end">{points[points.length-1].label}</text></svg><p>Dates without loaded records are not plotted. No continuous activity or whole-company trend is inferred.</p></>}<small>{rows.length-missing} valid dates · {missing} missing or invalid dates excluded.</small></article>;
+}
+export default function MetricChart({title,rows,unit,scope}) {
+  const [table,setTable]=useState(false);const known=v=>typeof v==='number'&&Number.isFinite(v);const max=Math.max(1,...rows.filter(r=>known(r.value)).map(r=>Math.abs(r.value)));
+  const format=v=>known(v)?v.toLocaleString(undefined,{maximumFractionDigits:2}):'Unavailable';
+  return <section className="data-metric" aria-label={title}><header><div><h3>{title}</h3><p>{scope}</p></div><button type="button" onClick={()=>setTable(v=>!v)}>{table?'Show chart':'View data'}</button></header>{table?<table><caption>{title} · {unit}</caption><thead><tr><th>Measure</th><th>{unit}</th></tr></thead><tbody>{rows.map(row=><tr key={row.label}><th>{row.label}</th><td>{format(row.value)}</td></tr>)}</tbody></table>:<div role="img" aria-label={rows.map(row=>`${row.label}: ${format(row.value)} ${unit}`).join('; ')}>{rows.map((row,i)=><div className="data-metric-row" key={row.label}><span>{row.label}</span><div><i style={{width:known(row.value)?`${Math.abs(row.value)/max*100}%`:'0%',background:known(row.value)&&row.value<0?'#b94765':chartPalette[i%6]}}/></div><strong>{format(row.value)} {unit}</strong></div>)}</div>}<small>Each bar compares an independent measure. These amounts are not added together.</small></section>;
+}

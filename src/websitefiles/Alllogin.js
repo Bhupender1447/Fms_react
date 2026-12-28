@@ -7,9 +7,14 @@ const Alllogin = () => {
   // Bubble effect on mouse move
   useEffect(() => {
     const section = sectionRef.current;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const timers = new Set();
+    let lastBubble = -Infinity;
 
     const handleMouseMove = (e) => {
-      if (e.target.closest(".login-card")) return;
+      const now = performance.now();
+      if (document.hidden || e.target.closest(".login-card") || now - lastBubble < 80 || timers.size >= 12) return;
+      lastBubble = now;
 
       const bubblelogin = document.createElement("div");
       bubblelogin.classList.add("bubblelogin");
@@ -17,26 +22,31 @@ const Alllogin = () => {
       bubblelogin.style.top = e.clientY + "px";
       section.appendChild(bubblelogin);
 
-      setTimeout(() => {
+      const timer = setTimeout(() => {
+        timers.delete(timer);
         if (bubblelogin.parentNode === section) {
           section.removeChild(bubblelogin);
         }
       }, 800);
+      timers.add(timer);
     };
 
     if (section) {
-      section.addEventListener("mousemove", handleMouseMove);
+      section.addEventListener("mousemove", handleMouseMove, { passive: true });
     }
 
     return () => {
       if (section) {
         section.removeEventListener("mousemove", handleMouseMove);
+        section.querySelectorAll('.bubblelogin').forEach(bubble => bubble.remove());
       }
+      timers.forEach(clearTimeout);
     };
   }, []);
 
   // Create floating bubbles
   useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
     const createFloatingBubbles = () => {
       const container = document.getElementById("login-bg");
       if (!container) return;
@@ -60,6 +70,8 @@ const Alllogin = () => {
     };
 
     createFloatingBubbles();
+    const container = sectionRef.current;
+    return () => container?.querySelectorAll('.floating-bubble').forEach(bubble => bubble.remove());
   }, []);
 
 

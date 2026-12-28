@@ -3,6 +3,7 @@ import axios from "axios";
 import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
 import { MaintenanceSubNav, formatAssetLabel } from "./MaintenanceNav";
+import RecordInsights from '../../design-system/RecordInsights';
 
 export default function MaintenanceSchedules() {
   const [schedules, setSchedules] = useState([]);
@@ -10,6 +11,7 @@ export default function MaintenanceSchedules() {
   const [trailers, setTrailers] = useState([]);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
+  const [loadError,setLoadError]=useState('');
   const [sisPreview, setSisPreview] = useState(null);
 
   const [form, setForm] = useState({
@@ -28,17 +30,20 @@ export default function MaintenanceSchedules() {
 
   const loadSchedules = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const res = await axios.get(`${BASE_URL}api/maintenance/schedules`, {
         params: { status: statusFilter !== "ALL" ? statusFilter : undefined },
         withCredentials: true,
       });
+      if (!res.data?.status||!Array.isArray(res.data.schedules))throw new Error(res.data?.message||'Schedule response could not be verified.');
       if (res.data?.status) {
         setSchedules(res.data.schedules || []);
         setTrucks(res.data.trucks || []);
         setTrailers(res.data.trailers || []);
       }
     } catch (err) {
+      setSchedules([]);setLoadError(err.response?.data?.message||err.message||'Schedules unavailable.');
       toast.error(err.response?.data?.message || "Could not load maintenance schedules.");
     } finally {
       setLoading(false);
@@ -86,6 +91,8 @@ export default function MaintenanceSchedules() {
       </section>
 
       <MaintenanceSubNav />
+      {loadError&&<p role="alert">{loadError}</p>}
+      <RecordInsights title="Maintenance schedule charts" rows={schedules} loading={loading} unavailable={!!loadError} categoryLabel="Recorded schedule state" getCategory={row=>row.computed_status} secondaryLabel="Schedule category" getSecondary={row=>row.category} getDate={row=>row.next_due_date} dateLabel="Recorded next-service dates" scope="Loaded schedules under the selected status filter. Service dates may be incomplete; charts do not establish current vehicle suitability."/>
 
       {/* Create Recurring Schedule */}
       <div className="box box-primary" style={{ marginBottom: 18 }}>

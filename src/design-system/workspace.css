@@ -6,7 +6,7 @@
 .iso-workspace .iso-alert { margin-bottom: 20px; }
 .iso-workspace .box { border: 1px solid var(--iso-border); border-radius: var(--iso-radius-md); box-shadow: var(--iso-shadow); background: var(--iso-surface); }
 .iso-workspace .box-header { padding: 20px; border-bottom: 1px solid var(--iso-border); }.iso-workspace .box-body { padding: 20px; }
-.iso-workspace-filters { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 14px; align-items: end; margin-bottom: 22px; }
+.iso-workspace-filters { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 14px; align-items: flex-end; margin-bottom: 22px; }
 .iso-workspace-filters .iso-field:first-child { grid-column: span 2; }.iso-workspace-filter-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; grid-column: 1 / -1; color: var(--iso-muted); font-size: 13px; }
 .iso-workspace .table { font-size: 14px; border-color: var(--iso-border); }.iso-workspace .table th { background: var(--iso-surface-raised); color: var(--iso-text); padding: 14px; }.iso-workspace .table td { padding: 14px; vertical-align: top; border-color: var(--iso-border); }
 .iso-workspace .text-muted { color: var(--iso-muted) !important; }.iso-workspace .table tbody tr:nth-child(odd) { background: var(--iso-bg); }

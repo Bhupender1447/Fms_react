@@ -182,7 +182,7 @@ describe("Expense OCR & Fleet Maintenance Suite", () => {
         <OcrExpensesTable />
       </MemoryRouter>
     );
-    await waitFor(() => expect(screen.getByText("Truck Pro Center")).toBeInTheDocument());
+    expect(await screen.findByText("Truck Pro Center")).toBeInTheDocument();
     expect(screen.getByText("Exp #40")).toBeInTheDocument();
     expect(screen.getByText("Maint #15")).toBeInTheDocument();
     expect(screen.getByText("AP #7")).toBeInTheDocument();
@@ -194,7 +194,7 @@ describe("Expense OCR & Fleet Maintenance Suite", () => {
         <MaintenanceOverview />
       </MemoryRouter>
     );
-    await waitFor(() => expect(screen.getByText("PM-A Oil Service")).toBeInTheDocument());
+    expect(await screen.findByText("PM-A Oil Service")).toBeInTheDocument();
     expect(screen.getAllByText(/1243\.00/).length).toBeGreaterThan(0);
   });
 
@@ -206,7 +206,7 @@ describe("Expense OCR & Fleet Maintenance Suite", () => {
         <MaintenanceSchedules />
       </MemoryRouter>
     );
-    await waitFor(() => expect(screen.getByText("Brake Chamber Replacement")).toBeInTheDocument());
+    expect(await screen.findByText("Brake Chamber Replacement")).toBeInTheDocument();
     expect(screen.getByText("Air pressure low")).toBeInTheDocument();
     expect(screen.getAllByText("PM-A Oil Service").length).toBeGreaterThan(0);
   });

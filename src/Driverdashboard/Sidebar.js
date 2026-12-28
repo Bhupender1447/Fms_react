@@ -7,6 +7,7 @@ const groups = [
   { label: 'Workspace', items: [
     ['/driverdashboard', 'Overview', FiGrid], ['/drivertrip', 'Assigned trips', FiTruck],
     ['/driver/eld', 'ELD & HOS', FiClock], ['/driver/eld-device', 'Phone recorder', FiCpu],
+    ['/driver/time-off', 'Time off & home time', FiClock],
     ['/drivercustompaper', 'Documents', FiFileText],
     ['/livelocation', 'Location', FiMapPin],
   ] },

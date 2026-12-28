@@ -3,6 +3,7 @@ import Sidebar from './Sidebar'
 import AdminLayout from '../AdminLayout';
 import { Link } from 'react-router-dom';
 import WorkspaceTools from '../design-system/WorkspaceTools';
+import WorkspacePulse from '../design-system/WorkspacePulse';
 
 const Agentheader = () => {
   useEffect(() => {
@@ -50,11 +51,13 @@ const Agentheader = () => {
     >
       <span className="sr-only">Toggle navigation</span>
     </Link>
+  <Link to="/agentdashboard" className="ifm-dashboard-shortcut" aria-label="Open agent dashboard">Dashboard</Link>
   <WorkspaceTools role="agent" />
   </nav>
 </header>
 
 <Sidebar/>
+<WorkspacePulse role="agent"/>
 </>
   )
 }

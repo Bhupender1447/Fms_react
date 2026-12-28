@@ -3,6 +3,9 @@ import './IsoviaHologram.css';
 
 export default function IsoviaHologram({ className = '', src = '/media/isovia-hologram.webm' }) {
   const videoRef = useRef(null);
+  const containerRef = useRef(null);
+  const [visible, setVisible] = useState(() => !document.hidden);
+  const [inView, setInView] = useState(() => typeof IntersectionObserver === 'undefined');
   const [failed, setFailed] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
@@ -13,13 +16,25 @@ export default function IsoviaHologram({ className = '', src = '/media/isovia-ho
     return () => preference.removeEventListener('change', update);
   }, []);
   useEffect(() => {
-    if (reducedMotion || failed) return;
-    const playback = videoRef.current?.play();
-    playback?.catch(() => setFailed(true));
-  }, [reducedMotion, failed]);
-  return <span className={`iso-brand-hologram ${className}`} aria-hidden="true">
+    const update = () => setVisible(!document.hidden);
+    document.addEventListener('visibilitychange', update);
+    if (typeof IntersectionObserver === 'undefined') return () => document.removeEventListener('visibilitychange', update);
+    const observer = new IntersectionObserver(entries => setInView(entries.some(entry => entry.isIntersecting)));
+    observer.observe(containerRef.current);
+    return () => { observer.disconnect(); document.removeEventListener('visibilitychange', update); };
+  }, []);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || reducedMotion || failed) return undefined;
+    if (!visible || !inView) { video.pause(); return undefined; }
+    let active = true;
+    const playback = video.play();
+    playback?.catch(error => { if (active && error?.name !== 'AbortError') setFailed(true); });
+    return () => { active = false; video.pause(); };
+  }, [reducedMotion, failed, visible, inView]);
+  return <span ref={containerRef} className={`iso-brand-hologram ${className}`} aria-hidden="true">
     {reducedMotion || failed
       ? <img src="/images/logo.png" alt="" />
-      : <video ref={videoRef} src={src} autoPlay muted loop playsInline preload="auto" disablePictureInPicture onError={() => setFailed(true)} tabIndex={-1} />}
+      : <video ref={videoRef} src={src} muted loop playsInline preload="metadata" disablePictureInPicture onError={() => setFailed(true)} tabIndex={-1} />}
   </span>;
 }

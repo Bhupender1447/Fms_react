@@ -25,9 +25,9 @@ describe("tableExport & branding utilities", () => {
       exportTableToPdf({ title: "Extra Charges", filename: "extra_charges" })
     ).resolves.toBeUndefined();
 
-    expect(() =>
+    await expect(
       exportTableToExcel({ title: "Extra Charges", filename: "extra_charges" })
-    ).not.toThrow();
+    ).resolves.toBeUndefined();
   });
 
   test("renders Powered by Isovia Inc. footer and header into jsPDF output", () => {

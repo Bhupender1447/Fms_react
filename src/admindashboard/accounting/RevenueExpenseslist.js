@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { BASE_URL } from '../../config';
 import React, { useEffect, useRef, useState } from 'react';
+import FinancialReportCharts from '../../design-system/FinancialReportCharts';
 import ReactPaginate from 'react-paginate';
 
 const RevenueExpensesList = () => {
@@ -156,6 +157,7 @@ const RevenueExpensesList = () => {
               </div>
             </div>
 
+            <FinancialReportCharts title="Revenue & recorded expenses" rows={data} measures={[{key:'revenue',label:'Gross order revenue'},{key:'expenses',label:'Recorded commission and charges'}]} loading={loading} unavailable={!!error} scope="Current loaded report periods and date filters. These are order-based values, not a reconciled actual-profit statement."/>
             {/* SUMMARY TABLE */}
             <div className="box">
               <div className="box-body">

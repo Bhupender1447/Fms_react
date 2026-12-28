@@ -3,6 +3,7 @@ import axios from "axios";
 import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
 import AssignForm from "./AssignForm";
+import CustomsPageHeader from '../borderconnect/CustomsPageHeader';
 
 const DOC_TYPES = [
   "Commercial Invoice",
@@ -487,7 +488,7 @@ const CustomPaperwork = () => {
 
   return (
     <div className="content-wrapper p-3 p-md-4" style={{ minHeight: 440 }}>
-      <h3 className="mb-3">Custom Paperwork &amp; Trip Documents</h3>
+      <CustomsPageHeader title="Customs Paperwork">Upload originals, preserve OCR extraction and link customs documents to saved orders and trips.</CustomsPageHeader>
 
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3 p-3 bg-light border rounded">
         <div className="d-flex flex-wrap align-items-center gap-2">

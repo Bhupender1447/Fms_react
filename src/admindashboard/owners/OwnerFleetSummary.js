@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
+import { BASE_URL } from "../../config";
 
 const OwnerFleetSummary = () => {
   const [summary, setSummary] = useState([]);
@@ -13,7 +14,7 @@ const OwnerFleetSummary = () => {
     try {
       setLoading(true);
       const res = await axios.get(
-        "https://isovia.ca/fms_api/api/ownerFleetSummary",
+        `${BASE_URL}api/ownerFleetSummary`,
         { withCredentials: true }
       );
 

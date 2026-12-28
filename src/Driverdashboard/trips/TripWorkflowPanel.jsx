@@ -76,7 +76,8 @@ function TripWorkflowContent({ tripId, staff = false }) {
     body.request_id = requestKey(action + JSON.stringify(body));
     const routes = { inspection:'api/maps/trip/inspection', status:'api/maps/trip/status', stop:'api/maps/trip/stop' };
     try {
-      const response = await axios.post(`${BASE_URL}${routes[action] || `api/driver/workflow/${action}`}`, body, { withCredentials:true });
+      const csrf = await axios.get(`${BASE_URL}api/security/csrf-token`, { withCredentials:true });
+      const response = await axios.post(`${BASE_URL}${routes[action] || `api/driver/workflow/${action}`}`, body, { withCredentials:true, headers:{'X-IFM-CSRF':csrf.data.token} });
       if (response.data.status !== true) throw new Error(response.data.message || 'The action could not be saved.');
       setNotice(response.data.message || 'Saved.'); receipt.current = null;
       if (action === 'prepare') setEditingConfirmation(false);

@@ -39,10 +39,7 @@ const Trailerbulk = () => {
                 `${BASE_URL}trailer-bulk/upload`,
                 formData,
                 {
-                    headers: {
-                        "Content-Type": "multipart/form-data",
-                        Cookie: "ci_session=i7uiaoea50db00kpf1lh8g2uo8ridcqh",
-                    },
+                    headers: { "Content-Type": "multipart/form-data" },
                     withCredentials: true,
                 }
             );

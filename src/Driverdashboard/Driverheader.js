@@ -6,9 +6,10 @@ import AutoLiveLocationSender from './dutystatus/AutoLiveLocationSender';
 import { useSharedDriverRecorder } from './eld/DriverRecorderContext';
 import AdminLayout from '../AdminLayout';
 import './driver-portal.css';
+import DriverWorkspacePulse from './DriverWorkspacePulse';
 
 const titles = {
-  '/driverdashboard': 'Overview', '/drivertrip': 'Assigned trips', '/driverincome': 'My income',
+  '/driver/time-off': 'Time off & home time', '/driverdashboard': 'Overview', '/drivertrip': 'Assigned trips', '/driverincome': 'My income',
   '/driver/eld': 'ELD & HOS', '/driver/eld-device': 'Phone recorder', '/logs': 'Daily logbook', '/expense': 'Expenses', '/livelocation': 'Location',
   '/drivercustompaper': 'Documents', '/startduty': 'Start duty', '/stopduty': 'End duty', '/dutylist': 'Duty history',
 };
@@ -31,14 +32,14 @@ export default function Driverheader() {
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); window.removeEventListener('keydown', escape); };
   }, [closeMenu]);
 
-  return <div className="driver-shell">
+  return <div className={`driver-shell${identity.role==='driver'?' driver-has-page-charts':''}`}>
     <AdminLayout />
     <a className="driver-skip-link" href="#driver-main">Skip to content</a>
     <Sidebar open={menuOpen} onClose={closeMenu} />
     {menuOpen && <button className="driver-nav-scrim" onClick={closeMenu} aria-label="Close navigation overlay" />}
     <header className="driver-topbar">
       <div className="driver-topbar-start"><button className="driver-mobile-menu driver-icon-button" aria-expanded={menuOpen} aria-controls="driver-navigation" onClick={() => setMenuOpen(value => !value)} aria-label="Open navigation"><FiMenu /></button>
-        <div className="driver-breadcrumb"><Link to="/driverdashboard">Workspace</Link><FiChevronRight aria-hidden="true" /><span>{(pathname.startsWith('/driver/navigation/') ? 'Truck navigation' : titles[pathname]) || 'Trip workspace'}</span></div>
+        <div className="driver-breadcrumb"><Link to="/driverdashboard">Dashboard</Link><FiChevronRight aria-hidden="true" /><span>{(pathname.startsWith('/driver/navigation/') ? 'Truck navigation' : titles[pathname]) || 'Trip workspace'}</span></div>
       </div>
       <div className="driver-topbar-actions">
         <span className={`driver-device-status${online ? '' : ' is-offline'}`}>{online ? <FiWifi /> : <FiWifiOff />}<span>{online ? 'Device online' : 'Device offline'}</span></span>
@@ -47,5 +48,6 @@ export default function Driverheader() {
         <div className="driver-user"><span className="driver-avatar">{initials}</span><span className="driver-user-name">{name}<small>Driver</small></span></div>
       </div>
     </header>
+    <DriverWorkspacePulse/>
   </div>;
 }

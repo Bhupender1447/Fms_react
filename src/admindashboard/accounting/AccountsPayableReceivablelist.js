@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { BASE_URL } from '../../config';
 import React, { useEffect, useState } from 'react';
+import RecordInsights from '../../design-system/RecordInsights';
 import ReactPaginate from 'react-paginate';
 import { toast } from 'react-toastify';
 
@@ -144,6 +145,7 @@ const AccountsPayableReceivableList = () => {
       </section>
 
       <section className="content">
+        <RecordInsights title="Receivables document analytics" rows={filteredArInvoices} unavailable={!!arError} loading={loading} secondaryLabel="Document currencies · counts" getSecondary={row=>row.currency} getDate={row=>row.invoice_date} dateLabel="Receivable invoices by date" scope="Filtered invoices loaded in the receivables register. These charts show document counts, not combined currency balances."/>
         <div className="row">
           <div className="col-md-12 col-xs-12">
 

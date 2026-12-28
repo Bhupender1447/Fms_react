@@ -58,7 +58,7 @@ const DriverCustomPaperwork = () => {
   // Fetch list
   const fetchPaperworks = async () => {
     try {
-      const res = await fetch(`${BASE_URL}api/listCustompapers`);
+      const res = await fetch(`${BASE_URL}api/listCustompapers`, { credentials: "include" });
       const data = await res.json();
       if (data.status === "success") setPaperworkList(data.data || []);
     } catch (err) {
@@ -147,7 +147,7 @@ const DriverCustomPaperwork = () => {
       : `${BASE_URL}api/addCustompaper`;
 
     try {
-      const res = await fetch(url, { method: "POST", body: fd });
+      const res = await fetch(url, { method: "POST", body: fd, credentials: "include" });
       const data = await res.json();
       if (data.status === "success") {
         alert(data.message);
@@ -168,6 +168,7 @@ const DriverCustomPaperwork = () => {
       const res = await fetch(`${BASE_URL}api/deleteCustompaper`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ id }),
       });
       const data = await res.json();

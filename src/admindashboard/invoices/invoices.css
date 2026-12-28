@@ -55,7 +55,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .ifm-invoices *, .ifm-invoices *::before, .ifm-invoices *::after { animation: none !important; transition: none !important; } }
 .billing-workflow h2 { color: var(--iso-primary); font-size: 20px; }
-.billing-action-form { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; padding: 22px 0; border-top: 1px solid var(--iso-border,#e5dbe0); margin-top: 18px; align-items: end; }
+.billing-action-form { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; padding: 22px 0; border-top: 1px solid var(--iso-border,#e5dbe0); margin-top: 18px; align-items: flex-end; }
 .billing-action-form h3,.billing-action-form h4,.billing-action-form p,.billing-action-form .iso-alert { grid-column: 1 / -1; margin: 0; }
 .billing-action-form h3,.billing-manage h3 { font-size: 17px; }
 .billing-action-form p { color: var(--iso-muted); line-height: 1.6; }

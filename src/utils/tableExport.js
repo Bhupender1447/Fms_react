@@ -1,6 +1,3 @@
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
-import * as XLSX from "xlsx";
 import { toast } from "react-toastify";
 import {
   ensurePdfBrandAssets,
@@ -75,8 +72,14 @@ export async function exportTableToPdf({
     toast.warning(`No ${title} records available to export.`);
     return;
   }
+  const [pdfModule, tableModule] = await Promise.all([
+    import(/* webpackChunkName: "report-pdf" */ "jspdf"),
+    import(/* webpackChunkName: "report-pdf" */ "jspdf-autotable"),
+  ]);
+  const JsPDF = pdfModule.default || pdfModule.jsPDF;
+  const autoTable = tableModule.default;
   const assets = await ensurePdfBrandAssets();
-  const doc = new jsPDF({ orientation: cols.length > 5 ? "landscape" : "portrait" });
+  const doc = new JsPDF({ orientation: cols.length > 5 ? "landscape" : "portrait" });
   renderBrandedPdfHeader(doc, assets, {
     title: `${title} (${rows.length} records)`,
     subtitle: `Generated: ${new Date().toLocaleString()}`,
@@ -96,7 +99,7 @@ export async function exportTableToPdf({
   doc.save(`${safeName}.pdf`);
 }
 
-export function exportTableToExcel({
+export async function exportTableToExcel({
   title = "Report",
   filename = "report",
   data = null,
@@ -108,6 +111,7 @@ export function exportTableToExcel({
     toast.warning(`No ${title} records available to export.`);
     return;
   }
+  const { downloadRows } = await import('./spreadsheet');
   const sheetRows = rows.map((r) => {
     const obj = {};
     r.forEach((cell, idx) => {
@@ -116,9 +120,6 @@ export function exportTableToExcel({
     });
     return obj;
   });
-  const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.json_to_sheet(sheetRows);
-  XLSX.utils.book_append_sheet(wb, ws, String(title).slice(0, 31) || "Sheet1");
   const safeName = String(filename || "report").replace(/[^a-zA-Z0-9_-]/g, "_");
-  XLSX.writeFile(wb, `${safeName}.xlsx`);
+  await downloadRows(sheetRows, title, `${safeName}.xlsx`);
 }

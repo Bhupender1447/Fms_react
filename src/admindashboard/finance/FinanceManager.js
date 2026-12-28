@@ -37,7 +37,6 @@ const FinanceManager = () => {
         headers: {
           'Content-Type': 'multipart/form-data',
           // Optional cookie header (if needed):
-          // 'Cookie': 'ci_session=your_session_id'
         },
         withCredentials: true, // if using CI session-based login
       });

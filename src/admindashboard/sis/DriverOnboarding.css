@@ -5,7 +5,7 @@
 .sis-onboarding-account p, .sis-onboarding-form-card > p, .sis-onboarding-footer { color: var(--iso-muted); font-size: 13px; line-height: 1.7; }
 .sis-onboarding-form-card, .sis-onboarding-records { padding: 22px; margin-bottom: 20px; }
 .sis-onboarding-form-card h2, .sis-onboarding-records h2 { margin: 0; font-size: 19px; }
-.sis-onboarding-form-card form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 14px; margin-top: 18px; }
+.sis-onboarding-form-card form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: flex-end; gap: 14px; margin-top: 18px; }
 .sis-onboarding-form-card form button { justify-self: start; }
 .sis-onboarding-records-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .sis-onboarding-records-controls { display: flex; align-items: flex-end; gap: 12px; }

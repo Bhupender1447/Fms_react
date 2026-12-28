@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import * as XLSX from 'xlsx';
+import { readWorkbookRows } from '../../utils/spreadsheet';
 import { normalizeRouteRows, ROUTE_FIELDS, detectRouteColumnMapping } from './routePlanningModel';
 
 const MAX_WORKBOOK_BYTES = 15 * 1024 * 1024;
@@ -34,11 +34,7 @@ export default function ExcelStopUploader({ onStopsChange }) {
 		}
 
 		try {
-			const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
-			const firstSheetName = workbook.SheetNames[0];
-			if (!firstSheetName) throw new Error('Workbook has no worksheets.');
-			const worksheet = workbook.Sheets[firstSheetName];
-			const parsedRows = XLSX.utils.sheet_to_json(worksheet, { defval: '', raw: false, blankrows: false });
+			const parsedRows = await readWorkbookRows(await file.arrayBuffer(), MAX_WORKBOOK_ROWS);
 			if (!parsedRows.length) throw new Error('The first worksheet contains no stop rows.');
 			if (parsedRows.length > MAX_WORKBOOK_ROWS) throw new Error(`Workbook has ${parsedRows.length} rows; the local parser limit is ${MAX_WORKBOOK_ROWS}.`);
 			const nextHeaders = Object.keys(parsedRows[0]);

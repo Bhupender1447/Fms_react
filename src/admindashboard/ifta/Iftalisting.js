@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { BASE_URL } from '../../config';
-import * as XLSX from 'xlsx';
+import { downloadRows } from '../../utils/spreadsheet';
 
 const Iftalisting = () => {
   const [data, setData] = useState(null);
@@ -11,19 +11,7 @@ const Iftalisting = () => {
   const [fullData, setFullData] = useState([]); // Stores complete parsed data for export
 
   // Function to export data to Excel
-  const exportToExcel = () => {
-    // Create a new workbook
-    const wb = XLSX.utils.book_new();
-
-    // Create a worksheet from the full data
-    const ws = XLSX.utils.json_to_sheet(fullData);
-
-    // Add the worksheet to the workbook
-    XLSX.utils.book_append_sheet(wb, ws, "Expenses");
-
-    // Generate the Excel file and trigger download
-    XLSX.writeFile(wb, "expenses_data.xlsx");
-  };
+  const exportToExcel = () => downloadRows(fullData, 'Expenses', 'expenses_data.xlsx');
 
   useEffect(() => {
     const fetchExpenses = async () => {

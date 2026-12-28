@@ -12,7 +12,7 @@ const Agentlist = () => {
 
   useEffect(() => {
     // Fetch agents data from the new API
-    axios.get(`${BASE_URL}api/get-agents`)
+    axios.get(`${BASE_URL}api/get-agents`, { withCredentials: true })
       .then(res => {
         if (res.data.status === 'success') {
           setData(res.data.data);
@@ -36,7 +36,7 @@ const Agentlist = () => {
         {
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
-            'Cookie': 'ci_session=06vlfcjjenfs9pp507kpsbcetr7h8va3'
+            // Browser-managed credentials are sent automatically.
           }
         }
       );

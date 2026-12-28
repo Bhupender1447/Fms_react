@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import FloatingCommunications from './communications/FloatingCommunications';
 import IsoviaHologram from '../components/IsoviaHologram';
 import WorkspaceTools from '../design-system/WorkspaceTools';
+import WorkspacePulse from '../design-system/WorkspacePulse';
 import './workspace-navigation.css';
 
 export default function Adminheader() {
@@ -39,6 +40,7 @@ export default function Adminheader() {
     </header>
     {mobileOpen&&<button className="ifm-navigation-backdrop" type="button" aria-label="Close navigation" onClick={()=>{setMobileOpen(false);toggleRef.current?.focus();}}/>}
     <Sidebar/>
+    <WorkspacePulse/>
     <span id="ifm-page-start" tabIndex="-1" className="ifm-page-start"/>
     <FloatingCommunications/>
   </>;

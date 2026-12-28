@@ -107,10 +107,10 @@ describe("IFTA Trip Reporting component", () => {
     expect(screen.getAllByText(/Cross-Border/i).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: /Adjust Split/i }));
-    fireEvent.change(document.getElementById("ifta-audit-reason"), {
+    fireEvent.change(screen.getByLabelText('Correction Reason (logged in audit trail)'), {
       target: { value: "Verified Ambassador Bridge border crossing" },
     });
-    fireEvent.submit(document.getElementById("ifta-audit-reason").closest("form"));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Audited Split' }));
 
     await waitFor(() => {
       expect(axios.post).toHaveBeenCalledWith(
@@ -153,7 +153,7 @@ describe("IFTA Trip Reporting component", () => {
       expect(screen.getByText(/Scan Fuel Receipt \(OCR\)/i)).toBeInTheDocument();
     });
 
-    const input = document.querySelector('input[type="file"]');
+    const input = screen.getByLabelText('Scan Fuel Receipt (OCR)');
     const file = new File(["receipt"], "fuel.jpg", { type: "image/jpeg" });
     fireEvent.change(input, { target: { files: [file] } });
 
