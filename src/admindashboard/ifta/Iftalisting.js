@@ -9,6 +9,7 @@ const Iftalisting = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [fullData, setFullData] = useState([]); // Stores complete parsed data for export
+  const [selectedExpense, setSelectedExpense] = useState(null);
 
   // Function to export data to Excel
   const exportToExcel = () => downloadRows(fullData, 'Expenses', 'expenses_data.xlsx');
@@ -49,6 +50,15 @@ const Iftalisting = () => {
               to_id: item?.to_id ?? '',
               amount: item?.amount ?? '',
               exp_date: item?.exp_date ?? '',
+              driver_name: [item?.driver_fname, item?.driver_lname].filter(Boolean).join(' '),
+              driver_phone: item?.driver_phone ?? '',
+              order_id: item?.order_id ?? '',
+              customer_orderno: item?.customer_orderno ?? '',
+              company: item?.company ?? '',
+              shipment_type: item?.shipment_type ?? '',
+              weight: item?.weight ?? '',
+              etc1: item?.etc1 ?? '',
+              etcParsed,
               firstLocation: Array.isArray(etcParsed?.['Location Name']) ? etcParsed['Location Name'][0] : '',
               firstCity: Array.isArray(etcParsed?.City) ? etcParsed.City[0] : '',
               firstPostDate: Array.isArray(etcParsed?.['Post Date']) ? etcParsed['Post Date'][0] : '',
@@ -180,18 +190,23 @@ const Iftalisting = () => {
                   <th scope="col">City (first)</th>
                   <th scope="col">Post Date (first)</th>
                   <th scope="col">Invoice (first)</th>
+                  <th scope="col">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="text-center text-muted">
+                    <td colSpan={10} className="text-center text-muted">
                       No records found
                     </td>
                   </tr>
                 ) : (
                   rows.map((r, idx) => (
-                    <tr key={`${r.id}-${idx}`}>
+                    <tr
+                      key={`${r.id}-${idx}`}
+                      onClick={() => setSelectedExpense(r)}
+                      style={{ cursor: 'pointer' }}
+                    >
                       <td>{r.id}</td>
                       <td>{r.from_id}</td>
                       <td>{r.to_id}</td>
@@ -201,12 +216,132 @@ const Iftalisting = () => {
                       <td>{r.firstCity}</td>
                       <td>{r.firstPostDate}</td>
                       <td>{r.firstInvoice}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-primary"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedExpense(r);
+                          }}
+                        >
+                          View
+                        </button>
+                      </td>
                     </tr>
                   ))
                 )}
               </tbody>
             </table>
           </div>
+
+          {selectedExpense && (
+            <div
+              className="modal d-block"
+              tabIndex={-1}
+              role="dialog"
+              style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)' }}
+              onClick={() => setSelectedExpense(null)}
+            >
+              <div
+                className="modal-dialog modal-lg modal-dialog-scrollable"
+                role="document"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="modal-content">
+                  <div className="modal-header">
+                    <h5 className="modal-title">
+                      Expense #{selectedExpense.id} — ${Number(selectedExpense.amount || 0).toFixed(2)}
+                    </h5>
+                    <button
+                      type="button"
+                      className="btn-close"
+                      aria-label="Close"
+                      onClick={() => setSelectedExpense(null)}
+                    />
+                  </div>
+                  <div className="modal-body">
+                    <div className="row g-3 mb-3">
+                      <div className="col-md-6">
+                        <div className="border rounded p-3 h-100 bg-light">
+                          <div className="text-muted small fw-semibold mb-1">EXPENSE & DRIVER</div>
+                          <div><strong>Expense ID:</strong> #{selectedExpense.id}</div>
+                          <div><strong>Amount:</strong> ${Number(selectedExpense.amount || 0).toFixed(2)}</div>
+                          <div><strong>Date:</strong> {selectedExpense.exp_date || '—'}</div>
+                          <div><strong>Driver:</strong> {selectedExpense.driver_name || `Driver #${selectedExpense.from_id}`}</div>
+                          {selectedExpense.driver_phone && (
+                            <div><strong>Phone:</strong> {selectedExpense.driver_phone}</div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="col-md-6">
+                        <div className="border rounded p-3 h-100 bg-light">
+                          <div className="text-muted small fw-semibold mb-1">TRIP / ORDER</div>
+                          <div><strong>Order / Trip ID:</strong> {selectedExpense.customer_orderno || selectedExpense.to_id || '—'}</div>
+                          <div><strong>Company:</strong> {selectedExpense.company || '—'}</div>
+                          <div><strong>Shipment Type:</strong> {selectedExpense.shipment_type || '—'}</div>
+                          <div><strong>Weight:</strong> {selectedExpense.weight || '—'}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {selectedExpense.etcParsed && typeof selectedExpense.etcParsed === 'object' ? (
+                      (() => {
+                        const keys = Object.keys(selectedExpense.etcParsed);
+                        const maxLen = Math.max(
+                          1,
+                          ...keys.map((k) =>
+                            Array.isArray(selectedExpense.etcParsed[k]) ? selectedExpense.etcParsed[k].length : 1
+                          )
+                        );
+                        return (
+                          <div className="table-responsive">
+                            <table className="table table-sm table-bordered align-middle mb-0">
+                              <thead className="table-light">
+                                <tr>
+                                  {keys.map((k) => (
+                                    <th key={k}>{k}</th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {Array.from({ length: maxLen }).map((_, rowIdx) => (
+                                  <tr key={rowIdx}>
+                                    {keys.map((k) => {
+                                      const val = selectedExpense.etcParsed[k];
+                                      return (
+                                        <td key={k}>
+                                          {Array.isArray(val) ? (val[rowIdx] ?? '—') : (rowIdx === 0 ? String(val ?? '—') : '')}
+                                        </td>
+                                      );
+                                    })}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        );
+                      })()
+                    ) : (
+                      <div className="alert alert-secondary mb-0">
+                        No itemized IFTA breakdown (`etc`) attached to this expense record.
+                        {selectedExpense.etc1 ? ` Notes: ${selectedExpense.etc1}` : ''}
+                      </div>
+                    )}
+                  </div>
+                  <div className="modal-footer">
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setSelectedExpense(null)}
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>

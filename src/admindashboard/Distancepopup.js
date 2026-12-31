@@ -22,8 +22,8 @@ const expenseOptions = [
 const containerStyle = {
   width: '100%',
   height: '100%',
-  minHeight: '600px',
-  borderRadius: '8px',
+  minHeight: 'clamp(18rem, 48dvh, 36rem)',
+  borderRadius: '0.5rem',
   boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
 };
 
@@ -472,10 +472,10 @@ const Distancepopup = ({ places1, places2, places3 = [], onRouteCalculated = nul
   };
 
   return (
-    <div className="container-fluid py-3">
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <h1>Distance & Expenses Calculator</h1>
-        <div className="d-flex align-items-center gap-2">
+    <div className="container-fluid px-2 px-md-3 py-3" style={{ maxWidth: '88rem', margin: '0 auto' }}>
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <h1 className="h4 m-0">Distance &amp; Expenses Calculator</h1>
+        <div className="d-flex flex-wrap align-items-center gap-2">
           <label className="fw-bold m-0">Map Provider:</label>
           <select className="form-select form-select-sm w-auto" value={provider} onChange={(e) => setProvider(e.target.value)}>
             <option value="milemaker">MileMaker (Truck)</option>
@@ -497,8 +497,8 @@ const Distancepopup = ({ places1, places2, places3 = [], onRouteCalculated = nul
         </div>
       </div>
 
-      <div className="row">
-        <div className="col-md-4">
+      <div className="row g-3">
+        <div className="col-12 col-lg-4" style={{ minWidth: 0 }}>
           <div>
             <label className="w-100 fw-bold">
               Origin:
@@ -712,8 +712,8 @@ const Distancepopup = ({ places1, places2, places3 = [], onRouteCalculated = nul
           </button>
         </div>
 
-        <div className="col-md-8">
-          <div className="bg-white p-2 rounded border" style={{ height: '100%', minHeight: '600px' }}>
+        <div className="col-12 col-lg-8" style={{ minWidth: 0 }}>
+          <div className="bg-white p-2 rounded border" style={{ height: '100%', minHeight: 'clamp(18rem, 48dvh, 36rem)' }}>
             {!GOOGLE_MAPS_API_KEY ? (
               <div className="d-flex align-items-center justify-content-center h-100 bg-light rounded text-center p-4">
                 <span>Google Maps is not configured. Add REACT_APP_GOOGLE_MAPS_API_KEY to the React environment and restart the app.</span>

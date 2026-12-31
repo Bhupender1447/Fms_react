@@ -35,6 +35,7 @@ export const sections = [
     { label: 'Trip/Order History', icon: 'history', to: '/orderhistory' },
   ] },
   { title: 'Fleet & Partners', items: [
+    { label: 'Fleet Availability', icon: 'dashboard', to: '/fleet-availability', links: [['Drivers, Trucks & Trailers', '/fleet-availability']] },
     { label: 'Driver', icon: 'user', to: '/drivers', links: [
       ['Driver Command Center', '/drivers'], ['Driver Performance', '/drivers/performance'], ['Driver Listing', '/drivers/listing'],
       ['Driver Bulk Upload', '/driverbulkupload'], ['Driver pay list', '/driverpaylist'],

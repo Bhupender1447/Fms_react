@@ -2542,7 +2542,7 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                       ))}
                     </div>
                   </div>
-                  <div className="modal-footer">
+                  <div className="modal-footer" style={{ flexShrink: 0, flexWrap: "wrap", gap: "0.5rem" }}>
                 {saveError && <Alert tone="danger" title="Trip save failed">{saveError} If a request timed out, check the list for an existing record before retrying.</Alert>}
                     <button
                       type="button"
@@ -2973,7 +2973,12 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
       {popup && (
         <div
           className="modal show"
-          style={{ display: "block" }}
+          style={{
+            display: "block",
+            overflowY: "auto",
+            overflowX: "hidden",
+            backgroundColor: "rgba(15, 23, 42, 0.55)",
+          }}
           tabIndex={-1}
           role="dialog"
           aria-labelledby="trip-save-title"
@@ -2982,13 +2987,22 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
             className="modal-dialog custom-modal"
             role="document"
             style={{
-              width: "100%", // Adjust width
-              height: "700px", // Adjust height
-              maxWidth: "100%", // Ensure responsiveness
+              width: "96%",
+              maxWidth: "90rem",
+              margin: "1.5rem auto",
+              height: "auto",
             }}
           >
-            <div className="modal-content">
-              <div className="modal-header">
+            <div
+              className="modal-content"
+              style={{
+                maxHeight: "calc(100dvh - 3rem)",
+                display: "flex",
+                flexDirection: "column",
+                overflow: "hidden",
+              }}
+            >
+              <div className="modal-header" style={{ flexShrink: 0 }}>
                 <h5 className="modal-title" id="trip-save-title">Review route and save trip</h5>
                 <button
                   type="button"
@@ -3000,7 +3014,15 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                   <span aria-hidden="true">×</span>
                 </button>
               </div>
-              <div className="modal-body">
+              <div
+                className="modal-body"
+                style={{
+                  overflowY: "auto",
+                  overflowX: "hidden",
+                  flex: "1 1 auto",
+                  minWidth: 0,
+                }}
+              >
                 <div className="well well-sm" aria-label="Trip save summary" style={{ marginBottom: 12 }}>
                   <strong>Summary before saving</strong>
                   <dl className="row" style={{ margin: "6px 0 0" }}>
@@ -3057,7 +3079,7 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                   }}
                 />
               </div>
-              <div className="modal-footer">
+              <div className="modal-footer" style={{ flexShrink: 0, flexWrap: "wrap", gap: "0.5rem" }}>
                 {saveError && <Alert tone="danger" title="Trip save failed">{saveError}</Alert>}
                 <button
                   type="button"

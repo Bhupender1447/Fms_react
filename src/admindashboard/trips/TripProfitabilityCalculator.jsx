@@ -215,8 +215,8 @@ export default function TripProfitabilityCalculator({
   const missingInputs = requiredInputs.filter(([, value]) => value === '' || value === null || value === undefined || !Number.isFinite(Number(value)) || Number(value) < 0).map(([label]) => label);
 
   return (
-    <div className="card mt-3" style={{ borderColor: "#cbd5e1" }}>
-      <div className="card-header d-flex justify-content-between align-items-center bg-light">
+    <div className="card mt-3" style={{ borderColor: "#cbd5e1", maxWidth: "88rem", margin: "0 auto", width: "100%" }}>
+      <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 bg-light">
         <div>
           <strong>ISOVIA Trip Profitability Estimator</strong>
           <span className="text-muted small ms-2">
@@ -251,8 +251,15 @@ export default function TripProfitabilityCalculator({
         {missingInputs.length === 0 && result.total_estimated_cost === null && <div className="alert alert-warning py-2 small" role="status">Check Company Cost Settings. Fuel economy and expected monthly miles must be positive, and every cost allocation needs a valid amount.</div>}
 
         {/* KPI Cards Row matching Workbook Estimated Results */}
-        <div className="row g-2 mb-3">
-          <div className="col-md-2 col-sm-4">
+        <div
+          className="mb-3"
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(11rem, 1fr))",
+            gap: "0.625rem",
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
             <div className="p-2 border rounded bg-white h-100">
               <div className="small text-muted">Estimated trip profit</div>
               <div
@@ -268,31 +275,31 @@ export default function TripProfitabilityCalculator({
               </div>
             </div>
           </div>
-          <div className="col-md-2 col-sm-4">
+          <div style={{ minWidth: 0 }}>
             <div className="p-2 border rounded bg-white h-100">
               <div className="small text-muted">Profit Margin</div>
               <div className="fw-bold fs-6">{fmtPct(result.profit_margin)}</div>
             </div>
           </div>
-          <div className="col-md-2 col-sm-4">
+          <div style={{ minWidth: 0 }}>
             <div className="p-2 border rounded bg-white h-100">
               <div className="small text-muted">Surplus after equipment payments</div>
               <div className="fw-bold fs-6">{fmtMoney(result.surplus_after_equipment_payments, curr)}</div>
             </div>
           </div>
-          <div className="col-md-2 col-sm-4">
+          <div style={{ minWidth: 0 }}>
             <div className="p-2 border rounded bg-white h-100">
               <div className="small text-muted">Break-even total revenue</div>
               <div className="fw-bold fs-6">{fmtMoney(result.break_even_total_revenue, curr)}</div>
             </div>
           </div>
-          <div className="col-md-2 col-sm-4">
+          <div style={{ minWidth: 0 }}>
             <div className="p-2 border rounded bg-white h-100">
               <div className="small text-muted">Revenue for target margin</div>
               <div className="fw-bold fs-6">{fmtMoney(result.revenue_for_target_margin, curr)}</div>
             </div>
           </div>
-          <div className="col-md-2 col-sm-4">
+          <div style={{ minWidth: 0 }}>
             <div className="p-2 border rounded bg-white h-100">
               <div className="small text-muted">Profit / cost per total mile</div>
               <div className="fw-bold small">
@@ -644,8 +651,8 @@ export default function TripProfitabilityCalculator({
         </div>
 
         {/* Full Cost Breakdown Table */}
-        <div className="table-responsive mt-3">
-          <table className="table table-sm table-bordered mb-0">
+        <div className="table-responsive mt-3" style={{ overflowX: "auto", WebkitOverflowScrolling: "touch", maxWidth: "100%" }}>
+          <table className="table table-sm table-bordered mb-0" style={{ minWidth: "36rem" }}>
             <tbody>
               <tr>
                 <td>Total Trip Revenue</td>

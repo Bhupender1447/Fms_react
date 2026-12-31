@@ -43,6 +43,7 @@ const Ownerbulk = lazy(() => import("./admindashboard/owners/Ownerbulk"));
 const Drivers = lazy(() => import("./admindashboard/drivers/Drivers"));
 const Createdrivers = lazy(() => import("./admindashboard/drivers/Create"));
 const Fleets = lazy(() => import("./admindashboard/fleets/Fleets"));
+const FleetAvailability = lazy(() => import("./admindashboard/fleets/FleetAvailability"));
 const Createfleets = lazy(() => import("./admindashboard/fleets/Create"));
 const Employees = lazy(() => import("./admindashboard/employees/Employees"));
 const Createemployees = lazy(() => import("./admindashboard/employees/Create"));
@@ -392,6 +393,7 @@ function App() {
         <Route path="/drivers/notifications" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><NotificationConfig /><Footeradmin /></div>} />
 
         <Route path="/fleets" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Fleets /><Footeradmin /></div>} />
+        <Route path="/fleet-availability" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><FleetAvailability /><Footeradmin /></div>} />
         <Route path="/fleets/create" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Createfleets /><Footeradmin /></div>} />
         <Route path="/fleets/update/:id" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Updatefleets /><Footeradmin /></div>} />
         <Route path="/employees" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Employees /><Footeradmin /></div>} />
