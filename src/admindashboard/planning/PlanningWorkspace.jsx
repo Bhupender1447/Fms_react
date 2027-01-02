@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { usePlanningContext } from './planningData';
-import './planning.css';
+import '../../design-system/workspace-chart-styles';
 
 export function PlanningWorkspace({children,title,subtitle,className=''}) {
   const context=usePlanningContext();

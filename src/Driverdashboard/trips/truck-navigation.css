@@ -30,3 +30,4 @@
 .truck-active-route .truck-current-maneuver { margin:12px 0 16px; }
 .truck-navigation .workflow-alert .driver-button { margin-left:12px; }
 @media(max-width:600px){.truck-status-rail{gap:8px 12px;font-size:11px}.truck-route-settings>summary,.truck-directions>summary{padding:15px 18px}.truck-navigation .workflow-alert .driver-button{margin:10px 0 0;display:block}.truck-active-route{padding:15px}.truck-current-maneuver{padding:16px}}
+.workflow-alert.is-success { border-color: #2c7a4b; background: #edf8f1; color: #1f5c39; }

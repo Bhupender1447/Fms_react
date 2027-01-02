@@ -5,6 +5,7 @@ import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
 import { MaintenanceSubNav, formatAssetLabel } from "./MaintenanceNav";
 import RecordInsights from '../../design-system/RecordInsights';
+import { postMaintenance } from "./maintenanceApi";
 
 export default function MaintenanceOverview() {
   const [data, setData] = useState(null);
@@ -61,7 +62,7 @@ export default function MaintenanceOverview() {
   const handleOdometerUpdate = async (e) => {
     e.preventDefault();
     try {
-      const res = await axios.post(`${BASE_URL}api/maintenance/sis/telemetry`, odoForm, { withCredentials: true });
+      const res = await postMaintenance("sis/telemetry", odoForm);
       const r0 = res.data?.results?.[0];
       if (r0?.ok) {
         if (r0.skip_reason) {
@@ -80,6 +81,7 @@ export default function MaintenanceOverview() {
   };
 
   const kpis = data?.kpis || {};
+  const forecastCosts = (kpis.forecast_90_day_costs || []).map(row => `${row.currency} ${Number(row.amount || 0).toFixed(2)}`).join(" · ") || "Unavailable";
 
   return (
     <div className="content-wrapper iso-workspace" style={{ padding: 20 }}>
@@ -122,8 +124,22 @@ export default function MaintenanceOverview() {
           </strong>
         </article>
         <article className="iso-card">
+          <span>Assets Needing Maintenance Action</span>
+          <strong style={{ color: (kpis.assets_action_required || 0) > 0 ? "#dc2626" : "#15803d" }}>
+            {kpis.assets_action_required || 0}
+          </strong>
+        </article>
+        <article className="iso-card">
           <span>Fleet Units Monitored</span>
           <strong>{kpis.trucks_count || 0} Trucks · {kpis.trailers_count || 0} Trailers</strong>
+        </article>
+        <article className="iso-card">
+          <span>90-Day Maintenance Cost Exposure</span>
+          <strong>{forecastCosts}</strong>
+        </article>
+        <article className="iso-card">
+          <span>High-Risk Maintenance Forecasts</span>
+          <strong style={{ color: (kpis.forecast_high_risk_assets || 0) > 0 ? "#dc2626" : "#15803d" }}>{kpis.forecast_high_risk_assets || 0}</strong>
         </article>
       </section>
 
@@ -207,12 +223,14 @@ export default function MaintenanceOverview() {
                 <th>Tires</th>
                 <th>Total Spend</th>
                 <th>Alerts</th>
+                <th>Readiness</th>
+                <th>90-Day Forecast</th>
                 <th>History</th>
               </tr>
             </thead>
             <tbody>
               {vehicles.length === 0 ? (
-                <tr><td colSpan="10" align="center">No matching trucks or trailers found.</td></tr>
+                <tr><td colSpan="12" align="center">No matching trucks or trailers found.</td></tr>
               ) : (
                 vehicles.map((v) => (
                   <tr key={`${v.asset_type}-${v.asset_id}`}>
@@ -235,6 +253,27 @@ export default function MaintenanceOverview() {
                       {v.overdue_schedules > 0 && <span className="label label-danger">{v.overdue_schedules} Overdue</span>}{" "}
                       {v.open_defects > 0 && <span className="label label-warning">{v.open_defects} Defect(s)</span>}
                       {v.overdue_schedules === 0 && v.open_defects === 0 && <span className="label label-success">OK</span>}
+                    </td>
+                    <td>
+                      <span className={`label ${v.readiness_status === "ACTION_REQUIRED" ? "label-danger" : v.readiness_status === "REVIEW_REQUIRED" ? "label-warning" : "label-success"}`}>
+                        {(v.readiness_status || "NO_RECORDED_BLOCKER").replaceAll("_", " ")}
+                      </span>
+                      {v.readiness_blockers?.slice(0, 2).map((blocker) => (
+                        <div key={blocker} className="text-muted" style={{ fontSize: 11, marginTop: 3 }}>{blocker}</div>
+                      ))}
+                    </td>
+                    <td>
+                      <span className={`label ${v.forecast?.risk_level === "HIGH" ? "label-danger" : v.forecast?.risk_level === "MODERATE" ? "label-warning" : "label-success"}`}>
+                        {v.forecast?.risk_level || "UNASSESSED"}
+                      </span>
+                      <div className="text-muted" style={{ fontSize: 11, marginTop: 3 }}>
+                        {v.forecast?.due_schedule_count || 0} due in {v.forecast?.horizon_days || 90}d · {v.forecast?.confidence || "LOW"} confidence
+                      </div>
+                      {(v.forecast?.forecast_costs || []).map(cost => (
+                        <div key={cost.currency} style={{ fontSize: 12 }}><strong>{cost.currency} ${Number(cost.amount).toFixed(2)}</strong></div>
+                      ))}
+                      <div className="text-muted" style={{ fontSize: 10 }}>{v.forecast?.basis}</div>
+                      <div className="text-muted" style={{ fontSize: 10 }}>{v.forecast?.limitations}</div>
                     </td>
                     <td>
                       <Link

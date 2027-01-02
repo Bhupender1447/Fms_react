@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from "react";
+import { useCustomsAccount } from '../borderconnect/useCustomsWorkspace';
+import { Select, Alert } from '../../design-system/components';
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import axios from "axios";
 import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
@@ -100,12 +102,17 @@ const PaperThumb = ({ doc, onPreview }) => {
   );
 };
 
-const CustomPaperwork = () => {
+const CustomPaperwork = ({ accountId }) => {
+  const api = useMemo(() => ({
+    get: (url, config = {}) => axios.get(url, { ...config, withCredentials: true, params: { ...config.params, account_id: accountId } }),
+    post: async (url, body, config = {}) => {
+      const { data } = await axios.get(`${BASE_URL}api/security/csrf-token`, { withCredentials: true });
+      if (!data?.token) throw new Error("A valid request token is required. Reload and try again.");
+      return axios.post(url, body, { ...config, withCredentials: true, params: { ...config.params, account_id: accountId }, headers: { ...config.headers, "X-IFM-CSRF": data.token } });
+    }
+  }), [accountId]);
   const todayStr = new Date().toISOString().slice(0, 10);
-  const defaultUserId =
-    (typeof window !== "undefined" &&
-      (localStorage.getItem("user_id") || localStorage.getItem("id"))) ||
-    "1";
+  const defaultUserId = "";
 
   const [paperworkList, setPaperworkList] = useState([]);
   const [formData, setFormData] = useState({
@@ -140,9 +147,9 @@ const CustomPaperwork = () => {
   const [ocrEditForm, setOcrEditForm] = useState({ type: "", order_id: "", trip_id: "", review_status: "VERIFIED", review_note: "", extracted_text: "" });
   const [savingOcrEdit, setSavingOcrEdit] = useState(false);
 
-  const fetchDrivers = async () => {
+  const fetchDrivers = useCallback(async () => {
     try {
-      const res = await axios.get(`${BASE_URL}api/fetchdriversProductData`, {
+      const res = await api.get(`${BASE_URL}api/fetchdriversProductData`, {
         withCredentials: true,
       });
       if (Array.isArray(res.data)) {
@@ -151,22 +158,22 @@ const CustomPaperwork = () => {
     } catch (err) {
       console.error("Error fetching drivers:", err);
     }
-  };
+  }, [api]);
 
-  const fetchTrips = async () => {
+  const fetchTrips = useCallback(async () => {
     try {
-      const res = await axios.get(`${BASE_URL}api/tipsfetchProductData/1`, {
+      const res = await api.get(`${BASE_URL}api/customs/sources`, {
         withCredentials: true,
       });
-      setTrips(Array.isArray(res.data) ? res.data : []);
+      setTrips(Array.isArray(res.data?.trips) ? res.data.trips : []);
     } catch (err) {
       console.error("Error fetching trips:", err);
     }
-  };
+  }, [api]);
 
-  const fetchPaperworks = async () => {
+  const fetchPaperworks = useCallback(async () => {
     try {
-      const res = await axios.get(`${BASE_URL}api/listCustompapers`, {
+      const res = await api.get(`${BASE_URL}api/listCustompapers`, {
         withCredentials: true,
       });
       const data = res.data;
@@ -177,11 +184,11 @@ const CustomPaperwork = () => {
     } catch (err) {
       console.error("Error fetching paperwork:", err);
     }
-  };
+  }, [api]);
 
-  const fetchBrokers = async () => {
+  const fetchBrokers = useCallback(async () => {
     try {
-      const res = await axios.get(`${BASE_URL}api/listBrokers`, {
+      const res = await api.get(`${BASE_URL}api/listBrokers`, {
         withCredentials: true,
       });
       const data = res.data;
@@ -191,14 +198,14 @@ const CustomPaperwork = () => {
     } catch (err) {
       console.error("Error fetching brokers:", err);
     }
-  };
+  }, [api]);
 
   useEffect(() => {
     fetchDrivers();
     fetchPaperworks();
     fetchTrips();
     fetchBrokers();
-  }, []);
+  }, [fetchDrivers, fetchPaperworks, fetchTrips, fetchBrokers]);
 
   const onClose = () => {
     setShowAssignModal(false);
@@ -244,7 +251,7 @@ const CustomPaperwork = () => {
         "prompt",
         'Extract customs/trip paperwork details into JSON with exact keys: {"document_type":"e.g. Commercial Invoice, Bill of Lading, Packing List, Certificate of Origin, Customs Invoice (B3 / CI1), POD, BOL","trip_id":"Trip ID like PTV_... or ISV_...","load_number":"Load number","order_number":"Order reference","broker_name":"Customs broker company name","driver_name":"Driver full name","upload_date":"YYYY-MM-DD","pars_paps_number":"PARS or PAPS or transaction number","port_of_entry":"Port of entry"}. Return ONLY JSON.'
       );
-      const res = await axios.post(
+      const res = await api.post(
         `${BASE_URL}OCRController/simple_openai_process`,
         fd,
         { withCredentials: true }
@@ -348,8 +355,9 @@ const CustomPaperwork = () => {
           return;
         }
       }
-      const res = await axios.post(`${BASE_URL}api/custompaper/save-ocr`, {
+      const res = await api.post(`${BASE_URL}api/custompaper/save-ocr`, {
         id: ocrEditDoc.id,
+        expected_revision: ocrEditDoc.review_revision || 0,
         type: ocrEditForm.type,
         order_id: ocrEditForm.order_id || null,
         trip_id: ocrEditForm.trip_id || null,
@@ -358,7 +366,7 @@ const CustomPaperwork = () => {
         review_status: ocrEditForm.review_status,
         review_note: ocrEditForm.review_note,
       }, { withCredentials: true });
-      if (res.data?.status) {
+      if (res.data?.status === "success" || res.data?.status === true) {
         toast.success("OCR extraction & document review saved.");
         setOcrEditDoc(null);
         await fetchPaperworks();
@@ -407,7 +415,7 @@ const CustomPaperwork = () => {
     }
 
     try {
-      const res = await axios.post(
+      const res = await api.post(
         isUpdate ? `${BASE_URL}api/updateCustompaper` : `${BASE_URL}api/addCustompaper`,
         fd,
         { withCredentials: true }
@@ -848,7 +856,7 @@ const CustomPaperwork = () => {
       )}
 
       {showAssignModal && (
-        <AssignForm onClose={onClose} selectedTripId={selectedTripId} selectedDoc={selectedDoc} />
+        <AssignForm accountId={accountId} onClose={onClose} selectedTripId={selectedTripId} selectedDoc={selectedDoc} />
       )}
 
       {ocrEditDoc && (
@@ -896,10 +904,11 @@ const CustomPaperwork = () => {
                     />
                   </div>
                   <div>
-                    <label className="form-label small">Review Note</label>
+                    <label htmlFor="customs-document-review-note" className="form-label small">Review Note (10–500 characters)</label>
                     <input
                       type="text"
                       className="form-control form-control-sm"
+                      id="customs-document-review-note" minLength={10} maxLength={500} required
                       value={ocrEditForm.review_note}
                       onChange={(e) => setOcrEditForm((p) => ({ ...p, review_note: e.target.value }))}
                     />
@@ -920,4 +929,14 @@ const CustomPaperwork = () => {
   );
 };
 
-export default CustomPaperwork;
+export default function CustomsPaperworkWorkspace() {
+  const context = useCustomsAccount();
+  return <>
+    <div className="content-wrapper customs-workspace" style={{ paddingBottom: 0 }}>
+      <Select label="Company account" value={context.account} onChange={event => context.setAccount(event.target.value)}><option value="">Choose a company</option>{context.accounts.map(row => <option key={row.account_id} value={row.account_id}>{row.account_name}</option>)}</Select>
+      {context.error && <Alert tone="danger" title="Paperwork unavailable">{context.error}</Alert>}
+      {!context.account && <><CustomsPageHeader title="Customs Paperwork" /><p>Choose an authorized company to view and upload its documents.</p></>}
+    </div>
+    {context.account && <CustomPaperwork key={context.account} accountId={context.account} />}
+  </>;
+}

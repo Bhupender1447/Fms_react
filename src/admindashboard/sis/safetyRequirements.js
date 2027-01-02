@@ -62,6 +62,118 @@ export const SAFETY_AREAS = [
   },
 ];
 
+export const SAFETY_GUIDES = [
+  {
+    id: 'driver',
+    title: 'Driver operating guide',
+    audience: 'Drivers',
+    summary: 'Use this guide while safely parked. Complete required checks in the official operational system and escalate unsafe conditions.',
+    steps: [
+      { title: 'Confirm the assignment', detail: 'Verify company, truck, trailer and trip reference before accepting or beginning work. Stop if the assignment does not match.' },
+      { title: 'Inspect and report defects', detail: 'Complete the required pre-trip process. Report safety-critical defects and do not operate equipment until the authorized person has resolved or released the hold.' },
+      { title: 'Use the certified ELD provider', detail: 'Review duty status, remaining time, certifications, corrections and roadside transfer in the official provider. Driver App evidence does not replace it.' },
+      { title: 'Protect fitness to drive', detail: 'If ill, fatigued, impaired or unable to operate safely, stop in a safe location and notify the authorized carrier contact. Do not rely on a remaining-hours display as proof of fitness.' },
+      { title: 'Escalate incidents and changing conditions', detail: 'Report crashes, violations, cargo concerns, severe weather, route restrictions and unexpected equipment problems through the company process.' },
+    ],
+    blockers: ['Assignment, driver, vehicle or trip identity does not match', 'Unresolved critical or out-of-service defect', 'Required ELD evidence or official provider is unavailable', 'Driver reports fatigue, illness or unsafe conditions'],
+    boundary: 'Guidance is informational. Drivers follow the certified ELD, carrier procedures, applicable law and direct safety instructions from authorized personnel.',
+  },
+  {
+    id: 'dispatcher',
+    title: 'Dispatcher operating guide',
+    audience: 'Dispatchers',
+    summary: 'Coordinate the assignment, expose missing evidence, and keep safety holds visible without making unverified legal clearances.',
+    steps: [
+      { title: 'Verify assignment scope', detail: 'Confirm the authorized company, driver, login, truck, trailer and trip. Resolve ambiguous or cross-company records before assignment.' },
+      { title: 'Review recorded safety holds', detail: 'Check leave, mandatory rest, qualification expiry, critical defects, trailer holds and schedule completeness. A block must be resolved by the authorized reviewer.' },
+      { title: 'Keep HOS independently verified', detail: 'Open the provider-backed HOS/ELD workspace. Do not infer legal availability from trip estimates, phone GPS, remaining-time screenshots or a previous assignment.' },
+      { title: 'Confirm route and cargo context', detail: 'Use verified truck routing, dimensions, weight, restrictions, cargo securement requirements, weather and stopping constraints. Replan rather than treating ETA as clearance.' },
+      { title: 'Use the safety case register', detail: 'Create or update a company safety case for qualification, expiry, accident, violation, audit, corrective action, training or inspection follow-up. Keep sensitive records out of general notes.' },
+    ],
+    blockers: ['Missing authorized account or driver/vehicle identity', 'Recorded leave, rest, qualification or equipment block', 'Incomplete schedule, stop, route or cargo evidence', 'No current provider mapping or provider retrieval'],
+    boundary: 'Dispatch coordination does not replace carrier compliance review, driver judgment, official ELD actions or qualified legal interpretation.',
+  },
+  {
+    id: 'carrier',
+    title: 'Carrier compliance guide',
+    audience: 'Carrier administrators',
+    summary: 'Maintain the evidence, access, policies and review cadence that allow staff and drivers to operate from a controlled source of truth.',
+    steps: [
+      { title: 'Set company authority and policy', detail: 'Review memberships, capabilities, company settings, home terminal timezone, jurisdiction scope, operating cycle and documented policy references.' },
+      { title: 'Maintain verified provider connections', detail: 'Store provider credentials only in protected server configuration. Verify provider access and live driver-directory mappings; reverify after access, identity or credential changes.' },
+      { title: 'Control qualification and vehicle evidence', detail: 'Maintain driver qualification and medical access separately, current equipment inspections, defect disposition, maintenance evidence and expiry monitoring.' },
+      { title: 'Run corrective-action workflows', detail: 'Use assigned safety cases with due dates, resolution reasons and immutable history for audits, accidents, violations, training, CVOR/CSA review and corrective action.' },
+      { title: 'Review readiness before relying on results', detail: 'Confirm source freshness, complete history, applicable jurisdiction, rule version, exceptions, human review and retention. Unknown evidence remains blocked—not compliant.' },
+    ],
+    blockers: ['Missing or expired policy and provider review', 'Driver/provider identity cannot be verified', 'Restricted records are exposed to an unauthorized audience', 'No accountable owner or evidence of corrective-action closure'],
+    boundary: 'SIS supports evidence and workflow control. It does not provide legal advice, certify a carrier program, or replace regulator/provider-required systems.',
+  },
+];
+
+export const REGULATORY_GUIDES = [
+  {
+    id: 'dot-fmcsa',
+    authority: 'U.S. DOT / FMCSA',
+    scope: 'U.S. federal interstate property-carrying operations',
+    summary: 'Use the following control sequence for a DOT/FMCSA interstate operation after a qualified carrier reviewer confirms applicability.',
+    checkpoints: [
+      { area: 'Applicability', action: 'Confirm interstate operation, vehicle/driver classification, cargo, exceptions and whether any state or specialized rule applies.' },
+      { area: 'Driver qualification', action: 'Verify the current qualification, license, endorsements, restrictions and medical evidence through the carrier’s restricted qualification process.' },
+      { area: 'HOS and ELD', action: 'Review complete all-carrier duty history, HOS clocks, logs, driver certification, corrections and roadside transfer in the certified ELD provider.' },
+      { area: 'Vehicle condition', action: 'Confirm required inspections, defect review, out-of-service disposition, repair certification and current maintenance/annual inspection evidence.' },
+      { area: 'Cargo and operation', action: 'Review securement, weight, dimensions, hazmat status, route restrictions, weather and any operation-specific requirements.' },
+      { area: 'Incidents and records', action: 'Open a safety case for an accident, violation, audit finding or corrective action. Preserve source records, access control, due dates and review history.' },
+    ],
+    blockers: ['Applicability or an exception is unresolved', 'Provider duty history is incomplete or stale', 'A critical/out-of-service defect remains open', 'Required qualification evidence is missing, expired or unreviewed', 'A carrier policy requires a human review that is not recorded'],
+    sources: [
+      { title: 'FMCSA regulations overview', url: 'https://www.fmcsa.dot.gov/regulations' },
+      { title: '49 CFR 395 — Hours of Service', url: 'https://www.ecfr.gov/current/title-49/subtitle-B/chapter-III/subchapter-B/part-395' },
+      { title: '49 CFR 396 — Inspection, Repair and Maintenance', url: 'https://www.ecfr.gov/current/title-49/subtitle-B/chapter-III/subchapter-B/part-396' },
+      { title: 'FMCSA ELD information', url: 'https://eld.fmcsa.dot.gov/' },
+    ],
+  },
+  {
+    id: 'ontario-mto',
+    authority: 'Ontario MTO',
+    scope: 'Ontario commercial vehicle operations; applicability requires qualified provincial/federal review',
+    summary: 'Use this Ontario MTO-oriented control sequence to organize provincial and federal requirements without assuming one set of rules applies to every carrier.',
+    checkpoints: [
+      { area: 'Operating authority and applicability', action: 'Confirm whether Ontario provincial or Canadian federal HOS and operating requirements apply, including cross-border or interprovincial aspects.' },
+      { area: 'Driver and carrier records', action: 'Review licence/class, carrier obligations, qualification evidence, CVOR/CSA-related findings and the carrier’s controlled access to sensitive records.' },
+      { area: 'HOS and ELD', action: 'Use the certified provider for duty records, cycles, certification, corrections and roadside/inspection workflows. Recheck the reviewed jurisdiction and home-terminal policy.' },
+      { area: 'Vehicle and inspection', action: 'Complete required inspections and report defects. Keep repair, inspection, maintenance and out-of-service disposition evidence attached to the authorized workflow.' },
+      { area: 'Load, road and weather', action: 'Verify cargo securement, dimensions, permits, road restrictions, weather and safe operating conditions before dispatch or movement.' },
+      { area: 'CVOR/CSA corrective action', action: 'Track accidents, inspections, violations, audit findings and training through owned safety cases with due dates, responsibility and immutable closure history.' },
+    ],
+    blockers: ['Federal/provincial jurisdiction is unresolved', 'CVOR/CSA review or corrective action is incomplete', 'Certified ELD duty/cycle evidence is unavailable', 'Vehicle, inspection or defect evidence is incomplete', 'Required permit, qualification or operating authorization is missing'],
+    sources: [
+      { title: 'Ontario Commercial Vehicle Operators’ Registration (CVOR)', url: 'https://www.ontario.ca/page/commercial-vehicle-operators-registration-cvor' },
+      { title: 'Ontario commercial vehicle permits and operating requirements', url: 'https://www.ontario.ca/page/commercial-vehicle-permits-and-programs' },
+      { title: 'Ontario Hours of Service Regulation 555/06', url: 'https://www.ontario.ca/laws/regulation/060555' },
+      { title: 'Canada Commercial Vehicle Drivers Hours of Service Regulations', url: 'https://laws-lois.justice.gc.ca/eng/regulations/SOR-2005-313/FullText.html' },
+    ],
+  },
+  {
+    id: 'cross-border',
+    authority: 'Cross-border / DOT + MTO',
+    scope: 'Operations crossing U.S.–Canada jurisdictions',
+    summary: 'Treat each transition as a controlled compliance review. Do not reset clocks, infer rule selection, or use one jurisdiction’s guidance as proof for the other.',
+    checkpoints: [
+      { area: 'Both sides of the route', action: 'Identify federal, provincial/state and specialized requirements for the origin, destination, borders and every operating segment.' },
+      { area: 'Driver and vehicle documents', action: 'Review licence/endorsement, medical/qualification, registration, permits, inspection and carrier authority for the planned operation.' },
+      { area: 'Duty history continuity', action: 'Use the certified provider for continuous all-carrier HOS history; a border crossing does not reset driving, on-duty, cycle or rest records.' },
+      { area: 'Cargo and border requirements', action: 'Separate transportation safety checks from customs, customs-bond, immigration and other border-process evidence.' },
+      { area: 'Escalation', action: 'Stop dispatch when jurisdiction, permit, duty, driver, vehicle or cargo evidence conflicts or remains incomplete.' },
+    ],
+    blockers: ['Rule transition is unresolved', 'A required permit or border-operating document is missing', 'Duty history has a gap, identity mismatch or stale retrieval', 'A U.S. requirement was substituted for a Canadian requirement or vice versa'],
+    sources: [
+      { title: 'FMCSA cross-border program resources', url: 'https://www.fmcsa.dot.gov/international-programs' },
+      { title: 'Ontario commercial vehicles', url: 'https://www.ontario.ca/page/commercial-vehicles' },
+      { title: 'Canada Commercial Vehicle Drivers Hours of Service Regulations', url: 'https://laws-lois.justice.gc.ca/eng/regulations/SOR-2005-313/FullText.html' },
+    ],
+  },
+];
+
 export const COMPLIANCE_COVERAGE = [
   {
     id: 'us-federal-interstate-property',

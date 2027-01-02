@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Badge, Card } from "../design-system/components";
+import OcrRoutingContacts from './OcrRoutingContacts';
 import "./OcrDocumentIntake.css";
 
 function displayValue(value) {
@@ -124,6 +125,9 @@ export default function OcrExtractionReview({
   onReviewAndSave,
   isSaving = false,
   headingRef,
+  normalized,
+  rawText = '',
+  warnings = [],
 }) {
   const [sourceUrl, setSourceUrl] = useState("");
 
@@ -175,6 +179,10 @@ export default function OcrExtractionReview({
           {sourceUrl && <> · <a href={sourceUrl} target="_blank" rel="noreferrer">Open original document</a></>}
         </p>
       )}
+
+      {warnings.map((warning, index) => <p className="ocr-review__notice" role="alert" key={index}>{warning}</p>)}
+      {normalized && <OcrRoutingContacts normalized={normalized} />}
+      {rawText && <details className="ocr-review__card"><summary>Complete OCR text from every scanned page</summary><pre style={{ whiteSpace: 'pre-wrap', maxHeight: 400, overflow: 'auto' }}>{rawText}</pre></details>}
 
       {companySection && (
         <Card as="article" className="ocr-review__card">

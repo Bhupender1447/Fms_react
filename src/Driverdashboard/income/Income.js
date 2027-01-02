@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import DatePicker from 'react-datepicker';
@@ -14,7 +15,21 @@ const Income = () => {
   const logindetail = JSON.parse(localStorage.getItem('logindetail'));
   const driverId = logindetail?.id;
 
-  const fetchIncomeByDriver = async (driverId) => {
+  
+
+  const handleFilter = () => {
+    if (startDate && endDate) {
+      const filtered = incomes.filter(row => {
+        const rowDate = new Date(row.date);
+        return rowDate >= startDate && rowDate <= endDate;
+      });
+      setFilteredData(filtered);
+    } else {
+      setFilteredData(incomes);
+    }
+  };
+
+  const fetchIncomeByDriver = useCallback(async (driverId) => {
     const data = new FormData();
     data.append('driver_id', driverId);
 
@@ -44,25 +59,12 @@ const Income = () => {
     } catch (error) {
       console.error('Fetch Income Error:', error);
     }
-  };
-
-  const handleFilter = () => {
-    if (startDate && endDate) {
-      const filtered = incomes.filter(row => {
-        const rowDate = new Date(row.date);
-        return rowDate >= startDate && rowDate <= endDate;
-      });
-      setFilteredData(filtered);
-    } else {
-      setFilteredData(incomes);
-    }
-  };
-
+  }, [baseURL]);
   useEffect(() => {
     if (driverId) {
       fetchIncomeByDriver(driverId);
     }
-  }, [driverId]);
+  }, [fetchIncomeByDriver, driverId]);
 
   const totalIncome = filteredData.reduce((sum, row) => sum + (row.income || 0), 0);
 

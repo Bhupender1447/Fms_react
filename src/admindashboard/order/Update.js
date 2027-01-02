@@ -8,7 +8,7 @@ import '../../design-system/forms.css';
 
 const Update = () => {
   const [data, setdata] = useState([])
-  const [error, seterror] = useState([])
+  const [, seterror] = useState([])
   const { id } = useParams()
   let userdata = JSON.parse(localStorage.getItem('logindetail'));
 
@@ -283,7 +283,7 @@ const Update = () => {
     }
   };
 
-  const [ocrRaw, setOcrRaw] = useState(null);
+  const [, setOcrRaw] = useState(null);
   const [ocrFile, setOcrFile] = useState(null);
   const [isOcrLoading, setIsOcrLoading] = useState(false);
 
@@ -537,7 +537,7 @@ const Update = () => {
           <small>Orders</small>
         </h1>
         <ol className="breadcrumb">
-          <li><a href="#"><i className="fa fa-dashboard"></i> Home</a></li>
+          <li><a href="/"><i className="fa fa-dashboard"></i> Home</a></li>
           <li className="active">Orders</li>
         </ol>
       </section>

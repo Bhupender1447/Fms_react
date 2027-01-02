@@ -365,6 +365,8 @@ export const mapOcrResponseToTripState = ({
     phone: cleanText(normalized?.broker?.phone ?? gptData.broker_phone),
     email: cleanText(normalized?.broker?.email ?? gptData.broker_email),
     mcNumber: cleanText(normalized?.broker?.mc_number ?? gptData.broker_mc_number),
+    usdotNumber: cleanText(normalized?.broker?.usdot_number ?? gptData.broker_usdot_number),
+    emails: Array.isArray(normalized?.broker?.emails) ? normalized.broker.emails : [],
     needsVerification: Boolean(normalized?.broker?.needs_verification) || !brokerName,
   };
 
@@ -375,6 +377,8 @@ export const mapOcrResponseToTripState = ({
     phone: cleanText(normalized?.carrier?.phone ?? gptData.carrier_phone),
     email: cleanText(normalized?.carrier?.email ?? gptData.carrier_email),
     mcNumber: cleanText(normalized?.carrier?.mc_number ?? gptData.carrier_mc_number),
+    usdotNumber: cleanText(normalized?.carrier?.usdot_number ?? gptData.carrier_usdot_number),
+    emails: Array.isArray(normalized?.carrier?.emails) ? normalized.carrier.emails : [],
     needsVerification: Boolean(normalized?.carrier?.needs_verification) || !carrierName,
   };
 
@@ -597,6 +601,16 @@ export const mapOcrResponseToTripState = ({
   setIfAllowed("broker_phone", brokerInfo.phone);
   setIfAllowed("broker_email", brokerInfo.email);
   setIfAllowed("broker_mc_number", brokerInfo.mcNumber);
+  setIfAllowed("broker_usdot_number", brokerInfo.usdotNumber);
+  setIfAllowed("carrier_mc_number", carrierInfo.mcNumber);
+  setIfAllowed("carrier_usdot_number", carrierInfo.usdotNumber);
+  const billing = normalized?.billing || gptData.billing || {};
+  setIfAllowed("invoice_email", Array.isArray(billing.emails) ? billing.emails.join(", ") : billing.email);
+  setIfAllowed("bill_to_name", billing.name);
+  setIfAllowed("bill_to_address", billing.address);
+  setIfAllowed("invoice_instructions", billing.invoice_instructions);
+  const customsBrokers = normalized?.customs_brokers || gptData.customs_brokers;
+  if (Array.isArray(customsBrokers) && customsBrokers.length) setIfAllowed("customs_brokers", JSON.stringify(customsBrokers));
 
   const distinctCustomerName =
     customerName && normalizeEntityName(customerName) !== normalizeEntityName(brokerName)

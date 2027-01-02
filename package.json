@@ -34,7 +34,7 @@
   "scripts": {
     "start": "react-scripts start",
     "build": "react-scripts build",
-    "lint": "eslint src --ext .js,.jsx",
+    "lint": "eslint src --ext .js,.jsx --max-warnings 0",
     "test": "node ../tests/frontend/run.cjs",
     "accounting-template": "node scripts/create-accounting-update-workbook.js",
     "eject": "react-scripts eject"

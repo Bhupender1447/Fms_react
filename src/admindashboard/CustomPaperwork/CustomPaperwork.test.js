@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import "@testing-library/jest-dom";
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -13,6 +14,9 @@ describe("CustomPaperwork unified view", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     axios.get.mockImplementation((url) => {
+      if (url.includes("api/account-contexts")) {
+        return Promise.resolve({ data: { status: true, accounts: [{ account_id: "900", account_name: "Test company" }] } });
+      }
       if (url.includes("api/listCustompapers")) {
         return Promise.resolve({
           data: {
@@ -53,9 +57,9 @@ describe("CustomPaperwork unified view", () => {
       if (url.includes("api/maps/trip/document/26")) {
         return Promise.resolve({ data: new Blob(["ok"], { type: "image/jpeg" }) });
       }
-      if (url.includes("api/tipsfetchProductData")) {
+      if (url.includes("api/customs/sources")) {
         return Promise.resolve({
-          data: [
+          data: { trips: [
             {
               id: 15,
               tmsTriptId: "PTV_6ade89343da3b",
@@ -64,7 +68,7 @@ describe("CustomPaperwork unified view", () => {
               pickup_address: "Winnipeg, MB",
               delivery_address: "Philadelphia, PA",
             },
-          ],
+          ] },
         });
       }
       return Promise.resolve({ data: { status: "success", data: [] } });
@@ -72,7 +76,7 @@ describe("CustomPaperwork unified view", () => {
   });
 
   test("renders driver app uploads alongside manual customs paperwork sorted newest-first and opens OCR upload modal", async () => {
-    render(<CustomPaperwork />);
+    render(<MemoryRouter><CustomPaperwork /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText("Driver App")).toBeInTheDocument();

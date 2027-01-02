@@ -5,6 +5,7 @@ import CustomsPageHeader from './CustomsPageHeader';
 import { useCustomsAccount } from './useCustomsWorkspace';
 import { customsError, customsRequest } from './customsApi';
 
+function filtersInvalidDates(query) { const { from, to } = JSON.parse(query); return Boolean(from && to && from > to); }
 const initial = { search: '', manifest_type: '', state: '', from: '', to: '', driver: '', trip: '', sort: 'created_at', direction: 'DESC', page: 1 };
 export default function SubmissionSheet() {
   const { accounts, account, setAccount, error: contextError } = useCustomsAccount();
@@ -13,6 +14,7 @@ export default function SubmissionSheet() {
   useEffect(() => {
     const c = new AbortController(); setData(null); setError('');
     if (!account) return () => c.abort();
+    if (filtersInvalidDates(query)) { setError('The start date must be on or before the end date.'); setLoading(false); return () => c.abort(); }
     setLoading(true);
     const params = new URLSearchParams(JSON.parse(query));
     customsRequest(`manifests?${params}`, { accountId: account, signal: c.signal }).then(reply => { if (!Array.isArray(reply.manifests)) throw new Error('Invalid manifest response.'); if (!c.signal.aborted) setData(reply); }).catch(failure => { if (!c.signal.aborted) setError(customsError(failure)); }).finally(() => { if (!c.signal.aborted) setLoading(false); });
@@ -24,7 +26,7 @@ export default function SubmissionSheet() {
     <CustomsPageHeader portal title="ACE / ACI Submission Sheet">Company-owned drafts, review history and recorded provider outcomes.</CustomsPageHeader>
     <Alert title="Provider evidence and customs clearance">Accepted means manifest acceptance only. Customs clearance is tracked separately and is not verified here. Live filing and provider synchronization remain unavailable until the BorderConnect contract and company credentials pass acceptance.</Alert>
     <div className="customs-toolbar"><Select label="Company account" value={account} onChange={event => { setData(null); setAccount(event.target.value); change('page', 1); }}><option value="">Choose a company</option>{accounts.map(row => <option key={row.account_id} value={row.account_id}>{row.account_name}</option>)}</Select><Input label="Search manifests" value={filters.search} onChange={event => change('search', event.target.value)} /><Select label="Manifest type" value={filters.manifest_type} onChange={event => change('manifest_type', event.target.value)}><option value="">ACE and ACI</option><option>ACE</option><option>ACI</option></Select><Select label="Submission status" value={filters.state} onChange={event => change('state', event.target.value)}><option value="">All statuses</option>{['DRAFT', 'PENDING', 'SUBMITTED', 'ACCEPTED', 'REJECTED', 'CANCELLED'].map(state => <option key={state} value={state}>{state.charAt(0) + state.slice(1).toLowerCase()}</option>)}</Select><Input label="From date" type="date" value={filters.from} onChange={event => change('from', event.target.value)} /><Input label="To date" type="date" value={filters.to} onChange={event => change('to', event.target.value)} /><Input label="Driver filter" value={filters.driver} onChange={event => change('driver', event.target.value)} /><Input label="Trip filter" value={filters.trip} onChange={event => change('trip', event.target.value)} /></div>
-    <div className="customs-actions"><Button variant="secondary" disabled={loading || !account} onClick={() => setRefresh(value => value + 1)}>Reload saved records</Button><Link className="iso-button iso-button--secondary" to={`/borderconnect/acetripform${account ? `?account_id=${account}` : ''}`}>Create ACE draft</Link><Link className="iso-button iso-button--secondary" to={`/borderconnect/acitripform${account ? `?account_id=${account}` : ''}`}>Create ACI draft</Link></div>
+    <div className="customs-actions"><Button variant="secondary" onClick={() => setFilters(initial)}>Clear filters</Button><Button variant="secondary" disabled={loading || !account} onClick={() => setRefresh(value => value + 1)}>Reload saved records</Button><Link className="iso-button iso-button--secondary" to={`/borderconnect/acetripform${account ? `?account_id=${account}` : ''}`}>Create ACE draft</Link><Link className="iso-button iso-button--secondary" to={`/borderconnect/acitripform${account ? `?account_id=${account}` : ''}`}>Create ACI draft</Link></div>
     {(error || contextError) && <Alert tone="danger" title="Submission sheet unavailable">{error || contextError}</Alert>}
     {loading && <p role="status">Loading company manifests…</p>}
     {!loading && data && !data.manifests.length && <EmptyState title="No matching manifests">No submission or acceptance is inferred from an empty result.</EmptyState>}

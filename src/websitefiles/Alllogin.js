@@ -78,22 +78,22 @@ const Alllogin = () => {
 
   const loginCards = [
     {
-      title: "Login for Sessions",
-      description: "Access session management dashboard",
+      title: "Staff workspace",
+      description: "Administration, dispatch, finance, and fleet operations",
       type: "internal",
       link: "/admin-login",
       icon: "fa-users",
     },
     {
-      title: "Login for Drivers",
-      description: "Driver portal and mobile app access",
+      title: "Driver workspace",
+      description: "Assigned trips, workflow, evidence, HOS, and navigation",
       type: "external",
       link: "/driver-login",
       icon: "fa-truck",
     },
     {
-      title: "Login for Agents",
-      description: "Agent management and reporting",
+      title: "Agent workspace",
+      description: "Company orders, dispatch support, and reporting",
       type: "internal",
       link: "/agents-login",
       icon: "fa-user-tie",
@@ -109,11 +109,11 @@ const Alllogin = () => {
           {/* Login Cards */}
           <div className="row login-sections">
             {loginCards.map((card, index) => (
-              <>
-                <div key={index} className="col-md-4 mb-4">
+                <div key={card.link} className="col-md-4 mb-4">
                   <NavLink
                     to={card.link}
                     className="login-card-link"
+                    aria-label={`${card.title}: ${card.description}`}
                     style={{ textDecoration: "none" }}
                   >
                     <div className="login-card text-center main-login-hover">
@@ -130,13 +130,12 @@ const Alllogin = () => {
                       </div>
                       <h3>{card.title}</h3>
                       <p className="card-description">{card.description}</p>
-                      <button className="card-action-btn">
+                      <span className="card-action-btn">
                         Access Portal <i className="fas fa-arrow-right"></i>
-                      </button>
+                      </span>
                     </div>
                   </NavLink>
                 </div>
-              </>
             ))}
           </div>
         </div>

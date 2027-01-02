@@ -11,11 +11,23 @@ export default function DutyDayView({ data }) {
   const span = end - start;
   const zone = data.home_terminal_timezone || 'UTC';
   const time = value => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value)); } catch { return 'Time unavailable'; } };
+  const controls = data.compliance_controls;
   return <>
+    {controls&&<section className="eld-panel" aria-label="ELD compliance controls"><h2>Compliance controls</h2><div className="eld-table-wrap"><table><tbody>{[
+      ['Official provider source',controls.official_eld_provider],
+      ['Provider directory verified',controls.provider_directory_verified],
+      ['Driver identity verified',controls.driver_identity_verified],
+      ['Company policy reviewed',controls.company_policy_reviewed],
+      ['Provider retrieval complete',controls.retrieval_complete],
+      ['Duty coverage independently verified',controls.duty_coverage_verified],
+    ].map(([label,complete])=><tr key={label}><td>{label}</td><td><strong>{complete?'Recorded':'Blocked / not verified'}</strong></td></tr>)}</tbody></table></div>
+      {controls.driver_app_supplemental_only&&<p role="status">Driver App is supplemental phone and declaration evidence only.</p>}
+      <p>{controls.official_actions_required}</p><p><strong>No HOS assessment or dispatch clearance is produced by this workspace.</strong></p>
+    </section>}
     <section className="eld-clock-grid" aria-label="Provider-backed HOS clocks">{[['driving','Driving remaining'],['on_duty','Shift remaining'],['cycle','Cycle remaining'],['break','Until break']].map(([key,label]) => <article key={key}><span>{label}</span><strong>{(!expired ? data.hos?.[key] : null) ?? '\u2014'}</strong><small>{!expired && data.hos?.[key] != null ? 'Provider-reported, not an IFM clearance' : 'Verified source required'}</small></article>)}</section>
     {expired&&data.retrieved_at&&<p role="status">The clock snapshot has expired or its timestamp is invalid. Refresh provider records before reviewing remaining time.</p>}
     <section className="eld-panel"><h2>Duty-day timeline</h2><p>Source time zone: {data.home_terminal_timezone || 'Not configured'}. Missing periods remain unknown. Trip activity does not create duty events.</p>
-      {!events.length ? <div className="eld-empty" aria-label="Duty graph has no verified events">No verified events for this day</div> : <div className="eld-timeline" role="img" aria-label={`Provider duty graph with ${events.length} events; coverage is unverified`}>
+      {!events.length ? <div className="eld-empty" aria-label="Duty graph has no provider events">No provider events for this day</div> : <div className="eld-timeline" role="img" aria-label={`Provider duty graph with ${events.length} events; coverage is unverified`}>
         <div className="eld-axis"><span>Day start</span><span>Midday</span><span>Day end</span></div>
         {['OFF','SB','D','ON'].map(status => <div className="eld-track" key={status}><b>{status}</b><div>{events.filter(event => (event.status === 'PC' ? 'OFF' : event.status === 'YM' ? 'ON' : event.status) === status).map(event => {
           const left = span > 0 ? Math.max(0,Math.min(100,((Number(event.start_epoch) || Date.parse(event.start)/1000)-start)/span*100)) : 0;

@@ -1,8 +1,16 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
 import { DragDropContext, Droppable, Draggable } from "react-beautiful-dnd";
 import { GoogleMap, PolylineF, MarkerF, useJsApiLoader } from '@react-google-maps/api';
 import MapService from "../services/MapService";
 import { GOOGLE_MAPS_API_KEY, GOOGLE_MAPS_LIBRARIES } from "../mapConfig";
+const RoutePreviewMap = lazy(()=>import('./routes/RoutePreviewMap'));
+const MileMakerPreview = lazy(()=>import('./routes/MileMakerPreview'));
+function GooglePreviewLoader({children,fallback}) {
+  const {isLoaded,loadError}=useJsApiLoader({id:'isovia-google-maps-script',googleMapsApiKey:GOOGLE_MAPS_API_KEY,libraries:GOOGLE_MAPS_LIBRARIES});
+  const [timedOut,setTimedOut]=useState(false);
+  useEffect(()=>{if(isLoaded||loadError)return undefined;const timer=setTimeout(()=>setTimedOut(true),10000);return()=>clearTimeout(timer);},[isLoaded,loadError]);
+  return loadError||timedOut?fallback:isLoaded?children:<div role="status">Loading map preview…</div>;
+}
 
 const expenseOptions = [
   "Layover", "Detention", "Driver Assist", "Driver Load/Unload", "Driver Count",
@@ -53,12 +61,8 @@ const filterIntermediateStops = (stopsList, originAddr, destAddr) => {
   });
 };
 
-const Distancepopup = ({ places1, places2, places3 = [], onRouteCalculated = null }) => {
-  const { isLoaded, loadError } = useJsApiLoader({
-    id: 'isovia-google-maps-script',
-    googleMapsApiKey: GOOGLE_MAPS_API_KEY || 'missing-google-maps-api-key',
-    libraries: GOOGLE_MAPS_LIBRARIES,
-  });
+const emptyStops = [];
+const Distancepopup = ({ places1, places2, places3 = emptyStops, onRouteCalculated = null, compact = false }) => {
 
   const onRouteCalculatedRef = useRef(onRouteCalculated);
   useEffect(() => { onRouteCalculatedRef.current = onRouteCalculated; }, [onRouteCalculated]);
@@ -73,6 +77,7 @@ const Distancepopup = ({ places1, places2, places3 = [], onRouteCalculated = nul
     setPlace3(filterIntermediateStops(places3, places1, places2));
   }, [places1, places2, places3]);
   const [provider, setProvider] = useState('milemaker');
+  const [mapDisplay,setMapDisplay]=useState('openstreetmap');
   const [routeChoice, setRouteChoice] = useState('fast');
   const [routeInfo, setRouteInfo] = useState(null);
   const [routeAlternatives, setRouteAlternatives] = useState([]);
@@ -193,6 +198,8 @@ const Distancepopup = ({ places1, places2, places3 = [], onRouteCalculated = nul
     setError(null);
     setRouteInfo(null);
     setRouteAlternatives([]);
+    setRoutePath([]);
+    setMarkers([]);
     setIsLoading(true);
 
     try {
@@ -261,6 +268,9 @@ const Distancepopup = ({ places1, places2, places3 = [], onRouteCalculated = nul
       console.log("Map Routing Response:", routeResult);
 
       const nextRouteInfo = {
+        origin,
+        destination,
+        routePath: routeOptions[0]?.path || [],
         distance: routeResult.distance,
         distanceMiles: routeResult.distanceMiles,
         distanceKms: routeResult.distanceKms,
@@ -453,14 +463,14 @@ const Distancepopup = ({ places1, places2, places3 = [], onRouteCalculated = nul
 
   useEffect(() => {
     const routeKey = `${places1 || ''}\u0000${places2 || ''}`;
-    if (places1 && places2 && isLoaded && lastAutoRouteKey.current !== routeKey) {
+    if (places1 && places2 && lastAutoRouteKey.current !== routeKey) {
       const timeoutId = setTimeout(() => {
         lastAutoRouteKey.current = routeKey;
         calculateDistance();
       }, 900);
       return () => clearTimeout(timeoutId);
     }
-  }, [places1, places2, isLoaded, calculateDistance]);
+  }, [places1, places2, calculateDistance]);
 
   const handleDragEnd = (result) => {
     if (!result.destination) return;
@@ -471,11 +481,13 @@ const Distancepopup = ({ places1, places2, places3 = [], onRouteCalculated = nul
     calculateDistance(items);
   };
 
+  const fallbackMap = <Suspense fallback={<div role="status">Loading map preview…</div>}><RoutePreviewMap routePath={routePath} markers={markers} provider={provider}/></Suspense>;
   return (
-    <div className="container-fluid py-3">
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <h1>Distance & Expenses Calculator</h1>
+    <div className={`container-fluid py-3 distance-workspace${compact ? ' distance-workspace-compact' : ''}`}>
+      <div className="d-flex justify-content-between align-items-center mb-4 distance-toolbar">
+        {compact ? <h3>Route &amp; expenses</h3> : <h1>Distance &amp; Expenses Calculator</h1>}
         <div className="d-flex align-items-center gap-2">
+          <label>Map display:<select aria-label="Map display" className="form-select form-select-sm w-auto" value={mapDisplay} onChange={event=>setMapDisplay(event.target.value)}><option value="milemaker">MileMaker</option><option value="openstreetmap">OpenStreetMap</option><option value="google">Google Maps</option></select></label>
           <label className="fw-bold m-0">Map Provider:</label>
           <select className="form-select form-select-sm w-auto" value={provider} onChange={(e) => setProvider(e.target.value)}>
             <option value="milemaker">MileMaker (Truck)</option>
@@ -497,8 +509,8 @@ const Distancepopup = ({ places1, places2, places3 = [], onRouteCalculated = nul
         </div>
       </div>
 
-      <div className="row">
-        <div className="col-md-4">
+      <div className="row distance-columns">
+        <div className="col-md-4 distance-controls">
           <div>
             <label className="w-100 fw-bold">
               Origin:
@@ -712,19 +724,11 @@ const Distancepopup = ({ places1, places2, places3 = [], onRouteCalculated = nul
           </button>
         </div>
 
-        <div className="col-md-8">
-          <div className="bg-white p-2 rounded border" style={{ height: '100%', minHeight: '600px' }}>
-            {!GOOGLE_MAPS_API_KEY ? (
-              <div className="d-flex align-items-center justify-content-center h-100 bg-light rounded text-center p-4">
-                <span>Google Maps is not configured. Add REACT_APP_GOOGLE_MAPS_API_KEY to the React environment and restart the app.</span>
-              </div>
-            ) : loadError ? (
-              <div className="d-flex align-items-center justify-content-center h-100 bg-light rounded text-center p-4">
-                <span>Google Maps could not load. Check the browser key, its referrer restrictions, and Maps JavaScript API access.</span>
-              </div>
-            ) : isLoaded ? (
+        <div className="col-md-8 distance-map-column">
+          <div className={`bg-white p-2 rounded border distance-map-frame${!GOOGLE_MAPS_API_KEY ? ' distance-map-fallback' : ''}`} style={compact ? undefined : { height: '100%', minHeight: '600px' }}>
+            {mapDisplay==='milemaker'?<Suspense fallback={<div role="status">Loading MileMaker map…</div>}><MileMakerPreview routePath={routePath} markers={markers}/></Suspense>:mapDisplay==='openstreetmap'?fallbackMap:!GOOGLE_MAPS_API_KEY?<div role="status">Google map display is not configured. Choose another map display.</div>:<GooglePreviewLoader fallback={fallbackMap}>
               <GoogleMap
-                mapContainerStyle={containerStyle}
+                mapContainerStyle={compact ? {...containerStyle,minHeight:'0'} : containerStyle}
                 center={markers.length > 0 ? markers[0] : center}
                 zoom={markers.length > 0 ? 5 : 4}
                 onLoad={onLoadMap}
@@ -756,11 +760,7 @@ const Distancepopup = ({ places1, places2, places3 = [], onRouteCalculated = nul
                 ))}
                 {nearbyPlaces.map((place) => <MarkerF key={`nearby-${place.id}`} position={{ lat: place.location.latitude, lng: place.location.longitude }} title={place.displayName?.text || 'Nearby service'} icon={{ url: 'https://maps.google.com/mapfiles/ms/icons/blue-dot.png' }} />)}
               </GoogleMap>
-            ) : (
-              <div className="d-flex align-items-center justify-content-center h-100 bg-light rounded">
-                <span className="fs-5 text-muted">Loading Map...</span>
-              </div>
-            )}
+            </GooglePreviewLoader>}
           </div>
         </div>
       </div>

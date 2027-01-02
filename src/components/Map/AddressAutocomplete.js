@@ -89,6 +89,7 @@ export default function AddressAutocomplete({ id, name, label, value, onChange }
           autoComplete="off"
           value={value || ''}
           onChange={(event) => { onChange(event); setValidation(null); }}
+          role="combobox"
           aria-autocomplete="list"
           aria-expanded={predictions.length > 0}
           aria-controls={`${id}-suggestions`}
@@ -101,7 +102,7 @@ export default function AddressAutocomplete({ id, name, label, value, onChange }
       </div>
       {(searching || predictions.length > 0) && <div id={`${id}-suggestions`} role="listbox" className="list-group" style={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 1050, boxShadow: '0 4px 12px rgba(0,0,0,.15)' }}>
         {searching && <div className="list-group-item text-muted small">Searching addresses…</div>}
-        {predictions.map((prediction) => <button key={prediction.place_id} type="button" role="option" className="list-group-item list-group-item-action" onClick={() => selectPrediction(prediction)}>
+        {predictions.map((prediction) => <button key={prediction.place_id} type="button" role="option" aria-selected={false} className="list-group-item list-group-item-action" onClick={() => selectPrediction(prediction)}>
           <strong>{prediction.structured_formatting?.main_text || prediction.description}</strong>
           {prediction.structured_formatting?.secondary_text && <span className="d-block small text-muted">{prediction.structured_formatting.secondary_text}</span>}
         </button>)}

@@ -260,7 +260,7 @@ const RegistrationForm = () => {
                     <div className="col-12 col-md-6 text-bg-primary">
                       <div className="d-flex align-items-top justify-content-center h-100">
                         <div className="col-10 col-xl-8 py-3">
-                          <img src="img/logo2.png" />
+                          <img alt="ISOVIA freight management" src="img/logo2.png" />
                           <hr className="border-primary-subtle mb-4" />
                           <h2 className="h1 mb-4">
                             We make digital products that drive you to stand out.

@@ -10,15 +10,32 @@ import {
   applyBrandedWatermarkAndFooter,
 } from '../../utils/pdfBranding';
 import { downloadRows } from '../../utils/spreadsheet';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import PayrollInsights, { payrollInsights, payrollAmount } from './PayrollInsights';
+import PayrollReadiness from './PayrollReadiness';
 
 const Driverpaylist = () => {
-  const [account,setAccount]=useState('');
+  const { search: locationSearch } = useLocation();
+  const initialPayrollScope = useMemo(() => {
+    const query = new URLSearchParams(locationSearch);
+    return { accountId: query.get('account_id') || '', driverId: Number(query.get('driver_id')) || 0 };
+  }, [locationSearch]);
+  const [account,setAccount]=useState(initialPayrollScope.accountId);
   const [payrollAccounts,setPayrollAccounts]=useState([]);
   const requestConfig=useMemo(()=>({withCredentials:true,params:account?{account_id:account}:{}}),[account]);
-  useEffect(()=>{let active=true;axios.get(`${BASE_URL}api/payroll/context`,{withCredentials:true}).then(({data})=>{if(!active)return;const rows=Array.isArray(data?.accounts)?data.accounts:[];setPayrollAccounts(rows);if(rows.length===1)setAccount(rows[0].account_id);}).catch(()=>{});return()=>{active=false;};},[]);
+  const loadSettlements = useCallback(async () => {
+    try {
+      const res = await axios.get(`${BASE_URL}api/settlements`, requestConfig);
+      if (res.data?.status && Array.isArray(res.data.settlements)) {
+        setSettlements(res.data.settlements);
+        setSettlementCaps(res.data.capabilities || {});
+      }
+    } catch (err) {
+      console.error('Error loading settlements:', err);
+    }
+  }, [requestConfig]);
+  useEffect(()=>{let active=true;axios.get(`${BASE_URL}api/payroll/context`,{withCredentials:true}).then(({data})=>{if(!active)return;const rows=Array.isArray(data?.accounts)?data.accounts:[];setPayrollAccounts(rows);if(rows.length===1&&!initialPayrollScope.accountId)setAccount(rows[0].account_id);}).catch(()=>{});return()=>{active=false;};},[initialPayrollScope.accountId]);
   const [payrollData, setPayrollData] = useState([]);
   const [filteredData, setFilteredData] = useState([]);
   const [searchName, setSearchName] = useState('');
@@ -36,7 +53,7 @@ const Driverpaylist = () => {
   const [payrollTab, setPayrollTab] = useState('runner'); // runner | history | driver-history
   const [drivers, setDrivers] = useState([]);
   const [driverSearch, setDriverSearch] = useState('');
-  const [selectedDriverIds, setSelectedDriverIds] = useState([]);
+  const [selectedDriverIds, setSelectedDriverIds] = useState(() => initialPayrollScope.driverId ? [initialPayrollScope.driverId] : []);
   const [fromDate, setFromDate] = useState(() => {
     const d = new Date();
     d.setDate(1);
@@ -85,17 +102,7 @@ const Driverpaylist = () => {
     }
   }, [requestConfig]);
 
-  const loadSettlements = async () => {
-    try {
-      const res = await axios.get(`${BASE_URL}api/settlements`, requestConfig);
-      if (res.data?.status && Array.isArray(res.data.settlements)) {
-        setSettlements(res.data.settlements);
-        setSettlementCaps(res.data.capabilities || {});
-      }
-    } catch (err) {
-      console.error('Error loading settlements:', err);
-    }
-  };
+  
 
   useEffect(() => {
     const fetchData = async () => {
@@ -114,7 +121,7 @@ const Driverpaylist = () => {
     loadSettlements();
     loadDrivers();
     loadPayrollRuns();
-  }, [loadDrivers, loadPayrollRuns, requestConfig]);
+  }, [loadSettlements, loadDrivers, loadPayrollRuns, requestConfig]);
 
   const filteredDrivers = useMemo(() => {
     const q = driverSearch.trim().toLowerCase();
@@ -150,6 +157,14 @@ const Driverpaylist = () => {
     } finally {
       setLoadingPreview(false);
     }
+  };
+
+  const reviewDriverPayroll = (driverId) => {
+    setSelectedDriverIds([Number(driverId)]);
+    setPayrollTab('runner');
+    setPreviewTrips([]);
+    setIncludedTripIds(new Set());
+    window.requestAnimationFrame(() => document.getElementById('payroll-runner')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
 
   const updateTripAdjustment = (tmsTripId, field, value) => {
@@ -426,10 +441,11 @@ const Driverpaylist = () => {
       </div>
       {payrollError && <div className="alert alert-warning" role="alert">{payrollError}</div>}
       {payrollAccounts.length>0&&<label>Payroll company <select className="form-select" value={account} onChange={e=>{setAccount(e.target.value);setDrivers([]);setSettlements([]);setPayrollRuns([]);setSelectedDriverIds([]);setSelectedRunDetail(null);setDriverHistory({items:[],adjustments:[]});setPayrollError('');}}><option value="">Choose authorized company</option>{payrollAccounts.map(row=><option key={row.account_id} value={row.account_id}>{row.account_name}</option>)}</select></label>}
+      <PayrollReadiness accountId={account} from={fromDate} to={toDate} onReview={reviewDriverPayroll} />
       <PayrollInsights rows={selectedItemsForPayroll} previewCount={previewTrips.length} duplicateCount={previewTrips.filter(row=>row.already_in_payroll).length} runs={payrollRuns} />
 
       {payrollTab === 'runner' && (
-        <div className="card mb-4 shadow-sm">
+        <div id="payroll-runner" className="card mb-4 shadow-sm">
           <div className="card-header bg-light">
             <strong>Step 1 &amp; 2: Select Drivers &amp; Pay Period</strong>
             <div className="small text-muted">Choose one or more drivers, pick From/To dates, calculate eligible trips, review additions/deductions, and finalize payroll without duplicates.</div>

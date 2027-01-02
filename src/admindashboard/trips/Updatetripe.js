@@ -9,7 +9,7 @@ import { getOcrErrorMessage, getOcrResponseErrorMessage } from '../../services/o
 const Updatetrip = () => {
   const [data, setdata] = useState([])
   const [paperworkList, setPaperworkList] = useState([]);
-  const [error, seterror] = useState([])
+  const [, seterror] = useState([])
   const { id } = useParams()
   let userdata = JSON.parse(localStorage.getItem('logindetail'));
 
@@ -233,7 +233,7 @@ const Updatetrip = () => {
       .catch(error => seterror(error))
   }, [id])
 
-  const [ocrRaw, setOcrRaw] = useState(null);
+  const [, setOcrRaw] = useState(null);
   const [ocrFile, setOcrFile] = useState(null);
   const [isOcrLoading, setIsOcrLoading] = useState(false);
 
@@ -517,7 +517,7 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
           <small>Trips</small>
         </h1>
         <ol className="breadcrumb">
-          <li><a href="#"><i className="fa fa-dashboard"></i> Home</a></li>
+          <li><a href="/"><i className="fa fa-dashboard"></i> Home</a></li>
           <li className="active">Trips</li>
         </ol>
       </section>

@@ -21,7 +21,7 @@ function rowsFromDraft(draft) {
 export default function ManageRoutes() {
 	const navigate = useNavigate();
 	const location = useLocation();
-	const drafts = location.state?.drafts || [];
+	const drafts = useMemo(() => location.state?.drafts || [], [location.state?.drafts]);
 	const [query, setQuery] = useState('');
 	const [statusFilter, setStatusFilter] = useState('ALL');
 	const [sortOrder, setSortOrder] = useState('newest');

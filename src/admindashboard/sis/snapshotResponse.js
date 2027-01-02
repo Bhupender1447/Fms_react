@@ -38,6 +38,10 @@ export async function readSnapshotResponse(response, expectedAccountId) {
   if (!Array.isArray(snapshot.entities) || !Array.isArray(snapshot.relationships)) {
     throw new Error('The snapshot is missing its entity or relationship collections.');
   }
+  if (!/^[a-f0-9]{64}$/.test(snapshot.snapshot_id || '') || !isObject(snapshot.page)
+    || !Number.isInteger(snapshot.page.limit) || !Number.isInteger(snapshot.page.offset)) {
+    throw new Error('The snapshot integrity reference or pagination metadata is missing.');
+  }
   const keys = new Set();
   for (const entity of snapshot.entities) {
     if (!isObject(entity) || !isText(entity.entity_key) || !isText(entity.entity_type)

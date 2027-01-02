@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { Alert, Button, EmptyState, Input, Select } from '../../design-system/components';
@@ -9,6 +10,8 @@ import { customsError, customsRequest, newCustomsKey } from './customsApi';
 const fields = [['brokerName', 'Customs broker'], ['brokerPhone', 'Broker phone'], ['brokerEmail', 'Broker email'], ['carrierName', 'Carrier'], ['carrierContact', 'Carrier contact'], ['carrierEmail', 'Carrier email'], ['driverFirstName', 'Driver first name'], ['driverLastName', 'Driver last name'], ['driverPhone', 'Driver phone'], ['dispatchPhone', 'Dispatch phone'], ['truckNumber', 'Truck'], ['trailerNumber', 'Trailer'], ['tripNumber', 'Trip number'], ['estimatedArrivalDateTime', 'Estimated border arrival'], ['shipmentControlNumber', 'PARS / PAPS reference'], ['shipperName', 'Shipper'], ['shipperAddress', 'Pickup address'], ['consigneeName', 'Consignee'], ['consigneeAddress', 'Delivery address'], ['notes', 'Notes']];
 export default function CoverSheetWorkspace() {
   const context = useCustomsAccount();
+  const [query] = useSearchParams();
+  const requestedOrder = query.get('order_id') || '', requestedTrip = query.get('trip_id') || '';
   const [rows, setRows] = useState([]), [sources, setSources] = useState(null), [selected, setSelected] = useState(null), [values, setValues] = useState({}), [order, setOrder] = useState(''), [trip, setTrip] = useState(''), [direction, setDirection] = useState('CA_US');
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [refresh, setRefresh] = useState(0), [preview, setPreview] = useState(''), [recipient, setRecipient] = useState(''), [draft, setDraft] = useState('');
   const gate = useRef(false), receipt = useRef(null), generation = useRef(0), iframe = useRef(null);
@@ -16,12 +19,12 @@ export default function CoverSheetWorkspace() {
     const controller = new AbortController(); generation.current++;
     setRows([]); setSelected(null); setValues({}); setOrder(''); setTrip(''); setPreview(''); setRecipient(''); setDraft(''); setError(''); setSources(null);
     if (!context.account) return () => controller.abort();
-    Promise.all([customsRequest('covers', { accountId: context.account, signal: controller.signal }), customsRequest('sources', { accountId: context.account, signal: controller.signal })]).then(([covers, source]) => { if (!controller.signal.aborted) { setRows(covers.covers); setSources(source); } }).catch(failure => { if (!controller.signal.aborted) setError(customsError(failure)); });
+    Promise.all([customsRequest('covers', { accountId: context.account, signal: controller.signal }), customsRequest('sources', { accountId: context.account, signal: controller.signal })]).then(([covers, source]) => { if (!controller.signal.aborted) { setRows(covers.covers); setSources(source); setOrder(source.orders.some(row => String(row.id) === requestedOrder) ? requestedOrder : ''); setTrip(source.trips.some(row => String(row.id) === requestedTrip) ? requestedTrip : ''); } }).catch(failure => { if (!controller.signal.aborted) setError(customsError(failure)); });
     return () => controller.abort();
-  }, [context.account, refresh]);
+  }, [context.account, refresh, requestedOrder, requestedTrip]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   const choose = row => {
-    generation.current++; setSelected(row); setOrder(row ? String(row.order_id) : ''); setTrip(row ? String(row.trip_id) : ''); setDirection(row?.direction || 'CA_US'); setValues(row ? JSON.parse(row.fields_json) : {}); setPreview(''); setDraft(''); setNotice('');
+    generation.current++; setSelected(row); setOrder(row ? String(row.order_id) : ''); setTrip(row ? String(row.trip_id) : ''); setDirection(row?.direction || 'CA_US'); setValues(row ? JSON.parse(row.fields_json) : {}); setPreview(''); setDraft(''); setRecipient(row ? JSON.parse(row.fields_json).brokerEmail || '' : ''); setNotice('');
   };
   async function run(action) {
     if (gate.current || !context.account) return;
@@ -30,7 +33,25 @@ export default function CoverSheetWorkspace() {
       if (action === 'load') {
         const response = await axios.get(`${BASE_URL}api/customs/sources`, { withCredentials: true, params: { account_id: context.account, order_id: order, trip_id: trip } });
         if (response.data.status !== true || String(response.data.account_id) !== context.account || !response.data.source) throw new Error('The cover-sheet source could not be verified.');
-        if (version === generation.current) setValues(current => ({ ...current, ...response.data.source.fields }));
+        if (version === generation.current) {
+          const contacts = response.data.routing_contacts;
+          const brokers = Array.isArray(contacts?.customs_brokers) ? contacts.customs_brokers : [];
+          const broker = brokers.find(row => row.direction === direction && (row.emails?.length || row.paps_emails?.length || row.pars_emails?.length))
+            || brokers.find(row => row.emails?.length || row.paps_emails?.length || row.pars_emails?.length)
+            || brokers[0];
+          const email = direction === 'CA_US'
+            ? broker?.paps_emails?.[0] || broker?.emails?.[0] || ''
+            : broker?.pars_emails?.[0] || broker?.emails?.[0] || '';
+          setValues(current => ({
+            ...current,
+            ...response.data.source.fields,
+            ...(broker?.name ? { brokerName: broker.name } : {}),
+            ...(broker?.phone ? { brokerPhone: broker.phone } : {}),
+            ...(email ? { brokerEmail: email } : {}),
+          }));
+          if (email) setRecipient(email);
+          setNotice(contacts?.document_id ? 'Shipment information loaded. OCR customs contacts require human review before drafting email.' : 'Shipment information loaded.');
+        }
       } else if (action === 'pdf') {
         const response = await axios.get(`${BASE_URL}api/customs/covers/${selected.id}/pdf`, { withCredentials: true, params: { account_id: context.account }, responseType: 'blob' });
         if (!response.headers?.['content-type']?.includes('application/pdf')) throw new Error('The server did not return a PDF.');

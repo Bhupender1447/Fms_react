@@ -12,7 +12,7 @@ const Home = () => {
           <Link to="contact.html">GET A QUOTE</Link>
         </div>
         <div className="col-md-6 col-sm-12 slider_image">
-          <img src="img/firstimage.gif" />
+          <img alt="ISOVIA INC. cloud based Freight Management System" src="img/firstimage.gif" />
         </div>
       </div>
     </div>
@@ -94,7 +94,7 @@ const Home = () => {
           <Link to="about.html">Know More about Us</Link>
         </div>
         <div className=" col-md-6 industry_image">
-          <img src="img/2truck.gif" />
+          <img alt="About ISOVIA INC" src="img/2truck.gif" />
         </div>
       </div>
     </div>
@@ -106,7 +106,7 @@ const Home = () => {
         <div className="col-md-4 md-mb-50">
           <div className="service-wrap education">
             <div className="img-part">
-              <img src="img/fleet.png" style={{ display: "block" }} />
+              <img alt="Our Services" src="img/fleet.png" style={{ display: "block" }} />
             </div>
             <div className="content-part text-center">
               <p>
@@ -122,7 +122,7 @@ const Home = () => {
         <div className="col-md-4 md-mb-50">
           <div className="service-wrap education">
             <div className="img-part">
-              <img
+              <img alt="SEE MORE"
                 src="img/transportmanagement.png"
                 style={{ display: "block" }}
               />
@@ -141,7 +141,7 @@ const Home = () => {
         <div className="col-md-4 md-mb-30">
           <div className="service-wrap education">
             <div className="img-part">
-              <img src="img/fuel-monitoring.png" style={{ display: "block" }} />
+              <img alt="SEE MORE" src="img/fuel-monitoring.png" style={{ display: "block" }} />
             </div>
             <div className="content-part text-center">
               <p>
@@ -179,7 +179,7 @@ const Home = () => {
               <div className="slide-track">
                 <div className="slide">
                   {" "}
-                  <img
+                  <img alt="Our Partners"
                     className="lazy"
                     src="img/samsara.png"
                     style={{ display: "block" }}
@@ -187,7 +187,7 @@ const Home = () => {
                 </div>
                 <div className="slide">
                   {" "}
-                  <img
+                  <img alt="Our Partners"
                     className="lazy"
                     src="img/KeepTrucking.png"
                     style={{ display: "block" }}
@@ -195,7 +195,7 @@ const Home = () => {
                 </div>
                 <div className="slide">
                   {" "}
-                  <img
+                  <img alt="Our Partners"
                     className="lazy"
                     src="img/samsara.png"
                     style={{ display: "block" }}
@@ -203,7 +203,7 @@ const Home = () => {
                 </div>
                 <div className="slide">
                   {" "}
-                  <img
+                  <img alt="Our Partners"
                     className="lazy"
                     src="img/KeepTrucking.png"
                     style={{ display: "block" }}
@@ -301,7 +301,7 @@ const Home = () => {
         </div>
         <div className="col-md-6 col-xs-12">
           <div className="contact_info">
-            <iframe
+            <iframe title="ISOVIA location map"
               src="https://www.google.com/maps/embed?pb=!1m14!1m8!1m3!1d4558.805351256277!2d-79.828052!3d43.71078!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x882b1407a332ea77%3A0x2c6bf2883e944c9a!2s33%20Sir%20Jacobs%20Crescent%2C%20Brampton%2C%20ON%20L7A%203V2%2C%20Canada!5e1!3m2!1sen!2sin!4v1736830459334!5m2!1sen!2sin"
               width="100%"
               height={450}

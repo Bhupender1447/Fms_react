@@ -4,6 +4,7 @@ import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
 import { MaintenanceSubNav, formatAssetLabel } from "./MaintenanceNav";
 import RecordInsights from '../../design-system/RecordInsights';
+import { postMaintenance } from "./maintenanceApi";
 
 export default function MaintenanceSchedules() {
   const [schedules, setSchedules] = useState([]);
@@ -57,7 +58,7 @@ export default function MaintenanceSchedules() {
   const handleSaveSchedule = async (e) => {
     e.preventDefault();
     try {
-      const res = await axios.post(`${BASE_URL}api/maintenance/schedules/save`, form, { withCredentials: true });
+      const res = await postMaintenance("schedules/save", form);
       if (res.data?.status) {
         toast.success("Maintenance schedule saved.");
         loadSchedules();

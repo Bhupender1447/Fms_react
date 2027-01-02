@@ -1,0 +1,114 @@
+.order-status-row > td {
+  padding: 10px 14px 14px;
+  border-top: 0;
+  background: #f8fafc;
+}
+
+.order-status-bar {
+  padding: 11px 13px 9px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.order-status-bar__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 7px;
+  color: #344054;
+  font-size: 12px;
+}
+
+.order-status-bar__heading > span {
+  color: #667085;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.order-status-bar__track {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e4e7ec;
+}
+
+.order-status-bar__track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #7a3e63, #b32655);
+  transition: width 220ms ease;
+}
+
+.order-status-bar.is-cancelled .order-status-bar__track > span {
+  background: #d92d20;
+}
+
+.order-status-bar__steps {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(54px, 1fr));
+  gap: 5px;
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order-status-bar__steps li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: #98a2b3;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.order-status-bar__steps li > span {
+  display: grid;
+  flex: 0 0 auto;
+  width: 19px;
+  height: 19px;
+  place-items: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.order-status-bar__steps .is-complete {
+  color: #7a3e63;
+  font-weight: 600;
+}
+
+.order-status-bar__steps .is-complete > span {
+  border-color: #7a3e63;
+  background: #7a3e63;
+  color: #fff;
+}
+
+.order-status-bar__steps .is-current {
+  color: #8b1d46;
+  font-weight: 700;
+}
+
+.order-status-bar__steps .is-current > span {
+  border-color: #b32655;
+  box-shadow: 0 0 0 3px #f8e7ed;
+  color: #8b1d46;
+}
+
+@media (max-width: 1200px) {
+  .order-status-bar__steps {
+    grid-template-columns: repeat(5, minmax(70px, 1fr));
+    row-gap: 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  .order-status-bar__steps {
+    grid-template-columns: repeat(3, minmax(70px, 1fr));
+  }
+}

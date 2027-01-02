@@ -109,7 +109,7 @@ export default function EntityManagementWorkspace({
   const cardRefs = useRef({});
   const drag = useRef(null);
 
-  const safeItems = Array.isArray(items) ? items : [];
+  const safeItems = useMemo(() => Array.isArray(items) ? items : [], [items]);
 
   const primaryOptions = useMemo(() => {
     const vals = new Set();

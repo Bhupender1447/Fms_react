@@ -5,6 +5,7 @@ import { invoiceMoney } from '../planning/FinancialOverview';
 import { validDate } from './driverCommandData';
 import DriverPerformanceManagement from './DriverPerformanceManagement';
 import DriverAppSourcePanel from './DriverAppSourcePanel';
+import MetricChart from '../../design-system/DataCharts';
 
 const localDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 export function performanceRange(preset, anchor = new Date()) {
@@ -119,7 +120,22 @@ export default function DriverPerformanceDetail({ driver }) {
       <section className="dcc-performance-finance" aria-label="Financial contribution"><h4>Financial contribution · operational context</h4><p>{data.financial.basis}</p>
         {!data.financial.allowed ? <p>Financial amounts require company administrator access or an active invoice read permission for this company.</p> : data.financial.currencies.length === 0 ? <p>No validated booked trip amounts in this period.</p> : <div className="dcc-performance-categories">{data.financial.currencies.map(f => <div key={f.currency}><span>{f.currency} · {f.trips} covered trips</span><strong>{invoiceMoney(f.booked_minor, f.currency)}</strong><p>Booked trip value</p><p>Mean per covered trip: {invoiceMoney(f.average_booked_per_trip_minor, f.currency)}</p><p>Per planned loaded mile: {f.booked_per_loaded_mile_minor === null ? 'Unavailable' : `${f.currency} ${(f.booked_per_loaded_mile_minor / 100).toFixed(2)}`}</p><p>Per paired estimated total mile: {f.booked_per_total_mile_minor === null ? 'Unavailable' : `${f.currency} ${(f.booked_per_total_mile_minor / 100).toFixed(2)}`}</p></div>)}</div>}
         {(data.financial.invoice_values || []).map(f => <p key={f.currency}><strong>{f.currency} linked issued invoice value:</strong> {invoiceMoney(f.issued_value_minor, f.currency)} · including tax, after credits · {f.invoice_count} invoices / {f.covered_trips} covered trips.</p>)}
+        {data.financial.settlement_values?.length > 0 && <MetricChart
+          title="Approved or paid driver gross pay per mile"
+          unit="currency / mile"
+          scope="Each bar belongs to its stated currency and is calculated from approved or paid settlements only. Bars are visual context and are not added or converted across CAD and USD."
+          rows={data.financial.settlement_values.map(value => ({ label: `${value.currency} · ${value.settlement_count} settlements`, value: Number(value.gross_pay_per_mile_minor) / 100 }))}
+        />}
         {(data.financial.settlement_values || []).map(f => <p key={f.currency}><strong>{f.currency} approved/paid gross driver pay per mile:</strong> {(f.gross_pay_per_mile_minor / 100).toFixed(2)} · {f.settlement_count} settlements / {f.miles.toLocaleString()} recorded settlement miles.</p>)}
+        {data.financial.currencies.some(f => f.booked_per_loaded_mile_minor !== null || f.booked_per_total_mile_minor !== null) && <MetricChart
+          title="Booked trip value per planned mile"
+          unit="currency / mile"
+          scope="Loaded-mile and total-mile values remain labeled by currency. They are estimates from booked trip values, not reconciled revenue or profit, and currencies must not be added together."
+          rows={data.financial.currencies.flatMap(value => [
+            { label: `${value.currency} · loaded mile`, value: value.booked_per_loaded_mile_minor === null ? null : Number(value.booked_per_loaded_mile_minor) / 100 },
+            { label: `${value.currency} · paired total mile`, value: value.booked_per_total_mile_minor === null ? null : Number(value.booked_per_total_mile_minor) / 100 },
+          ])}
+        />}
         {data.financial.currencies.filter(f => f.booked_per_declared_working_day_minor !== undefined).map(f => <p key={f.currency}><strong>Booked value per manager-recorded working day:</strong> {invoiceMoney(f.booked_per_declared_working_day_minor, f.currency)} · complete declared calendar coverage required.</p>)}
         <p>{data.financial.reason}</p><dl className="dcc-profile-facts">{financialMetrics.map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{key === 'driver_pay_per_mile' && data.financial.settlement_values?.length ? 'See currency breakdown above' : data.financial[key] === null ? 'Unavailable' : data.financial[key]}</dd></div>)}</dl>
       </section>

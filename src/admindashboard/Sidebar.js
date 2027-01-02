@@ -99,6 +99,7 @@ export const sections = [
   { title: 'Safety & Intelligence', items: [
     { label: 'SIS Connections', icon: 'link', to: '/sis/connections' },
     { label: 'SIS Evidence Review', icon: 'search', to: '/sis/review' },
+    { label: 'SIS Governance & Supervisor', icon: 'gavel', to: '/sis/supervisor' },
     { label: 'Native ELD Lab', icon: 'microchip', to: '/sis/native-eld' },
     { label: 'World Model', icon: 'cubes', to: '/sis/world-model' },
     { label: 'SIS Safety', icon: 'shield', to: '/sis/safety' },

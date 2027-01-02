@@ -16,7 +16,7 @@ const CarrierDataPopup = ({ brokerData, popup, setpopup }) => {
     formData.append("usdot", CarrierData);
 
     try {
-      const response = await axios.post(`${BASE_URL}api/createcarriers`, formData, {
+      await axios.post(`${BASE_URL}api/createcarriers`, formData, {
         withCredentials: true,
       });
       setpopup(false);

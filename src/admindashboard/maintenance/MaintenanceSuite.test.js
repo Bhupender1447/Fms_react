@@ -1,7 +1,7 @@
 import React from "react";
 import "@testing-library/jest-dom";
 import { MemoryRouter } from "react-router-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import axios from "axios";
 import OcrExpensesTable from "../ocr/OcrExpensesTable";
 import MaintenanceOverview from "./MaintenanceOverview";
@@ -76,6 +76,8 @@ describe("Expense OCR & Fleet Maintenance Suite", () => {
               upcoming_schedules: 2,
               trucks_count: 1,
               trailers_count: 1,
+              forecast_high_risk_assets: 1,
+              forecast_90_day_costs: [{ currency: "CAD", amount: 1243 }],
             },
             reminders: [
               {
@@ -104,6 +106,17 @@ describe("Expense OCR & Fleet Maintenance Suite", () => {
                 total_cost: 1243,
                 open_defects: 1,
                 overdue_schedules: 1,
+                forecast: {
+                  horizon_days: 90,
+                  risk_level: "HIGH",
+                  risk_score: 80,
+                  confidence: "MEDIUM",
+                  due_schedule_count: 1,
+                  forecast_costs: [{ currency: "CAD", amount: 1243 }],
+                  next_due_dates: ["2026-12-01"],
+                  basis: "Asset service-cost median plus date-based schedule horizon.",
+                  limitations: "Planning estimate only.",
+                },
               },
             ],
             trucks: [{ id: 5, truckunitnumber: "508" }],
@@ -196,6 +209,8 @@ describe("Expense OCR & Fleet Maintenance Suite", () => {
     );
     expect(await screen.findByText("PM-A Oil Service")).toBeInTheDocument();
     expect(screen.getAllByText(/1243\.00/).length).toBeGreaterThan(0);
+    expect(screen.getByText("90-Day Maintenance Cost Exposure")).toBeInTheDocument();
+    expect(screen.getByText("HIGH")).toBeInTheDocument();
   });
 
   test("MaintenanceRecords, Defects, and Schedules render cleanly", async () => {

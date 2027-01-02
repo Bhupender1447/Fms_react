@@ -26,15 +26,16 @@ export default function IsoviaHologram({ className = '', src = '/media/isovia-ho
   useEffect(() => {
     const video = videoRef.current;
     if (!video || reducedMotion || failed) return undefined;
-    if (!visible || !inView) { video.pause(); return undefined; }
+    if (!visible || !inView) { try { video.pause(); } catch { setFailed(true); } return undefined; }
     let active = true;
-    const playback = video.play();
+    let playback;
+    try { playback = video.play(); } catch { setFailed(true); return undefined; }
     playback?.catch(error => { if (active && error?.name !== 'AbortError') setFailed(true); });
-    return () => { active = false; video.pause(); };
+    return () => { active = false; try { video.pause(); } catch { /* The static logo fallback remains visible. */ } };
   }, [reducedMotion, failed, visible, inView]);
   return <span ref={containerRef} className={`iso-brand-hologram ${className}`} aria-hidden="true">
     {reducedMotion || failed
       ? <img src="/images/logo.png" alt="" />
-      : <video ref={videoRef} src={src} muted loop playsInline preload="metadata" disablePictureInPicture onError={() => setFailed(true)} tabIndex={-1} />}
+      : <video ref={videoRef} src={src} muted loop playsInline preload="metadata" poster="/images/logo.png" disablePictureInPicture onError={() => setFailed(true)} tabIndex={-1} /> }
   </span>;
 }

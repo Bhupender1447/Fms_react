@@ -4,6 +4,7 @@ import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
 import { MaintenanceSubNav, formatAssetLabel } from "./MaintenanceNav";
 import RecordInsights from '../../design-system/RecordInsights';
+import { postMaintenance } from "./maintenanceApi";
 
 export default function MaintenanceDefects() {
   const [defects, setDefects] = useState([]);
@@ -67,7 +68,7 @@ export default function MaintenanceDefects() {
   const handleSaveDefect = async (e) => {
     e.preventDefault();
     try {
-      const res = await axios.post(`${BASE_URL}api/maintenance/defects/save`, defForm, { withCredentials: true });
+      const res = await postMaintenance("defects/save", defForm);
       if (res.data?.status) {
         toast.success("Defect logged.");
         setDefForm({ ...defForm, fault_code: "", title: "", description: "" });
@@ -80,7 +81,7 @@ export default function MaintenanceDefects() {
 
   const handleImportEld = async () => {
     try {
-      const res = await axios.post(`${BASE_URL}api/maintenance/defects/import-eld`, {}, { withCredentials: true });
+      const res = await postMaintenance("defects/import-eld", {});
       toast.success(res.data?.message || "ELD faults checked.");
       loadAll();
     } catch (err) {
@@ -90,7 +91,7 @@ export default function MaintenanceDefects() {
 
   const handleCreateWorkOrder = async (defect) => {
     try {
-      const res = await axios.post(`${BASE_URL}api/maintenance/defects/to-work-order`, { defect_id: defect.id }, { withCredentials: true });
+      const res = await postMaintenance("defects/to-work-order", { defect_id: defect.id });
       if (res.data?.status) {
         toast.success("Work Order created and linked to defect.");
         loadAll();
@@ -103,7 +104,7 @@ export default function MaintenanceDefects() {
   const handleSaveInspection = async (e) => {
     e.preventDefault();
     try {
-      const res = await axios.post(`${BASE_URL}api/maintenance/inspections/save`, inspForm, { withCredentials: true });
+      const res = await postMaintenance("inspections/save", inspForm);
       if (res.data?.status) {
         toast.success("Inspection recorded & vehicle expiry synced.");
         setInspForm({ ...inspForm, certificate_no: "", inspector_name: "", odometer_reading: "" });
@@ -119,7 +120,7 @@ export default function MaintenanceDefects() {
       <section className="content-header" style={{ paddingLeft: 0, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
         <h1 style={{ margin: 0 }}>Vehicle Defects &amp; Inspection Records <small>ELD Faults, DVIR &amp; Safety/CVIP</small></h1>
         <button type="button" className="btn btn-warning btn-sm" onClick={handleImportEld}>
-          Sync Live ELD Faults
+          Import ELD Faults
         </button>
       </section>
 

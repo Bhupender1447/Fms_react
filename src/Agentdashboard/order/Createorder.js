@@ -6,7 +6,7 @@ import { getOcrErrorMessage, getOcrResponseErrorMessage } from '../../services/o
 
 const Createorder = () => {
   const [data, setdata] = useState([])
-  const [error, seterror] = useState([])
+  const [, seterror] = useState([])
   const [formData, setFormData] = useState({
     company: "",
     customerorderno: "",
@@ -98,7 +98,7 @@ const Createorder = () => {
       });
 
       if (response.data && response.data.success) {
-        let matchCount = 0;
+        
         const gptData = response.data.gpt_response?.structured_json || {};
         const ocrDataRaw = response.data.data || {};
         const flatOCR = flattenObject(ocrDataRaw);
@@ -266,11 +266,11 @@ const Createorder = () => {
         console.log(res.data)
       })
       .catch(error => seterror(error))
-    handleAddRow();
+
   }, [])
 
 
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState([0]);
 
   let handleonSubmit = async (e) => {
     e.preventDefault();
@@ -329,42 +329,38 @@ const Createorder = () => {
       throw error; // Rethrow the error to handle it in the calling code
     }
   }
-  { console.log(formData?.commodity) }
-  const handleAddRow = () => {
-    setRows(prevRows => [
-      ...prevRows,
-      (
-        <tr key={prevRows.length + 1}>
+   console.log(formData?.commodity) 
+  const renderCommodityRow = (index) => (<tr key={index + 1}>
           <td>
 
             <input
               type="text"
-              name={`commodity[${prevRows.length}]`}
+              name={`commodity[${index}]`}
               placeholder="Enter Commodity"
               className="form-control name_list"
               required
-              value={formData?.commodity[prevRows.length] || ""}
-              onChange={(e) => handleInputChange2(e, prevRows.length, 'commodity')}
+              value={formData?.commodity[index] || ""}
+              onChange={(e) => handleInputChange2(e, index, 'commodity')}
             />
           </td>
           <td>
             <input
               type="text"
-              name={`weight[${prevRows.length}]`}
+              name={`weight[${index}]`}
               placeholder="Enter Weight"
               className="form-control name_list"
               required
-              value={formData?.weight[prevRows.length] || ""}
-              onChange={(e) => handleInputChange2(e, prevRows.length, 'weight')}
+              value={formData?.weight[index] || ""}
+              onChange={(e) => handleInputChange2(e, index, 'weight')}
             />
           </td>
           <td>
             <select
-              name={`unit[${prevRows.length}]`}
+              name={`unit[${index}]`}
               className="form-control name_list"
               required
-              value={formData?.unit[prevRows.length] || ""}
-              onChange={(e) => handleInputChange2(e, prevRows.length, 'unit')}
+              value={formData?.unit[index] || ""}
+              onChange={(e) => handleInputChange2(e, index, 'unit')}
             >
               <option value="na" disabled>Select Unit</option>
               <option value="Gallons">Gallons</option>
@@ -379,12 +375,12 @@ const Createorder = () => {
           <td>
             <input
               type="text"
-              name={`package[${prevRows.length}]`}
+              name={`package[${index}]`}
               placeholder="Enter No. of Packages"
               className="form-control name_list"
               required
-              value={formData?.package[prevRows.length] || ""}
-              onChange={(e) => handleInputChange2(e, prevRows.length, 'package')}
+              value={formData?.package[index] || ""}
+              onChange={(e) => handleInputChange2(e, index, 'package')}
             />
           </td>
           <td>
@@ -392,21 +388,16 @@ const Createorder = () => {
               type="button"
               name="remove"
               className="btn btn-danger btn_remove"
-              onClick={() => handleRemoveRow(prevRows.length + 1)}
+              onClick={() => handleRemoveRow(index + 1)}
             >
               X
             </button>
           </td>
-        </tr>
-
-
-      )
-    ]);
-  };
-
+        </tr>);
+  const handleAddRow = () => setRows(previous => [...previous, previous.length ? Math.max(...previous) + 1 : 0]);
 
   const handleRemoveRow = (index) => {
-    setRows(prevRows => prevRows.filter((row, i) => i !== index - 1));
+    setRows(prevRows => prevRows.filter(row => row !== index - 1));
   };
 
 
@@ -418,7 +409,7 @@ const Createorder = () => {
         <small>Trips</small>
       </h1>
       <ol className="breadcrumb">
-        <li><a href="#"><i className="fa fa-dashboard"></i> Home</a></li>
+        <li><a href="/"><i className="fa fa-dashboard"></i> Home</a></li>
         <li className="active">Orders</li>
       </ol>
     </section>
@@ -620,7 +611,7 @@ const Createorder = () => {
                       <tbody>
                         {rows.map((row, index) => (
                           <React.Fragment key={index}>
-                            {row}
+                            {renderCommodityRow(row)}
                           </React.Fragment>
                         ))}
                         <button
@@ -1123,7 +1114,7 @@ const Createorder = () => {
                               id="manageTablestops_previous"
                             >
                               <a
-                                href="#"
+                                href="/"
                                 aria-controls="manageTablestops"
                                 data-dt-idx={0}
                                 tabIndex={0}
@@ -1136,7 +1127,7 @@ const Createorder = () => {
                               id="manageTablestops_next"
                             >
                               <a
-                                href="#"
+                                href="/"
                                 aria-controls="manageTablestops"
                                 data-dt-idx={1}
                                 tabIndex={0}

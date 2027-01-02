@@ -9,6 +9,54 @@ import { getLoadErrorMessage } from '../../services/loadErrors';
 import { Alert, Button, Input, PageHeader, Select } from "../../design-system/components";
 import WorkspaceSummary from "../../design-system/WorkspaceSummary";
 import RecordInsights from '../../design-system/RecordInsights';
+import './order-status-bar.css';
+
+const ORDER_STAGES = [
+  ['CREATED', 'Created'],
+  ['ASSIGNED', 'Assigned'],
+  ['CONFIRMED', 'Confirmed'],
+  ['IN_TRANSIT', 'In transit'],
+  ['AT_DELIVERY', 'At delivery'],
+  ['DOCUMENTS', 'Documents'],
+  ['COMPLETE', 'Complete'],
+  ['INVOICE', 'Invoice'],
+  ['PAYMENT', 'Payment'],
+];
+
+const orderStage = (order) => {
+  const status = String(order?.status || '').toUpperCase();
+  const dispatch = String(order?.dispatch_status || '').toUpperCase();
+  const invoiceStatus = String(order?.invoice_status || '').toUpperCase();
+  if (['PAID', 'PAYMENT_COMPLETE'].includes(invoiceStatus) || String(order?.payment_status || '').toUpperCase() === 'PAID') return 8;
+  if (order?.invoice_id || ['INVOICED', 'SENT', 'READY'].includes(invoiceStatus)) return 7;
+  if (['COMPLETED', 'COMPLETE', 'FINISH', 'CLOSED', 'DELIVERED'].includes(status) || dispatch === 'COMPLETED') return 6;
+  if (dispatch === 'DOCUMENTS_RECEIVED') return 5;
+  if (['ARRIVED_DELIVERY', 'DELIVERED'].includes(dispatch)) return 4;
+  if (['LOADED', 'IN_TRANSIT', 'IN_PROGRESS'].includes(dispatch) || status === 'IN_PROGRESS') return 3;
+  if (['ACCEPTED', 'DISPATCHED'].includes(dispatch)) return 2;
+  const assigned = !['', '0', 'na', 'null'].includes(String(order?.driver_id ?? '').toLowerCase()) || Boolean(order?.carrier_name || order?.carrier_id);
+  return assigned ? 1 : 0;
+};
+
+const OrderStatusBar = ({ order }) => {
+  const current = orderStage(order);
+  const cancelled = ['CANCELLED', 'CANCELED'].includes(String(order?.status || '').toUpperCase());
+  const percent = cancelled ? 0 : Math.round((current / (ORDER_STAGES.length - 1)) * 100);
+  return (
+    <div className={`order-status-bar${cancelled ? ' is-cancelled' : ''}`}>
+      <div className="order-status-bar__heading">
+        <strong>Order status updates</strong>
+        <span>{cancelled ? 'Cancelled' : `${ORDER_STAGES[current][1]} · ${percent}%`}</span>
+      </div>
+      <div className="order-status-bar__track" role="progressbar" aria-label={`Order status: ${cancelled ? 'Cancelled' : ORDER_STAGES[current][1]}`} aria-valuenow={percent} aria-valuemin="0" aria-valuemax="100">
+        <span style={{ width: `${percent}%` }} />
+      </div>
+      <ol className="order-status-bar__steps" aria-label="Order lifecycle">
+        {ORDER_STAGES.map(([key, label], index) => <li key={key} className={index < current ? 'is-complete' : index === current ? 'is-current' : ''}><span>{index + 1}</span>{label}</li>)}
+      </ol>
+    </div>
+  );
+};
 
 const Orders = () => {
   const [list, setList] = useState([]);
@@ -26,6 +74,7 @@ const Orders = () => {
   const [statusFilter, setStatusFilter] = useState('all');
   const [postedLoadOrderIds, setPostedLoadOrderIds] = useState(new Set());
   const [postingOrderId, setPostingOrderId] = useState(null);
+  const [loadboardReady, setLoadboardReady] = useState(true);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -51,12 +100,14 @@ const Orders = () => {
     axios.get(`${BASE_URL}api/loadboard/loads`, { withCredentials: true })
       .then((res) => {
         const loads = Array.isArray(res.data?.data) ? res.data.data : [];
+        setLoadboardReady(res.data?.storage_ready !== false);
         setPostedLoadOrderIds(new Set(loads.map((load) => String(load.order_id)).filter((id) => id && id !== 'null')));
       })
       .catch(() => {
+        setLoadboardReady(false);
         // The post endpoint still checks eligibility and prevents duplicate active posts.
       });
-    axios.get(`${BASE_URL}api/fetchCarriers`, { withCredentials: true })
+    axios.get(`${BASE_URL}api/fetchcarriersProductData`, { withCredentials: true })
       .then((res) => {
         const rows = Array.isArray(res.data) ? res.data : (Array.isArray(res.data?.data) ? res.data.data : []);
         setCarriersList(rows);
@@ -331,11 +382,11 @@ const Orders = () => {
                                 type="button"
                                 className={`btn btn-xs ${isPosted ? 'btn-default' : 'btn-info'}`}
                                 onClick={() => postOrderAsLoad(item)}
-                                disabled={!isEligible || isPosted || postingOrderId === item.id}
-                                title={!isEligible ? 'This order must be unassigned and have pickup and delivery addresses.' : undefined}
+                                disabled={!loadboardReady || !isEligible || isPosted || postingOrderId === item.id}
+                                title={!loadboardReady ? 'Apply the Loadboard migration before posting orders.' : !isEligible ? 'This order must be unassigned and have pickup and delivery addresses.' : undefined}
                               >
                                 <i className={`fa ${isPosted ? 'fa-check' : 'fa-exchange'}`} />{' '}
-                                {postingOrderId === item.id ? 'Posting...' : isPosted ? 'Load Posted' : 'Post Load'}
+                                {postingOrderId === item.id ? 'Posting...' : !loadboardReady ? 'Loadboard unavailable' : isPosted ? 'Load Posted' : 'Post Load'}
                               </button>
                             );
                           })()}
@@ -349,7 +400,9 @@ const Orders = () => {
                           </details>
                         </td>
                       </tr>
-                      <tr><td colSpan={7}><ol className="d-flex flex-wrap gap-3 mb-0 ps-4">{['Created','Assigned','Confirmed','In transit','At delivery','Documents','Complete','Invoice','Payment'].map(label=><li key={label}>{label}</li>)}</ol></td></tr>
+                      <tr className="order-status-row">
+                        <td colSpan={7}><OrderStatusBar order={item} /></td>
+                      </tr>
                       </React.Fragment>
                     ))}
                   </tbody>

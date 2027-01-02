@@ -23,7 +23,7 @@ const Partner = () => {
         <div className="row">
           <div className="col-md-12">
             <div className="col-md-6 col-xs-12 about_partner drop-left">
-              <img src="img/samsara.png" />
+              <img alt="We partner with the world's leading technology providers to accelerate your ambition" src="img/samsara.png" />
               <h2>Samsara</h2>
               <p>
                 Samsara's portfolio of complete Internet of Things ("IoT")
@@ -38,7 +38,7 @@ const Partner = () => {
               </Link>
             </div>
             <div className="col-md-6 col-xs-12 about_partner drop-right">
-              <img src="img/KeepTrucking.png" />
+              <img alt="Samsara" src="img/KeepTrucking.png" />
               <h2>Motive</h2>
               <p>
                 Motive is on a mission to modernize the trucking industry. With
@@ -55,7 +55,7 @@ const Partner = () => {
         <div className="row">
           <div className="col-md-12">
             <div className="col-md-6 col-xs-12 about_partner drop-left">
-              <img src="img/download.png" />
+              <img alt="Motive" src="img/download.png" />
               <h2>Trimble</h2>
               <p>
                 Provides advanced GPS tracking and fleet management
@@ -67,7 +67,7 @@ const Partner = () => {
               </Link>
             </div>
             <div className="col-md-6 col-xs-12 about_partner drop-right">
-              <img src="img/downloadg.png" />
+              <img alt="Trimble" src="img/downloadg.png" />
               <h2>Google</h2>
               <p>
                 Utilizes Google Maps for precise navigation and location

@@ -120,6 +120,7 @@ describe("Triplist Dispatch Status & Complete Trip workflow", () => {
     expect(screen.getAllByText(/TRUCK-008/).length).toBeGreaterThan(0);
     expect(screen.getByText("08:30")).toBeInTheDocument();
     expect(screen.getByText("15:45")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Trip status: Assigned" })).toHaveAttribute("aria-valuenow", "0");
 
     fireEvent.click(screen.getByRole("button", { name: /Open Route Map/i }));
     expect(await screen.findByTestId("trip-sync-map-panel")).toBeInTheDocument();
@@ -136,6 +137,7 @@ describe("Triplist Dispatch Status & Complete Trip workflow", () => {
       target: { value: "Dispatcher marked delivered" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Mark Delivered/i }));
+    expect(await screen.findAllByRole("progressbar")).not.toHaveLength(0);
 
     await waitFor(() => {
       expect(axios.post).toHaveBeenCalledWith(

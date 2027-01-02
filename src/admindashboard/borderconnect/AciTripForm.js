@@ -5,7 +5,6 @@ import { useManifestEditor } from "./useCustomsWorkspace";
 import CustomsSubmissionNotice from "./CustomsSubmissionNotice";
 
 const DEFAULT_FIELDS = Object.freeze({
-    companyKey: "c-9000-2bcd8ae5954e0c48",
     tripNumber: "",
     caPortOfEntry: "",
     estimatedArrivalDateTime: "",
@@ -202,6 +201,10 @@ const AciTripForm = () => {
                 name="driverDob"
                 onChange={handleChange}
                value={formData.driverDob || ""}  id="customs-aci-driverDob" />
+            </div>
+            <div className="col-md-6">
+              <label className="form-label" htmlFor="customs-aci-driverCitizenship">Citizenship</label>
+              <input className="form-control" name="driverCitizenship" maxLength={2} placeholder="Country code from original documents" onChange={handleChange} value={formData.driverCitizenship || ''} id="customs-aci-driverCitizenship" />
             </div>
             <div className="col-md-6">
               <label className="form-label" htmlFor="customs-aci-driverFast">FAST Card</label>

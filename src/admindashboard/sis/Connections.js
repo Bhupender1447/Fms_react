@@ -5,11 +5,11 @@ import './Connections.css';
 import { FiActivity, FiArrowRight, FiCheckCircle, FiDatabase, FiEye, FiGitBranch, FiLayers, FiShield } from 'react-icons/fi';
 
 const FOUNDATIONS = [
-  { name: 'World Model', icon: FiDatabase, status: 'Read-only prototype', description: 'One operational picture, with the source and uncertainty kept in view.', detail: 'Account-scoped inspection exists. Verified ownership, complete relationships and live account acceptance are still required.', to: '/sis/world-model', action: 'Inspect account context' },
-  { name: 'Event Engine', icon: FiActivity, status: 'Contract only', description: 'Make each committed change part of a traceable journey.', detail: 'An event format is defined and tested. Reliable capture, storage, delivery and replay are not connected.' },
-  { name: 'Governance Engine', icon: FiShield, status: 'Planned', description: 'Check the evidence, permissions and approval before an action.', detail: 'The general policy and approval service is planned. A recommendation will never be its own permission to act.' },
-  { name: 'Decision Ledger', icon: FiGitBranch, status: 'Planned', description: 'Keep the why, the review and the outcome together.', detail: 'A durable decision history is planned. Existing review fields and raw provider evidence do not form a decision ledger.' },
-  { name: 'Supervisor', icon: FiEye, status: 'Planned', description: 'Give your team the final say, with the context to decide.', detail: 'The human review queue and governed action workflow are planned. This hub does not approve or execute operational changes.' },
+  { name: 'World Model', icon: FiDatabase, status: 'Account scoped · read-only', description: 'Inspect one operational picture with source and uncertainty kept in view.', detail: 'Account-scoped relationships are available. Freshness and legal authority remain explicit per source.', to: '/sis/world-model', action: 'Inspect account context' },
+  { name: 'Event Engine', icon: FiActivity, status: 'Used by audited workflows', description: 'Preserve append-only safety, onboarding and operational review events.', detail: 'Trip events, security audit and SIS decision-history events are normalized with actor, source record and occurrence time.', to: '/sis/supervisor', action: 'Inspect normalized events' },
+  { name: 'Governance Engine', icon: FiShield, status: 'Operational controls connected', description: 'Check evidence, permission and human approval before action.', detail: 'Dispatch safety blocks, account capabilities, CSRF and separate reviewer requirements are enforced. A recommendation is never permission to act.', to: '/sis/supervisor', action: 'Create reviewed recommendation' },
+  { name: 'Decision Ledger', icon: FiGitBranch, status: 'Available in workflows', description: 'Keep the why, review and outcome with the operational record.', detail: 'Proposals and independent review decisions retain versioned snapshots, evidence references and actor identity.', to: '/sis/supervisor', action: 'Open decision ledger' },
+  { name: 'Supervisor', icon: FiEye, status: 'Human review required', description: 'Give the operations team final say with source context.', detail: 'No source automatically approves dispatch, HOS clearance, legal compliance, carrier eligibility or official ELD actions.', to: '/sis/supervisor', action: 'Open Supervisor' },
 ];
 
 const CONNECTIONS = [
@@ -38,10 +38,17 @@ const CONNECTIONS = [
     links: [{ to: '/sis/world-model', label: 'Open World Model' }],
   },
   {
+    id: 'supervisor',
+    title: 'SIS Supervisor and Decision Ledger',
+    status: 'Maker-checker review',
+    description: 'Review normalized events, analyze dispatch exceptions as recommendations, inspect append-only decision history, and record a separate human decision.',
+    links: [{ to: '/sis/supervisor', label: 'Open SIS Supervisor' }],
+  },
+  {
     id: 'eld',
-    title: 'ELD provider consoles',
-    status: 'Not verified as SIS sources',
-    description: 'Existing Motive and Samsara pages are legacy application views. Their identities, account scope, payload semantics, and upload coverage are not verified for SIS.',
+    title: 'ELD provider workspaces',
+    status: 'Connected · assessment separate',
+    description: 'Company-scoped Motive/Samsara credentials, verified driver mappings and provider retrieval are available in the ELD workspace. HOS assessment remains not certified.',
     links: [
       { to: '/gomotive/vehicletable', label: 'Open legacy Motive data' },
       { to: '/samsara/samsarausers', label: 'Open legacy Samsara data' },
@@ -50,8 +57,8 @@ const CONNECTIONS = [
   {
     id: 'hos-safety',
     title: 'HOS and Safety',
-    status: 'NOT ASSESSED · calculations disabled',
-    description: 'No HOS result or compliance clearance is connected. Regulatory review, verified duty-history evidence, and independently reviewed expected-result cases remain required.',
+    status: 'Operational sources connected',
+    description: 'Safety cases, defects, qualification evidence, POD gaps, ELD readiness, SAFER snapshots and Open-Meteo weather are aggregated for human review.',
     links: [
       { to: '/sis/safety', label: 'Open SIS Safety' },
       { to: '/hos-fleet', label: 'Open legacy HOS view (not SIS evidence)' },
@@ -69,8 +76,8 @@ export default function Connections() {
     <div className="sis-connections-principles" aria-label="SIS operating principles"><span><FiLayers aria-hidden="true" />Read-only first</span><span><FiShield aria-hidden="true" />Evidence before action</span><span><FiCheckCircle aria-hidden="true" />Human oversight</span></div>
     </div>
 
-    <Alert tone="warning" title="Navigation is connected; operational integrations are not certified.">
-      This page does not link driver ownership, call providers, import ELD records, calculate HOS, or authorize dispatch. Existing legacy pages are labeled and remain outside SIS evidence verification.
+    <Alert tone="info" title="SIS operational controls are connected; compliance authority remains external.">
+      SIS now surfaces company-scoped safety, ELD, SAFER, weather, onboarding and review evidence. It does not calculate legal HOS, verify road closures, certify a carrier program or authorize dispatch.
     </Alert>
 
     <section className="sis-foundation-section" aria-labelledby="sis-foundations-heading">

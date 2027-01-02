@@ -12,6 +12,9 @@ import RecordInsights from '../../design-system/RecordInsights';
 import TripMapDialog from "./TripMapDialog";
 import SelectedTripProfitability from './SelectedTripProfitability.jsx';
 import { profitabilityKey } from './useTripProfitability';
+import { postProtected } from "../maintenance/maintenanceApi";
+import "./trip-status-bar.css";
+import { dispatchAttentionReasons, dispatchNextAction, exportTripRows } from "./tripOperationsModel";
 
 const DISPATCH_MILESTONES = [
   { key: "ARRIVED_PICKUP", label: "Mark Arrived at Pickup" },
@@ -21,6 +24,56 @@ const DISPATCH_MILESTONES = [
   { key: "DELIVERED", label: "Mark Delivered" },
   { key: "DOCUMENTS_RECEIVED", label: "Mark Docs Received" },
 ];
+
+const TRIP_STAGES = [
+  { key: "ASSIGNED", label: "Assigned" },
+  { key: "ARRIVED_PICKUP", label: "At pickup" },
+  { key: "LOADED", label: "Loaded" },
+  { key: "IN_TRANSIT", label: "In transit" },
+  { key: "ARRIVED_DELIVERY", label: "At delivery" },
+  { key: "DELIVERED", label: "Delivered" },
+  { key: "DOCUMENTS_RECEIVED", label: "Documents" },
+  { key: "COMPLETED", label: "Complete" },
+];
+
+const tripStageIndex = (trip) => {
+  const status = String(trip?.status || "").toUpperCase();
+  const milestone = String(trip?.dispatch_status || "").toUpperCase();
+  if (status === "COMPLETED" || status === "COMPLETE" || milestone === "COMPLETED") return TRIP_STAGES.length - 1;
+  const milestoneIndex = DISPATCH_MILESTONES.findIndex(({ key }) => key === milestone);
+  if (milestoneIndex >= 0) return milestoneIndex + 1;
+  return 0;
+};
+
+const TripStatusBar = ({ trip }) => {
+  const status = String(trip?.status || "ACTIVE").toUpperCase();
+  const cancelled = ["CANCELLED", "CANCELED"].includes(status);
+  const splitParent = status === "SPLIT" || trip?.split_role === "PARENT";
+  const stageIndex = tripStageIndex(trip);
+  const currentLabel = cancelled ? "Cancelled" : splitParent ? "Split into A + B" : TRIP_STAGES[stageIndex].label;
+  const value = cancelled ? 0 : splitParent ? 100 : Math.round((stageIndex / (TRIP_STAGES.length - 1)) * 100);
+
+  return (
+    <div className={`trip-status-bar${cancelled ? " is-cancelled" : ""}`}>
+      <div className="trip-status-bar__heading">
+        <strong>Trip status updates {trip?.split_role && trip.split_role !== "PARENT" ? <span className="label label-info ml-1">Leg {trip.split_role}</span> : null}{trip?.is_delayed ? <span className="label label-danger ml-1">Delayed</span> : null}</strong>
+        <span>{cancelled ? "Cancelled" : `${currentLabel} · ${value}%`}</span>
+      </div>
+      <div className="trip-status-bar__track" role="progressbar" aria-label={`Trip status: ${currentLabel}`} aria-valuenow={value} aria-valuemin="0" aria-valuemax="100">
+        <span style={{ width: `${value}%` }} />
+      </div>
+      <ol className="trip-status-bar__steps" aria-label="Trip milestone progress">
+        {TRIP_STAGES.map(({ key, label }, index) => (
+          <li key={key} className={splitParent || index < stageIndex ? "is-complete" : index === stageIndex ? "is-current" : ""}>
+            <span>{index + 1}</span>{label}
+          </li>
+        ))}
+      </ol>
+      {splitParent && trip?.split_info && <div className="trip-status-split-links"><span>Operational work moved to</span><strong>{trip.split_info.leg_a_tms_trip_id}</strong><i className="fa fa-exchange" aria-hidden="true" /><strong>{trip.split_info.leg_b_tms_trip_id}</strong><small>{trip.split_info.transfer_address}</small></div>}
+      {trip?.split_role && trip.split_role !== "PARENT" && trip?.parent_tms_trip_id && <div className="trip-status-leg-context"><span>Leg {trip.split_role}</span><strong>From {trip.parent_tms_trip_id}</strong><small>Transfer: {trip.transfer_address}</small></div>}
+    </div>
+  );
+};
 
 const Triplist = () => {
   const [list, setList] = useState([]);
@@ -47,6 +100,9 @@ const Triplist = () => {
   const [showSyncMap, setShowSyncMap] = useState(false);
   const [profitSelection, setProfitSelection] = useState([]);
   const [profitabilityDrafts, setProfitabilityDrafts] = useState({});
+  const [trackingLinks, setTrackingLinks] = useState([]);
+  const [trackingUrl, setTrackingUrl] = useState('');
+  const [trackingBusy, setTrackingBusy] = useState(false);
   const updateProfitabilityDraft = useCallback((key, draft) => {
     setProfitabilityDrafts(current => ({ ...current, [key]: draft }));
   }, []);
@@ -148,6 +204,9 @@ const Triplist = () => {
       });
       if (res.data?.status) {
         setReadiness(res.data);
+        const tracking = await axios.get(`${BASE_URL}api/tracking/${encodeURIComponent(tripKey)}/links`, { withCredentials: true });
+        setTrackingLinks(tracking.data?.links || []);
+        setTrackingUrl('');
       } else {
         setWorkflowError(res.data?.message || 'Could not load trip completion readiness.');
       }
@@ -156,6 +215,31 @@ const Triplist = () => {
     } finally {
       setReadinessLoading(false);
     }
+  };
+
+  const createTrackingLink = async () => {
+    if (!workflowTrip?.tmsTriptId || trackingBusy) return;
+    setTrackingBusy(true);
+    try {
+      const reply = await postProtected(`api/tracking/${encodeURIComponent(workflowTrip.tmsTriptId)}/create`, { valid_days: 7 });
+      const url = `${window.location.origin}${reply.data.tracking_url}`;
+      setTrackingUrl(url);
+      await navigator.clipboard?.writeText(url);
+      const list = await axios.get(`${BASE_URL}api/tracking/${encodeURIComponent(workflowTrip.tmsTriptId)}/links`, { withCredentials: true });
+      setTrackingLinks(list.data?.links || []);
+      toast.success("Customer tracking link created and copied.");
+    } catch (error) { toast.error(error.response?.data?.message || "Could not create tracking link."); }
+    finally { setTrackingBusy(false); }
+  };
+
+  const revokeTrackingLink = async (id) => {
+    setTrackingBusy(true);
+    try {
+      await postProtected(`api/tracking/links/${id}/revoke`, {});
+      setTrackingLinks(current => current.map(link => String(link.id) === String(id) ? { ...link, revoked_at: new Date().toISOString() } : link));
+      toast.success("Tracking link revoked.");
+    } catch (error) { toast.error(error.response?.data?.message || "Could not revoke tracking link."); }
+    finally { setTrackingBusy(false); }
   };
 
   const syncUpdatedTripRow = (tripKey, nextFields) => {
@@ -264,7 +348,10 @@ const Triplist = () => {
       || (statusFilter === 'active' && ['ACTIVE', 'IN_PROGRESS'].includes(status))
       || (statusFilter === 'paused' && status === 'PAUSED')
       || (statusFilter === 'completed' && status === 'COMPLETED')
-      || (statusFilter === 'cancelled' && ['CANCELLED', 'CANCELED'].includes(status));
+      || (statusFilter === 'cancelled' && ['CANCELLED', 'CANCELED'].includes(status))
+      || (statusFilter === 'split' && status === 'SPLIT')
+      || (statusFilter === 'legs' && ['A', 'B'].includes(trip.split_role))
+      || (statusFilter === 'attention' && dispatchAttentionReasons(trip).length > 0);
     return matchesSearch && matchesDriver && matchesCarrier && matchesStatus;
   });
 
@@ -279,21 +366,23 @@ const Triplist = () => {
     else if (status === 'PAUSED') counts.paused += 1;
     else if (status === 'COMPLETED') counts.completed += 1;
     else if (['CANCELLED', 'CANCELED'].includes(status)) counts.cancelled += 1;
+    else if (status === 'SPLIT') counts.split += 1;
+    if (['A', 'B'].includes(trip.split_role)) counts.legs += 1;
     return counts;
-  }, { total: 0, active: 0, paused: 0, completed: 0, cancelled: 0 }), [list]);
+  }, { total: 0, active: 0, paused: 0, completed: 0, cancelled: 0, split: 0, legs: 0 }), [list]);
 
   return (
     <div className="content-wrapper iso-ui iso-workspace dispatch-profit-board" data-iso-theme="light">
-      <PageHeader title="Manage Trips" actions={<div className="d-flex gap-2"><Button variant="secondary" onClick={loadTrips} disabled={loading}>Refresh</Button><Link to="/createtrips" className="iso-button iso-button--primary">Create trip</Link></div>}>Review dispatch status, routes, assignments, and trip documents.</PageHeader>
+      <PageHeader title="Manage Trips" actions={<div className="d-flex gap-2"><Button variant="secondary" onClick={() => exportTripRows(filteredTrips)} disabled={!filteredTrips.length}>Export view</Button><Button variant="secondary" onClick={loadTrips} disabled={loading}>Refresh</Button><Link to="/createtrips" className="iso-button iso-button--primary">Create trip</Link></div>}>Review dispatch status, routes, assignments, and trip documents.</PageHeader>
       <SelectedTripProfitability trips={selectedProfitTrips} pageTrips={currentItems} drafts={profitabilityDrafts} hiddenCount={selectedProfitTrips.filter(trip => !filteredTrips.some(row => profitabilityKey(row) === profitabilityKey(trip))).length} onClear={() => setProfitSelection([])} />
       <section className="content">
         <div className="row">
           <div className="col-md-12 col-xs-12">
             <div id="messages" />
-            <WorkspaceSummary items={[["All trips",tripCounts.total],["Active / in progress",tripCounts.active],["Paused",tripCounts.paused],["Completed",tripCounts.completed],["Cancelled",tripCounts.cancelled]]} unavailable={loading || Boolean(loadError)} />
+            <WorkspaceSummary items={[["All trips",tripCounts.total],["Needs attention",list.filter(trip => dispatchAttentionReasons(trip).length > 0).length],["Active / in progress",tripCounts.active],["Split legs",tripCounts.legs],["Split parents",tripCounts.split],["Completed",tripCounts.completed],["Cancelled",tripCounts.cancelled]]} unavailable={loading || Boolean(loadError)} />
             <RecordInsights title="Trip analytics" getDate={row=>row.pickup_date} dateLabel="Scheduled pickups by date" rows={filteredTrips} loading={loading} unavailable={Boolean(loadError)} secondaryLabel="Recorded dispatch stage" getSecondary={row => row.dispatch_status} workflow={['Assignment','Pickup','In transit','Delivery','Proof of delivery','Profitability review']} />
             {loadError && <Alert tone="danger" title="Trips unavailable" action={<Button variant="secondary" onClick={loadTrips}>Try again</Button>}>{loadError}</Alert>}
-            <div className="box">
+            <div className="box trip-board-card">
               <div className="box-header">
                 <h3 className="box-title">Trip board</h3><div className="text-muted small">{filteredTrips.length} matching · {tripCounts.active} active · {tripCounts.paused} paused</div>
               </div>
@@ -302,7 +391,7 @@ const Triplist = () => {
                   <Input label="Search trips" type="search" placeholder="Order, company, address or trip ID" value={searchTerm} onChange={(e)=>{setSearchTerm(e.target.value);setCurrentPage(0);}} />
                   <Input label="Filter driver" type="search" placeholder="Driver name..." value={driverFilter} onChange={(e)=>{setDriverFilter(e.target.value);setCurrentPage(0);}} />
                   <Input label="Filter carrier" type="search" placeholder="Carrier name..." value={carrierFilter} onChange={(e)=>{setCarrierFilter(e.target.value);setCurrentPage(0);}} />
-                  <Select label="Trip status" value={statusFilter} onChange={(e)=>{setStatusFilter(e.target.value);setCurrentPage(0);}}><option value="all">All statuses</option><option value="active">Active or in progress</option><option value="paused">Paused</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></Select>
+                  <Select label="Trip status" value={statusFilter} onChange={(e)=>{setStatusFilter(e.target.value);setCurrentPage(0);}}><option value="all">All statuses</option><option value="attention">Needs dispatcher attention</option><option value="active">Active or in progress</option><option value="legs">Split legs A / B</option><option value="split">Split parent trips</option><option value="paused">Paused</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></Select>
                   <Select label="Rows per page" value={itemsPerPage} onChange={handleItemsPerPageChange}><option value={10}>10</option><option value={25}>25</option><option value={50}>50</option><option value={100}>100</option></Select>
                   <div className="iso-workspace-filter-actions">
                     <Button variant="secondary" disabled={!selectedMapTrip || loading || Boolean(loadError)} onClick={() => setShowSyncMap(true)}>
@@ -326,7 +415,7 @@ const Triplist = () => {
                         className="table table-bordered table-striped dataTable no-footer"
                         role="grid"
                         aria-describedby="manageTable_info"
-                        style={{ width: '100%', minWidth: 1200 }}
+                        style={{ width: '100%', minWidth: 1280 }}
                       >
                         <thead>
                           <tr role="row">
@@ -339,30 +428,31 @@ const Triplist = () => {
                             <th scope="col">Delivery Date &amp; Time</th>
                             <th scope="col">Assigned Driver</th>
                             <th scope="col">Assigned Truck</th>
-                            <th scope="col">Status</th>
                             <th scope="col">Documents</th>
-                            <th style={{ width: 210 }}>Action</th>
+                            <th className="trip-actions-heading">Actions</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {loading && <tr><td colSpan={9} className="text-center text-muted p-4"><i className="fa fa-spinner fa-spin" /> Loading trips…</td></tr>}
+                          {loading && <tr><td colSpan={8} className="text-center text-muted p-4"><i className="fa fa-spinner fa-spin" /> Loading trips…</td></tr>}
                           {!loading && !loadError && currentItems.length === 0 && (
-                            <tr><td colSpan={9} className="text-center text-muted p-4">No trips match these filters. Adjust the search or clear filters.</td></tr>
+                            <tr><td colSpan={8} className="text-center text-muted p-4">No trips match these filters. Adjust the search or clear filters.</td></tr>
                           )}
                           {!loading && !loadError && currentItems.map((item) => {
                             const isMapSelected = selectedMapTrip && String(selectedMapTrip.id) === String(item.id);
+                            const attention = dispatchAttentionReasons(item);
+                            const nextAction = dispatchNextAction(item);
                             return (
+                            <React.Fragment key={item.id}>
                             <tr
                               role="row"
-                              key={item.id}
-                              className={isMapSelected ? "info" : undefined}
+                              className={`${isMapSelected ? "info " : ""}${attention.length ? "trip-row-needs-attention" : ""}`}
                               style={{ cursor: "pointer" }}
                               onClick={() => {
                                 setSelectedMapTrip(item);
                                 setShowSyncMap(true);
                               }}
                             >
-                              <td><input type="checkbox" aria-label={`Select trip ${item.tmsTriptId || item.id}`} checked={profitSelection.includes(profitabilityKey(item))} onClick={event => event.stopPropagation()} onChange={() => setProfitSelection(current => current.includes(profitabilityKey(item)) ? current.filter(key => key !== profitabilityKey(item)) : [...current, profitabilityKey(item)])} />{' '}<strong>{item.customer_orderno || item.loadno || `Trip ${item.id}`}</strong><div className="small text-muted">Trip ID {item.tmsTriptId || item.id}{item.order_id ? ` · Order #${item.order_id}` : ''}</div></td>
+                              <td><input type="checkbox" aria-label={`Select trip ${item.tmsTriptId || item.id}`} checked={profitSelection.includes(profitabilityKey(item))} onClick={event => event.stopPropagation()} onChange={() => setProfitSelection(current => current.includes(profitabilityKey(item)) ? current.filter(key => key !== profitabilityKey(item)) : [...current, profitabilityKey(item)])} />{' '}<strong>{item.customer_orderno || item.loadno || `Trip ${item.id}`}</strong>{item.split_role && <span className={`label ${item.split_role === 'PARENT' ? 'label-default' : 'label-info'} ml-1`}>{item.split_role === 'PARENT' ? 'Split parent' : `Leg ${item.split_role}`}</span>}<div className="small text-muted">Trip ID {item.tmsTriptId || item.id}{item.order_id ? ` · Order #${item.order_id}` : ''}{item.planned_miles ? ` · ${Number(item.planned_miles).toLocaleString()} mi` : ''}</div></td>
                               <td>
                                 <div>{item.company || item.customer_name || '—'}</div>
                                 <div className="small text-muted">
@@ -391,104 +481,95 @@ const Triplist = () => {
                                 <strong>{item.truck_number || item.truckunitnumber || 'Unassigned'}</strong>
                                 <div className="small text-muted">Trailer: {item.trailer_number || item.trailortype || '—'}</div>
                               </td>
-                              <td>
-                                <span className={`label ${String(item.status || 'ACTIVE').toUpperCase() === 'COMPLETED' ? 'label-success' : ['CANCELLED', 'CANCELED'].includes(String(item.status || '').toUpperCase()) ? 'label-danger' : String(item.status || 'ACTIVE').toUpperCase() === 'PAUSED' ? 'label-warning' : 'label-primary'}`}>{item.status || 'ACTIVE'}</span>
-                                {item.is_delayed && <span className="label label-danger ml-1">DELAYED</span>}
-                                {item.dispatch_status && (
-                                  <div className="small text-muted mt-1">Milestone: <strong>{item.dispatch_status}</strong></div>
-                                )}
-                              </td>
-                              <td>{item.custom_paper_name || item.custom_paper ? <span className="label label-info">{item.custom_paper_name || item.custom_paper}</span> : <span className="text-muted">No document attached</span>}</td>
-                              <td style={{ opacity: item.status === 'CANCELLED' ? 0.5 : 1 }} onClick={(e) => e.stopPropagation()}>
+                              <td>{item.custom_paper_name || item.custom_paper ? <span className="label label-info">{item.custom_paper_name || item.custom_paper}</span> : <span className="text-muted">No document attached</span>}{!!attention.length && <div className="trip-attention-list">{attention.slice(0, 2).map(reason => <span key={reason}>{reason}</span>)}</div>}</td>
+                              <td className="trip-actions-cell" style={{ opacity: item.status === 'CANCELLED' ? 0.65 : 1 }} onClick={(e) => e.stopPropagation()}>
+                                <div className="trip-actions-primary">
+                                <Link to={nextAction.to} className={`btn btn-sm btn-${nextAction.tone === 'primary' ? 'primary' : nextAction.tone === 'danger' ? 'danger' : nextAction.tone === 'warning' ? 'warning' : 'info'}`}>
+                                  {nextAction.label}
+                                </Link>
                                 <button
                                   type="button"
-                                  className={`btn btn-xs ${isMapSelected ? 'btn-primary' : 'btn-default'}`}
+                                  className={`btn btn-sm ${isMapSelected ? 'btn-primary' : 'btn-default'}`}
                                   onClick={() => {
                                     setSelectedMapTrip(item);
                                     setShowSyncMap(true);
                                   }}
                                 >
                                   Show on Map
-                                </button>{' '}
-                                {!['COMPLETED', 'CANCELLED', 'CANCELED'].includes(String(item.status || '').toUpperCase()) && item.tmsTriptId && (
+                                </button>
+                                {!['COMPLETED', 'CANCELLED', 'CANCELED', 'SPLIT'].includes(String(item.status || '').toUpperCase()) && item.tmsTriptId && (
                                   <>
                                     <button
                                       type="button"
-                                      className="btn btn-success btn-xs"
+                                      className="btn btn-primary btn-sm"
                                       onClick={() => openWorkflowModal(item, false)}
                                     >
-                                      Complete Trip
-                                    </button>{' '}
-                                    <button
-                                      type="button"
-                                      className="btn btn-primary btn-xs"
-                                      onClick={() => openWorkflowModal(item, false)}
-                                    >
-                                      Update Status
-                                    </button>{' '}
+                                      <i className="fa fa-pencil" /> Update / Complete Trip
+                                    </button>
                                   </>
                                 )}
                                 {String(item.status || '').toUpperCase() === 'COMPLETED' && item.tmsTriptId && (
                                   <button
                                     type="button"
-                                    className="btn btn-default btn-xs"
+                                    className="btn btn-default btn-sm"
                                     onClick={() => openWorkflowModal(item, true)}
                                   >
                                     Audit History
                                   </button>
                                 )}
-                                <span>More actions</span>
-                                <Link
-                                  type="button"
-                                  className="btn btn-info btn-xs"
-                                  to={`/tripsplit/${item.id}`}
-                                >
-                                  Split
-                                </Link>
+                                {String(item.status || '').toUpperCase() === 'SPLIT' && (
+                                  <Link to={`/trips/split/${encodeURIComponent(item.trip_row_id || item.tmsTriptId || item.id)}`} className="btn btn-default btn-sm">
+                                    <i className="fa fa-code-fork" /> View A / B split
+                                  </Link>
+                                )}
+                                </div>
+                                <details className="trip-actions-more">
+                                  <summary>More actions</summary>
+                                  <div className="trip-actions-menu">
                                 <Link
                                   to={`/trips/update/${item.id}`}
-                                  className="btn btn-default btn-xs"
+                                  className="btn btn-default btn-sm"
                                 >
-                                  <i className="fa fa-pencil" />
+                                  <i className="fa fa-edit" /> Edit
                                 </Link>
                                 <a
                                   target="_blank"
                                   rel="noreferrer"
                                   href={`${BASE_URL}pdf/invoice_log.php?id=${encodeURIComponent(item.order_id || item.id)}${item.trip_row_id ? `&trip_id=${encodeURIComponent(item.trip_row_id)}` : ''}`}
-                                  className="btn btn-danger btn-xs"
+                                  className="btn btn-danger btn-sm"
                                 >
                                   Dispatch
                                 </a>
                                 {item.tmsTriptId && (
                                   <Link
                                     to={`/tripviewer/${item.tmsTriptId}`}
-                                    className="btn btn-default btn-xs"
+                                    className="btn btn-default btn-sm"
                                   >
                                     Map
                                   </Link>
                                 )}
-                                <Link to={invoiceTripUrl(item.tmsTriptId)} className="btn btn-warning btn-xs">Invoice</Link>
+                                <Link to={invoiceTripUrl(item.tmsTriptId)} className="btn btn-warning btn-sm">Invoice</Link>
                                 <Link
                                   to={`/trips/assign/${encodeURIComponent(item.tmsTriptId || item.id)}`}
-                                  className="btn btn-success btn-xs"
+                                  className="btn btn-success btn-sm"
                                 >
                                   Assign
                                 </Link>
-                                <Link
-                                  to={`/trips/split/${item.id}`}
-                                  className="btn btn-xs btn-warning"
+                                {String(item.status || '').toUpperCase() !== 'SPLIT' && <Link
+                                  to={`/trips/split/${encodeURIComponent(item.trip_row_id || item.tmsTriptId || item.id)}`}
+                                  className="btn btn-sm btn-warning"
                                 >
-                                  Split Trip
-                                </Link>
+                                  <i className="fa fa-code-fork" /> Split into A / B
+                                </Link>}
                                 <Link
                                   to={`/trips/add-stop/${item.id}`}
-                                  className="btn btn-xs btn-info"
+                                  className="btn btn-sm btn-info"
                                 >
                                   Add Stop
                                 </Link>
                                 <Link
                                   to={`/trips/review/${encodeURIComponent(item.tmsTriptId || item.id)}`}
-                                  className="btn btn-xs btn-primary"
+                                  className="btn btn-sm btn-primary"
                                 >
                                   Review P&amp;L
                                 </Link>
@@ -496,7 +577,7 @@ const Triplist = () => {
                                 {item.status !== 'CANCELLED' && item.status !== 'COMPLETED' && (
                                   <button
                                     type="button"
-                                    className="btn btn-danger btn-xs"
+                                    className="btn btn-danger btn-sm"
                                     title="Cancel this trip (records preserved)"
                                     onClick={() => handleCancel(item)}
                                     disabled={cancellingId === item.id}
@@ -504,8 +585,14 @@ const Triplist = () => {
                                     <i className={`fa ${cancellingId === item.id ? 'fa-spinner fa-spin' : 'fa-ban'}`} /> Cancel
                                   </button>
                                 )}
+                                  </div>
+                                </details>
                               </td>
                             </tr>
+                            <tr className="trip-status-row">
+                              <td colSpan={8}><TripStatusBar trip={item} /></td>
+                            </tr>
+                            </React.Fragment>
                             );
                           })}
                         </tbody>
@@ -576,6 +663,19 @@ const Triplist = () => {
                       <strong>Delivery Confirmed:</strong> {readiness.delivery_confirmed ? 'Yes' : 'No'} ·{" "}
                       <strong>POD Uploaded:</strong> {readiness.has_pod ? 'Yes' : 'Missing'}
                     </div>
+                    <TripStatusBar trip={readiness.trip} />
+                    <section className="panel panel-default p-3" style={{ border: '1px solid #ddd', borderRadius: 6, marginBottom: 12 }}>
+                      <strong>Customer tracking access</strong>
+                      <p className="small text-muted mb-2">Create a seven-day, read-only shipment link. It excludes rates, driver contact details, exact GPS, internal notes and compliance conclusions.</p>
+                      <div className="d-flex flex-wrap gap-2 align-items-center mb-2">
+                        <button type="button" className="btn btn-default btn-sm" disabled={trackingBusy} onClick={createTrackingLink}>{trackingBusy ? 'Creating…' : 'Create & copy tracking link'}</button>
+                        {trackingUrl && <input aria-label="Customer tracking URL" className="form-control input-sm" readOnly value={trackingUrl} style={{ minWidth: 360, flex: 1 }} onFocus={event => event.target.select()} />}
+                      </div>
+                      {!!trackingLinks.length && <ul className="list-unstyled mb-0">{trackingLinks.slice(0,5).map(link => <li key={link.id} className="d-flex justify-content-between align-items-center gap-2 py-1">
+                        <span className="small">Created {new Date(link.created_at).toLocaleString()} · {link.revoked_at ? 'Revoked' : new Date(link.expires_at).getTime() <= Date.now() ? 'Expired' : `Expires ${new Date(link.expires_at).toLocaleString()}`} · {link.view_count} views</span>
+                        {!link.revoked_at && new Date(link.expires_at).getTime() > Date.now() && <button type="button" className="btn btn-danger btn-xs" disabled={trackingBusy} onClick={() => revokeTrackingLink(link.id)}>Revoke</button>}
+                      </li>)}</ul>}
+                    </section>
 
                     {String(readiness.trip?.status || '').toUpperCase() !== 'COMPLETED' && (
                       <>
@@ -627,6 +727,22 @@ const Triplist = () => {
                           </ul>
                         ) : (
                           <p className="mb-1 mt-1">All required delivery and POD requirements are satisfied.</p>
+                        )}
+
+                        {!!readiness.communications?.length && (
+                          <section className="panel panel-default p-3" style={{ border: '1px solid #ddd', borderRadius: 6, marginBottom: 12 }}>
+                            <strong>Customer communications history</strong>
+                            <p className="small text-muted">Email attempts and tracking-link access are shown separately from operational milestone evidence.</p>
+                            <div className="table-responsive"><table className="table table-condensed">
+                              <thead><tr><th>Time</th><th>Channel</th><th>Status / target</th><th>Attempts / detail</th></tr></thead>
+                              <tbody>{readiness.communications.map(item => <tr key={`${item.kind}-${item.id}`}>
+                                <td>{item.at ? new Date(item.at).toLocaleString() : '—'}</td>
+                                <td>{item.kind === 'MILESTONE_EMAIL' ? `${item.milestone || 'Status'} email` : `Customer tracking link${item.customer_acknowledged?' · viewed':' · not viewed yet'}`}</td>
+                                <td><span className={`label ${item.status === 'SENT' || item.status === 'ACTIVE' ? 'label-success' : item.status === 'FAILED' || item.status === 'EXPIRED' ? 'label-warning' : 'label-default'}`}>{item.status}</span><div className="small text-muted">{item.target}</div></td>
+                                <td>{item.kind === 'CUSTOMER_TRACKING_LINK' ? `${item.attempts} views` : `${item.attempts} attempts`}{item.first_viewed_at ? <div className="small text-success">First viewed {new Date(item.first_viewed_at).toLocaleString()}</div> : null}{item.error ? <div className="small text-danger">{item.error}</div> : null}{item.next_attempt_at ? <div className="small text-muted">Next/expiry: {new Date(item.next_attempt_at).toLocaleString()}</div> : null}</td>
+                              </tr>)}</tbody>
+                            </table></div>
+                          </section>
                         )}
                         <div className="small">
                           Attached documents ({(readiness.documents || []).length}):{" "}

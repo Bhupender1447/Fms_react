@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import RecordInsights from '../../design-system/RecordInsights';
 import ReactPaginate from 'react-paginate';
 import { toast } from 'react-toastify';
+import { postProtected } from '../maintenance/maintenanceApi';
 
 const AccountsPayableReceivableList = () => {
   const [data, setData] = useState([]);
@@ -59,10 +60,10 @@ const AccountsPayableReceivableList = () => {
     const ref = window.prompt(`Payment reference for ${item.vendor_name} (#${item.invoice_number}):`, "");
     if (ref === null) return;
     try {
-      const res = await axios.post(`${BASE_URL}api/expense-ocr/payables/pay`, {
+      const res = await postProtected("api/expense-ocr/payables/pay", {
         id: item.id,
         payment_reference: ref,
-      }, { withCredentials: true });
+      });
       if (res.data?.status) {
         toast.success("Vendor payable marked paid.");
         fetchVendorPayables();

@@ -5,6 +5,10 @@ import { BASE_URL } from '../config';
 import TripMapDialog from './trips/TripMapDialog';
 import SelectedTripProfitability from './trips/SelectedTripProfitability.jsx';
 import { profitabilityKey } from './trips/useTripProfitability';
+import DispatchExceptionQueue from './dispatch/DispatchExceptionQueue';
+import DispatchNotificationQueue from './dispatch/DispatchNotificationQueue';
+import { dispatchAttentionReasons, dispatchNextAction, exportTripRows, isTodayTrip } from './trips/tripOperationsModel';
+import './dispatch-board-operations.css';
 
 function cleanAddr(raw) {
   const s = String(raw || '').trim();
@@ -27,9 +31,10 @@ const DispatchBoard = () => {
   const [drivers, setDrivers] = useState([]);
   const [carriers, setCarriers] = useState([]);
   const [summary, setSummary] = useState({ total: 0, assigned: 0, unassigned: 0, delayed: 0 });
+  const [exceptions, setExceptions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState('all'); // all | unassigned | assigned | delayed
+  const [activeTab, setActiveTab] = useState('all'); // all | unassigned | assigned | delayed | today | attention
   const [search, setSearch] = useState('');
   const [driverFilter, setDriverFilter] = useState('');
   const [carrierFilter, setCarrierFilter] = useState('');
@@ -55,6 +60,7 @@ const DispatchBoard = () => {
       if (Array.isArray(res.data?.drivers)) setDrivers(res.data.drivers);
       if (Array.isArray(res.data?.carriers)) setCarriers(res.data.carriers);
       if (res.data?.summary) setSummary(res.data.summary);
+      if (Array.isArray(res.data?.exceptions)) setExceptions(res.data.exceptions);
       setLastRefreshed(new Date().toLocaleTimeString());
     } catch (err) {
       if (!quiet) {
@@ -67,8 +73,11 @@ const DispatchBoard = () => {
 
   useEffect(() => {
     loadTrips(false);
-    const timer = setInterval(() => {
-      axios.get(`${BASE_URL}api/dispatch/live-updates`, { withCredentials: true })
+    let inFlight = false;
+    const poll = () => {
+      if (inFlight || document.visibilityState === 'hidden' || navigator.onLine === false) return;
+      inFlight = true;
+      axios.get(`${BASE_URL}api/dispatch/live-updates`, { withCredentials: true, timeout: 15000 })
         .then((res) => {
           const updates = res.data?.updates;
           if (!Array.isArray(updates)) return;
@@ -90,9 +99,13 @@ const DispatchBoard = () => {
           }));
           setLastRefreshed(new Date().toLocaleTimeString());
         })
-        .catch(() => {});
-    }, 8000);
-    return () => clearInterval(timer);
+        .catch(() => {})
+        .finally(() => { inFlight = false; });
+    };
+    const timer = setInterval(poll, 20000);
+    const visible = () => { if (document.visibilityState !== 'hidden') poll(); };
+    document.addEventListener('visibilitychange', visible);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', visible); };
   }, [loadTrips]);
 
   const filtered = useMemo(() => {
@@ -101,6 +114,9 @@ const DispatchBoard = () => {
       if (activeTab === 'unassigned' && isAssigned) return false;
       if (activeTab === 'assigned' && !isAssigned) return false;
       if (activeTab === 'delayed' && !t.is_delayed) return false;
+      if (activeTab === 'today' && !isTodayTrip(t)) return false;
+      if (activeTab === 'attention' && dispatchAttentionReasons(t).length === 0) return false;
+      if (activeTab === 'handoffs' && !(t.split_role || String(t.status || '').toUpperCase() === 'SPLIT')) return false;
 
       if (driverFilter && String(t.driver_record_id || t.driver_id || '') !== String(driverFilter)
         && !String(t.driver_name || '').toLowerCase().includes(String(driverFilter).toLowerCase())) {
@@ -137,6 +153,11 @@ const DispatchBoard = () => {
   const pageRows = filtered.slice((safePage - 1) * perPage, safePage * perPage);
   const selected = [...new Map(trips.filter(trip => selectedTrips.includes(profitabilityKey(trip))).map(trip => [profitabilityKey(trip), trip])).values()];
   const toggleTrip = trip => setSelectedTrips(current => current.includes(profitabilityKey(trip)) ? current.filter(key => key !== profitabilityKey(trip)) : [...current, profitabilityKey(trip)]);
+  const tabCounts = {
+    today: trips.filter(trip => isTodayTrip(trip)).length,
+    attention: trips.filter(trip => dispatchAttentionReasons(trip).length > 0).length,
+    handoffs: trips.filter(trip => trip.split_role || String(trip.status || '').toUpperCase() === 'SPLIT').length,
+  };
 
   return (
     <div className="content-wrapper dispatch-profit-board" style={{ minHeight: '100vh', background: '#f8fafc' }}>
@@ -152,6 +173,7 @@ const DispatchBoard = () => {
             <Link to="/orderlist" className="btn btn-outline-secondary btn-sm">Open Order Board</Link>
             <Link to="/triplist" className="btn btn-outline-primary btn-sm">Manage Trips</Link>
             <Link to="/tripsmap" className="btn btn-outline-info btn-sm">Live Map</Link>
+            <button type="button" className="btn btn-outline-success btn-sm" onClick={() => exportTripRows(filtered)} disabled={!filtered.length}>Export visible</button>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => loadTrips(false)} disabled={loading}>
               {loading ? 'Refreshing...' : 'Refresh Now'}
             </button>
@@ -160,14 +182,20 @@ const DispatchBoard = () => {
 
         {error && <div className="alert alert-danger">{error}</div>}
 
+        <DispatchExceptionQueue rows={exceptions} />
+        <DispatchNotificationQueue />
+
         <div className="row mb-3">
           {[
             { key: 'all', label: 'All Trips', count: summary.total || trips.length, color: '#1e3a8a' },
             { key: 'unassigned', label: 'Unassigned Trips', count: summary.unassigned, color: '#b45309' },
             { key: 'assigned', label: 'Assigned Trips', count: summary.assigned, color: '#166534' },
             { key: 'delayed', label: 'Delayed / Overdue', count: summary.delayed, color: '#b91c1c' },
+            { key: 'today', label: "Today's pickups / deliveries", count: tabCounts.today, color: '#7c3aed' },
+            { key: 'attention', label: 'Needs dispatcher attention', count: tabCounts.attention, color: '#c2410c' },
+            { key: 'handoffs', label: 'A/B handoffs', count: tabCounts.handoffs, color: '#0369a1' },
           ].map((card) => (
-            <div className="col-md-3 col-sm-6 mb-2" key={card.key}>
+            <div className="col-xl mb-2" key={card.key}>
               <div
                 onClick={() => { setActiveTab(card.key); setPage(1); }}
                 role="button"
@@ -258,7 +286,7 @@ const DispatchBoard = () => {
                   <th>Carrier & Truck</th>
                   <th>Pickup</th>
                   <th>Delivery</th>
-                  <th>Status & Live Update</th>
+                  <th>Status & Next Action</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -271,8 +299,10 @@ const DispatchBoard = () => {
                   const effStatus = row.dispatch_status || row.trip_status || row.status || 'ACTIVE';
                   const tone = statusTone(effStatus);
                   const orderTargetId = row.order_id || row.id;
+                  const attention = dispatchAttentionReasons(row);
+                  const nextAction = dispatchNextAction(row);
                   return (
-                    <tr key={`${row.tmsTriptId || row.id}-${idx}`}>
+                    <tr key={`${row.tmsTriptId || row.id}-${idx}`} className={attention.length ? 'dispatch-row-needs-attention' : undefined}>
                       <td>
                         <input type="checkbox" aria-label={`Select trip ${row.tmsTriptId || row.id}`} checked={selectedTrips.includes(profitabilityKey(row))} onChange={() => toggleTrip(row)} />{' '}
                         <div className="font-weight-bold">{row.tmsTriptId || `TRIP-${row.id}`}</div>
@@ -324,6 +354,8 @@ const DispatchBoard = () => {
                         {row.live_gps?.last_seen && (
                           <div className="small text-success">GPS: {row.live_gps.last_seen}</div>
                         )}
+                        <Link to={nextAction.to} className={`dispatch-next-action is-${nextAction.tone}`}>{nextAction.label}<i className="fa fa-arrow-right" /></Link>
+                        {!!attention.length && <div className="dispatch-attention-list">{attention.slice(0, 3).map(reason => <span key={reason}>{reason}</span>)}</div>}
                       </td>
                       <td>
                         <div className="d-flex flex-wrap" style={{ gap: 6 }}>
@@ -339,6 +371,7 @@ const DispatchBoard = () => {
                             </Link>
                           )}
                           <Link to="/triplist" className="btn btn-sm btn-light">Manage</Link>
+                          {row.trip_row_id && String(row.status || '').toUpperCase() !== 'SPLIT' && <Link to={`/trips/split/${encodeURIComponent(row.trip_row_id)}`} className="btn btn-sm btn-outline-warning"><i className="fa fa-code-fork" /> Split A/B</Link>}
                         </div>
                       </td>
                     </tr>
@@ -355,6 +388,7 @@ const DispatchBoard = () => {
                 <span className="small mx-2">Page {safePage} of {pageCount}</span>
                 <button type="button" className="btn btn-sm btn-outline-secondary ml-2" disabled={safePage >= pageCount} onClick={() => setPage((p) => p + 1)}>Next</button>
               </div>
+              {selected.length > 0 && <div className="dispatch-selected-toolbar" role="status"><strong>{selected.length} trip{selected.length === 1 ? '' : 's'} selected</strong><span>Use the shared selection for profitability or export.</span><button type="button" className="btn btn-outline-success btn-sm" onClick={() => exportTripRows(selected, "ifm-selected-dispatch-trips.csv")}>Export selected</button><button type="button" className="btn btn-light btn-sm" onClick={() => setSelectedTrips([])}>Clear selection</button></div>}
             </div>
           )}
         </div>

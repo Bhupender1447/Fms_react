@@ -182,12 +182,12 @@ export default function WorldModel() {
 
   return (
     <main className="iso-ui sis-world-page" data-iso-theme="dark" aria-busy={loading}>
-      <PageHeader eyebrow="SIS FOUNDATION / UNDER DEVELOPMENT" title="World Model" actions={
+      <PageHeader eyebrow="SIS FOUNDATION / CONNECTED READ MODEL" title="World Model" actions={
         <Button onClick={loadSnapshot} disabled={loading || accountsLoading || !accountId}>{loading ? 'Refreshing' : 'Refresh snapshot'}</Button>
       }>A traceable operational snapshot projected from IFM orders, trips, stops, drivers, and trucks.</PageHeader>
 
-      <Alert tone="warning" title="Freshness is not assessed." className="sis-world-notice">
-        Source timestamps may be absent. This view does not certify live or regulatory data.
+      <Alert tone="info" title="Account-scoped source snapshot connected." className="sis-world-notice">
+        Source IDs, relationships and review findings are bound to this snapshot. Freshness, HOS, legal authority and dispatch clearance remain separately assessed.
       </Alert>
       <Card className="sis-world-account">
         <Select label="Authorized account" value={accountId} disabled={accountsLoading || accounts.length === 0} onChange={(event) => {
@@ -228,6 +228,7 @@ export default function WorldModel() {
           <div><dt>Relationship endpoints outside this page</dt><dd>{unresolvedLinks}</dd></div>
           <div><dt>Snapshot scope</dt><dd>{displayValue(snapshot.scope, 'Not supplied')}</dd></div>
           <div><dt>Projection schema</dt><dd>{displayValue(snapshot.schema_version, 'Not supplied')}</dd></div>
+          <div><dt>Snapshot integrity ID</dt><dd><code>{snapshot.snapshot_id}</code></dd></div>
         </dl>
       </Card>}
 
@@ -268,6 +269,14 @@ export default function WorldModel() {
                       <summary>Inspect {TYPE_LABELS[entity.entity_type] || entity.entity_type} {displayValue(entity.source?.record_id)} details</summary>
                       <dl><dt>Entity key</dt><dd>{entity.entity_key}</dd><dt>Observed by projection</dt><dd>{formatDate(entity.observed_at)}</dd></dl>
                       <AttributeList attributes={entity.attributes || {}} entityType={entity.entity_type} />
+                      {entity.source?.record_id && snapshot?.snapshot_id && <a className="iso-button iso-button--secondary" href="/sis/supervisor" onClick={() => sessionStorage.setItem('ifm.sis-proposal', JSON.stringify({
+                        title: `Review ${TYPE_LABELS[entity.entity_type] || entity.entity_type} evidence`,
+                        entity_type: (entity.entity_type === 'trip_stop' ? 'TRIP' : String(entity.entity_type).toUpperCase()),
+                        entity_id: entity.entity_type === 'trip_stop' ? String(entity.attributes?.trip_reference || entity.source.record_id) : String(entity.source.record_id),
+                        proposed_action: 'Ask an authorized human reviewer to inspect the World Model source record, confirm its freshness and ownership, and record a supported decision.',
+                        evidence_reference: `${entity.entity_key}:snapshot=${snapshot.snapshot_id}`,
+                        priority: 'NORMAL',
+                      }))}>Create SIS review</a>}
                     </details>
                   </td>
                   <td>{formatDate(entity.source?.updated_at)}</td>

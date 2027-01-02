@@ -5,11 +5,24 @@ import { FiArrowRight, FiArrowDown, FiTruck, FiUsers, FiSmartphone, FiMap, FiCpu
 import { Badge } from '../design-system/components';
 import { products, sisFoundations, workflow } from './home-content';
 import './home-phase2.css';
-import HolographicWorkflow from './HolographicWorkflow';
 import IsoviaHologram from '../components/IsoviaHologram';
+import DeferredHolographicWorkflow from './DeferredMedia';
 
 const productIcons = { ifm: FiTruck, ilb: FiUsers, driver: FiSmartphone, visibility: FiMap, sis: FiCpu, ira: FiTool };
 const demoEmail = 'mailto:Isoviafreightmanagement@gmail.com?subject=Isovia%20product%20walkthrough';
+const mediaCards = [
+  { image: '/img/meeting.webp', eyebrow: 'Connected teams', title: 'Dispatch with shared context', text: 'Keep people, loads, timing, and next actions visible across the workflow.' },
+  { image: '/img/training.webp', eyebrow: 'Driver-first', title: 'Training that meets the road', text: 'Bring trip guidance, evidence, and workflow steps closer to the driver.' },
+  { image: '/img/software.webp', eyebrow: 'Operational intelligence', title: 'See the whole movement', text: 'Connect fleet, safety, documents, maintenance, and financial follow-through.' },
+];
+const articles = [
+  ['01', 'Real-time Monitoring', 'How IFM fleet visibility improves operational efficiency.', '/Article1', '/articles/article-1-isovia.pdf'],
+  ['02', 'The Meaning of IFM', 'Isovia Inc.’s future software for connected logistics.', '/Article2', '/articles/article-2-ifm-future-logistics.pdf'],
+  ['03', 'Sustainability in Transportation', 'How efficient load planning can reduce environmental impact.', '/Article3', '/articles/article-3-isovia.pdf'],
+  ['04', 'Automation in Logistics', 'How AI and IFM help reduce manual work and improve productivity.', '/Article4', '/articles/article-4-isovia.pdf'],
+  ['05', 'Transport and Technology', 'The connection between technology and the future of transportation.', '/Article5', '/articles/article-5-isovia.pdf'],
+  ['06', 'AI and Autonomous Trucks', 'The impact of AI on transportation and future deliveries.', '/Article6', '/articles/article-6-isovia.pdf'],
+];
 
 function ProductLink({ product }) {
   const content = <>{product.action}<FiArrowRight aria-hidden="true" /></>;
@@ -38,6 +51,7 @@ export default function HomePage() {
           <div className="iso-home-actions">
             <Link className="iso-home-button iso-home-button-primary" to="/alllogin">Open your workspace <FiArrowRight aria-hidden="true" /></Link>
             <a className="iso-home-button iso-home-button-glass" href="#workflow-film">Explore the workflow <FiArrowDown aria-hidden="true" /></a>
+            <a className="iso-home-button iso-home-button-glass" href="#articles">Read our articles <FiArrowDown aria-hidden="true" /></a>
           </div>
           <div className="iso-home-hero-footnote"><span>Designed around freight teams</span><span>Canada <span aria-hidden="true">↔</span> United States</span></div>
         </div>
@@ -57,7 +71,25 @@ export default function HomePage() {
         <a href="#products"><FiLayers aria-hidden="true" /><span>One ecosystem<small>Tools for the whole move</small></span><FiArrowRight aria-hidden="true" /></a>
         <a href="#ifm-workflow"><FiMap aria-hidden="true" /><span>Connected operations<small>From intake to closeout</small></span><FiArrowRight aria-hidden="true" /></a>
         <a href="#sis-foundations"><FiCpu aria-hidden="true" /><span>Intelligence with oversight<small>Meet the SIS foundations</small></span><FiArrowRight aria-hidden="true" /></a>
+        <a href="#articles"><FiLayers aria-hidden="true" /><span>Latest articles<small>Read online or open the PDF</small></span><FiArrowRight aria-hidden="true" /></a>
       </nav>
+
+      <section className="iso-home-media" aria-labelledby="iso-home-media-title">
+        <div className="iso-home-media-copy">
+          <p className="iso-home-eyebrow">See freight move with clarity</p>
+          <h2 id="iso-home-media-title">Real work.<br /><span>One connected view.</span></h2>
+          <p>Designed for the moments that shape every load: planning, moving, checking evidence, and closing the loop.</p>
+          <div className="iso-home-media-stats">
+            <div><strong>People</strong><span>Drivers, dispatchers, agents, and customers</span></div>
+            <div><strong>Freight</strong><span>Orders, trips, equipment, routes, and documents</span></div>
+            <div><strong>Evidence</strong><span>Traceable decisions and connected operational context</span></div>
+          </div>
+        </div>
+        <figure className="iso-home-media-feature">
+          <img src="/images/truck.jpg" alt="Freight truck moving along an open highway" loading="lazy" decoding="async" fetchpriority="low" width="1024" height="500" />
+          <figcaption><span>IFM / Connected freight operations</span><strong>From planning to proof of delivery</strong></figcaption>
+        </figure>
+      </section>
 
       <section className="iso-home-section iso-home-story" aria-labelledby="iso-home-story-title">
         <div className="iso-home-section-heading">
@@ -72,9 +104,31 @@ export default function HomePage() {
         ].map(([name, description, Icon]) => <li key={name}><Icon aria-hidden="true" /><strong>{name}</strong><span>{description}</span></li>)}</ul>
       </section>
 
+      <section className="iso-home-section iso-home-gallery" aria-labelledby="iso-home-gallery-title">
+        <div className="iso-home-section-heading">
+          <div><p className="iso-home-eyebrow">Built for the people behind every move</p><h2 id="iso-home-gallery-title">Operations you can see.<br /><span>Tools your team can use.</span></h2></div>
+          <p>Explore the connected IFM direction through visual stories for dispatch, driver workflows, and operational intelligence.</p>
+        </div>
+        <div className="iso-home-gallery-grid">
+          {mediaCards.map((card, index) => <article className="iso-home-media-card" key={card.title}>
+            <div className="iso-home-media-card-image"><img src={card.image} alt="" loading="lazy" decoding="async" width="640" height="360" /><span>0{index + 1}</span></div>
+            <div><p className="iso-home-eyebrow">{card.eyebrow}</p><h3>{card.title}</h3><p>{card.text}</p></div>
+          </article>)}
+          <article className="iso-home-media-card iso-home-media-card-video">
+            <div className="iso-home-media-card-image">
+              <video controls playsInline preload="none" poster="/images/a-truck1.jpg" aria-label="Isovia freight technology clip">
+                <source src="/images/software-1bg.mp4" type="video/mp4" />
+              </video>
+              <span>CLIP</span>
+            </div>
+            <div><p className="iso-home-eyebrow">In motion</p><h3>Watch the IFM direction</h3><p>A short visual clip showing the connected operations experience. Playback is always user-controlled.</p></div>
+          </article>
+        </div>
+      </section>
+
       <section className="iso-home-section iso-home-cinema" aria-labelledby="workflow-film-title">
         <div className="iso-home-section-heading"><div><p className="iso-home-eyebrow">The bigger picture, in motion</p><h2 id="workflow-film-title">Every move. Every handoff.</h2></div><p>Explore the dispatch and delivery cycle in a holographic Isovia view. Select a stage or play the journey.</p></div>
-        <div id="workflow-film"><HolographicWorkflow /></div>
+        <div id="workflow-film"><DeferredHolographicWorkflow /></div>
         <details className="iso-home-original-film"><summary>Watch the original reference recording</summary>
         <figure className="iso-home-film">
           <div className="iso-home-film-toolbar"><span><span className="iso-home-film-dot" />ISOVIA / WORKFLOW FILM</span><span>30 seconds · Play at your pace</span></div>
@@ -110,7 +164,7 @@ export default function HomePage() {
       </section>
 
       <section id="sis-foundations" className="iso-home-section iso-home-sis" aria-labelledby="iso-home-sis-title">
-        <div className="iso-home-sis-intro"><p className="iso-home-eyebrow">The next chapter / SIS</p><h2 id="iso-home-sis-title">Intelligence with<br />a clear foundation.</h2><p>Shared context. Traceable decisions. Human oversight. SIS is being developed on top of IFM's operational records, not as a substitute for verified evidence.</p><Badge tone="warning">No autonomous execution implemented</Badge><p className="iso-home-sis-boundary">The World Model has a source implementation and inspection UI. Live account acceptance remains unverified. Other foundations are planned or early scaffolds, not operational automation.</p><div className="iso-home-sis-emblem" aria-hidden="true"><FiCpu /><span>SIS</span><small>Context before action</small></div></div>
+        <div className="iso-home-sis-intro"><p className="iso-home-eyebrow">The next chapter / SIS</p><h2 id="iso-home-sis-title">Intelligence with<br />a clear foundation.</h2><p>Shared context. Traceable events. Governance-led decisions. Human oversight. SIS now operates as a source-governed foundation on top of IFM records.</p><Badge tone="info">Human review required · no autonomous execution</Badge><p className="iso-home-sis-boundary">World Model, Event Engine, Governance, Decision Ledger, and Supervisor are connected workflows. Approval records human review only and does not authorize dispatch, legal feasibility, compliance clearance, or external execution.</p><div className="iso-home-sis-emblem" aria-hidden="true"><FiCpu /><span>SIS</span><small>Context before action</small></div></div>
         <ol className="iso-home-sis-layers">{sisFoundations.map((foundation, index) => <li key={foundation.name}><span className="iso-home-sis-number">0{index + 1}</span><div><div className="iso-home-sis-layer-heading"><h3>{foundation.name}</h3><Badge tone={index === 0 ? 'info' : 'neutral'}>{foundation.status}</Badge></div><p>{foundation.description}</p></div></li>)}</ol>
       </section>
 
@@ -118,6 +172,22 @@ export default function HomePage() {
         <div className="iso-home-section-heading"><div><p className="iso-home-eyebrow">A connected direction, not a closed system</p><h2 id="iso-home-integrations-title">Built to work in your world.</h2></div><p>Provider surfaces referenced in the application. Connectivity, data freshness, and configuration require deployment-specific verification.</p></div>
         <ul className="iso-home-integrations">{[['Google Maps', 'Maps and places'], ['PTV', 'Routing integration'], ['Motive', 'Provider records'], ['Samsara', 'Provider records']].map(([name, description]) => <li key={name}><FiCheck aria-hidden="true" /><div><strong>{name}</strong><span>{description}</span></div></li>)}</ul>
         <p className="iso-home-disclosure">Workflow illustration only. No customer, location, revenue, or performance metrics are displayed.</p>
+      </section>
+
+      <section id="articles" className="iso-home-section iso-home-articles" aria-labelledby="iso-home-articles-title">
+        <div className="iso-home-section-heading">
+          <div><p className="iso-home-eyebrow">Articles / Ideas for connected freight</p><h2 id="iso-home-articles-title">Perspectives on the future<br /><span>of freight and fleet operations.</span></h2></div>
+          <p>Read Isovia articles online or open the original PDF edition. Each PDF is user-opened and hosted directly with the website.</p>
+        </div>
+        <div className="iso-home-article-grid">{articles.map(([number, title, description, route, pdf]) => <article key={number} className="iso-home-article-card">
+          <div className="iso-home-article-number">ARTICLE / {number}</div>
+          <h3>{title}</h3>
+          <p>{description}</p>
+          <div className="iso-home-article-actions">
+            <Link to={route} className="iso-home-text-link">Read article <FiArrowRight aria-hidden="true" /></Link>
+            <a href={pdf} target="_blank" rel="noreferrer" className="iso-home-text-link" aria-label={`Open PDF: ${title}`}>Open PDF <FiArrowRight aria-hidden="true" /></a>
+          </div>
+        </article>)}</div>
       </section>
 
       <section className="iso-home-section iso-home-contact" aria-labelledby="iso-home-contact-title">

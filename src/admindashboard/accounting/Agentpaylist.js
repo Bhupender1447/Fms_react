@@ -15,7 +15,7 @@ const Agentpaylist = () => {
     const [payrollData, setPayrollData] = useState([]);
     const [filteredData, setFilteredData] = useState([]);
     const [searchName, setSearchName] = useState('');
-    const [searchDate, setSearchDate] = useState('');
+    
     const [sortField, setSortField] = useState(null);
     const [sortOrder, setSortOrder] = useState('asc');
 

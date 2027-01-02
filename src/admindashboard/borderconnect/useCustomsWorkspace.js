@@ -5,8 +5,8 @@ import { BASE_URL } from '../../config';
 import { customsRequest, customsError, newCustomsKey } from './customsApi';
 
 export function useCustomsAccount() {
-  const [query] = useSearchParams();
-  const [accounts, setAccounts] = useState([]), [account, setAccount] = useState(''), [error, setError] = useState('');
+  const [query, setQuery] = useSearchParams();
+  const [accounts, setAccounts] = useState([]), [account, setSelectedAccount] = useState(''), [error, setError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
     Promise.resolve(axios.get(`${BASE_URL}api/account-contexts`, { withCredentials: true, signal: controller.signal })).then(({ data }) => {
@@ -14,10 +14,17 @@ export function useCustomsAccount() {
       if (controller.signal.aborted) return;
       setAccounts(data.accounts);
       const requested = query.get('account_id');
-      setAccount(data.accounts.some(row => String(row.account_id) === requested) ? requested : data.accounts.length === 1 ? String(data.accounts[0].account_id) : '');
+      setSelectedAccount(data.accounts.some(row => String(row.account_id) === requested) ? requested : data.accounts.length === 1 ? String(data.accounts[0].account_id) : '');
     }).catch(failure => { if (!controller.signal.aborted) setError(customsError(failure)); });
     return () => controller.abort();
   }, [query]);
+  const setAccount = value => {
+    setSelectedAccount(value);
+    const next = new URLSearchParams(query);
+    if (value) next.set('account_id', value); else next.delete('account_id');
+    if (value !== account) ['manifest', 'order_id', 'trip_id'].forEach(key => next.delete(key));
+    setQuery(next, { replace: true });
+  };
   return { accounts, account, setAccount, error };
 }
 

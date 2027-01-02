@@ -13,7 +13,10 @@ const categories = {
 };
 
 export default function WorkItemCenter() {
-  const [domain, setDomain] = useState('operations');
+  const initialDomain = new URLSearchParams(window.location.search).get('domain');
+  const [domain, setDomain] = useState(initialDomain === 'safety' ? 'safety' : 'operations');
+  const [accounts, setAccounts] = useState([]);
+  const [account, setAccount] = useState('');
   const [status, setStatus] = useState('all');
   const [search, setSearch] = useState('');
   const [due, setDue] = useState('all');
@@ -26,13 +29,38 @@ export default function WorkItemCenter() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    setLoading(true);
+    setError('');
+    setAccounts([]);
+    setAccount('');
+    axios.get(`${BASE_URL}api/work-items/accounts`, {
+      params: { domain },
+      withCredentials: true,
+      signal: controller.signal,
+    }).then(({ data }) => {
+      if (!active) return;
+      if (data?.status !== true || !Array.isArray(data.accounts)) throw new Error('Authorized company accounts are unavailable.');
+      setAccounts(data.accounts);
+      if (data.accounts.length === 1) setAccount(String(data.accounts[0].account_id));
+    }).catch(failure => {
+      if (active && !controller.signal.aborted) setError(failure.response?.data?.message || failure.message);
+    }).finally(() => {
+      if (active && !controller.signal.aborted) setLoading(false);
+    });
+    return () => { active = false; controller.abort(); };
+  }, [domain]);
+
   const load = useCallback(async () => {
+    if (!account) return;
     setLoading(true);
     setError('');
     try {
       const [ctxReply, itemsReply] = await Promise.all([
-        axios.get(`${BASE_URL}api/work-items/context`, { withCredentials: true }),
-        axios.get(`${BASE_URL}api/work-items/${domain}`, { params: { status }, withCredentials: true }),
+        axios.get(`${BASE_URL}api/work-items/context`, { params: { account_id: account }, withCredentials: true }),
+        axios.get(`${BASE_URL}api/work-items/${domain}`, { params: { status, account_id: account }, withCredentials: true }),
       ]);
       setContext(ctxReply.data);
       setItems(itemsReply.data.items || []);
@@ -41,7 +69,7 @@ export default function WorkItemCenter() {
     } finally {
       setLoading(false);
     }
-  }, [domain, status]);
+  }, [account, domain, status]);
 
   useEffect(() => { load(); }, [domain, status, load]);
 
@@ -55,7 +83,7 @@ export default function WorkItemCenter() {
   async function open(item) {
     setError('');
     try {
-      const reply = await axios.get(`${BASE_URL}api/work-items/${domain}/${item.id}`, { withCredentials: true });
+      const reply = await axios.get(`${BASE_URL}api/work-items/${domain}/${item.id}`, { params: { account_id: account }, withCredentials: true });
       setSelected(reply.data.item);
       setHistory(reply.data.history || []);
     } catch (failure) {
@@ -71,6 +99,7 @@ export default function WorkItemCenter() {
     try {
       const csrf = await axios.get(`${BASE_URL}api/security/csrf-token`, { withCredentials: true });
       const reply = await axios.post(`${BASE_URL}api/work-items/${domain}/save`, selected, {
+        params: { account_id: account },
         withCredentials: true,
         headers: { 'X-IFM-CSRF': csrf.data.token },
       });
@@ -83,6 +112,22 @@ export default function WorkItemCenter() {
     } finally {
       setSaving(false);
     }
+  }
+
+  function createSafetyCase() {
+    setNotice('');
+    setError('');
+    setHistory([]);
+    setSelected({
+      title: '',
+      category: 'qualification',
+      priority: 'review',
+      status: 'OPEN',
+      owner_user_id: null,
+      due_on: '',
+      notes: '',
+      version: 0,
+    });
   }
 
   function exportCsv() {
@@ -112,10 +157,12 @@ export default function WorkItemCenter() {
     </div>
     <div className="work-items-toolbar">
       <Select label="Work area" value={domain} onChange={event => { setDomain(event.target.value); setSelected(null); }}><option value="operations">Operations</option><option value="safety">Safety</option></Select>
+      <Select label="Company" value={account} onChange={event => { setAccount(event.target.value); setSelected(null); setItems([]); }}><option value="">Choose authorized company</option>{accounts.map(item => <option key={item.account_id} value={item.account_id}>{item.account_name}</option>)}</Select>
       <Select label="Status" value={status} onChange={event => setStatus(event.target.value)}>{statuses.map(value => <option key={value}>{value}</option>)}</Select>
       <Select label="Due" value={due} onChange={event => setDue(event.target.value)}><option value="all">All deadlines</option><option value="overdue">Overdue</option><option value="today">Due today</option><option value="none">No deadline</option></Select>
       <Input label="Search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Title, category, notes" />
       <Button variant="secondary" onClick={exportCsv} disabled={!visible.length}>Export queue</Button>
+      {domain === 'safety' && <Button variant="secondary" onClick={createSafetyCase} disabled={!account || !context?.permissions?.safety_write}>New safety case</Button>}
     </div>
     <RecordInsights title="Case workload analytics" rows={visible} loading={loading} unavailable={!!error} secondaryLabel="Recorded priority" getSecondary={row=>row.priority} getDate={row=>row.due_on} dateLabel="Case deadlines by date" scope="Filtered loaded cases only. Deadline counts are not completed-work or employee performance scores."/>
     <div className="work-items-layout">
@@ -127,7 +174,8 @@ export default function WorkItemCenter() {
         </button>)}</div> : <EmptyState title="No matching cases">Adjust the status, deadline, or search filters.</EmptyState>}
       </Card>
       <Card>
-        {!selected ? <EmptyState title="Choose a case">Select a case to assign, update, resolve, reopen, or review history.</EmptyState> : <div className="work-items-editor">
+        {!selected ? <EmptyState title={account ? 'Choose a case' : 'Choose a company'}>{account ? 'Select a case or create a new safety case.' : 'Select an authorized company before viewing cases.'}</EmptyState> : <div className="work-items-editor">
+          {domain === 'safety' && <Alert tone="warning" title="Safety case boundary">Record only operational review facts and references. Do not place medical, drug/alcohol test, identity-document, credential-secret, or other restricted details in notes.</Alert>}
           <Input label="Title" value={selected.title || ''} onChange={event => setSelected({ ...selected, title: event.target.value })} />
           <Select label="Category" value={selected.category || ''} onChange={event => setSelected({ ...selected, category: event.target.value })}>{categories[domain].map(value => <option key={value}>{value}</option>)}</Select>
           <div className="work-items-editor-grid">

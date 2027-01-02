@@ -240,7 +240,7 @@ export default function InvoiceWorkflowPanel({ records, readyOrders = [], readyE
         <Button type="submit" disabled={busy}>Record payment</Button>
       </form>}
       <InvoiceEmailPanel invoiceId={selected.id}/>
-      {history?.accessorial_lines?.length > 0 && <section role="region" aria-label="Approved accessorial invoice lines"><h4>Approved accessorial invoice lines</h4><ul>{history.accessorial_lines.map(line=><li key={line.id}>{line.quantity_label} - {formatMoney(String(line.amount_minor),line.currency)} + tax {formatMoney(String(line.tax_minor),line.currency)}</li>)}</ul></section>}
+      {history?.accessorial_lines?.length > 0 && <section  aria-label="Approved accessorial invoice lines"><h4>Approved accessorial invoice lines</h4><ul>{history.accessorial_lines.map(line=><li key={line.id}>{line.quantity_label} - {formatMoney(String(line.amount_minor),line.currency)} + tax {formatMoney(String(line.tax_minor),line.currency)}</li>)}</ul></section>}
       <h4>Recorded payment history</h4>
       {historyError ? <Alert tone="warning" title="History unavailable">{historyError}</Alert> : history ? (history.payments.length ? <ul>{history.payments.map(payment => <li key={payment.id}>{payment.payment_date} - {formatMoney(String(payment.amount_minor), selected.currency)}{payment.reference ? ` - ${payment.reference}` : ''}</li>)}</ul> : <p>No payment entries recorded in this ledger.</p>) : <p role="status">Loading payment history...</p>}
       {capabilities.canVoid && selected.documentStatus !== 'voided' && selected.paidMinor === '0' && selected.creditsMinor === '0' && <form className="billing-action-form" onSubmit={event => { event.preventDefault(); save(`${selected.id}/void`, { reason }, 'Invoice voided.'); }}>

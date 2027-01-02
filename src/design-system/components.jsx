@@ -26,8 +26,12 @@ export function Alert({ tone = 'info', title, children, action, className = '' }
   </div>;
 }
 export function EmptyState({ title, children, loading = false }) {
-  return <div className="iso-empty" role={loading ? 'status' : undefined}><strong>{title}</strong>{children && <p>{children}</p>}</div>;
+  return <div className="iso-empty" role={loading ? 'status' : undefined} aria-busy={loading || undefined}>{loading && <span className="ifm-visually-hidden">Loading. </span>}<strong>{title}</strong>{children && <p>{children}</p>}</div>;
 }
 export function PageHeader({ eyebrow, title, children, actions }) {
   return <header className="iso-page-header"><div>{eyebrow && <span className="iso-page-header__eyebrow">{eyebrow}</span>}<h1>{title}</h1>{children && <p>{children}</p>}</div>{actions && <div className="iso-page-header__actions">{actions}</div>}</header>;
+}
+
+export function StaleNotice({ age, children = 'Displayed information may be stale. Refresh before making an operational decision.' }) {
+  return <div className="ifm-stale-notice" role="status"><strong>{age ? `Last refreshed ${age}.` : 'Refresh recommended.'}</strong><span>{children}</span></div>;
 }

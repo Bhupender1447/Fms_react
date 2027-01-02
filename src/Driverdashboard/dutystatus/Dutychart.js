@@ -3,7 +3,7 @@ import { Chart } from 'chart.js/auto';
 import axios from 'axios';
 import { useParams } from 'react-router-dom';
 import { BASE_URL } from '../../config';
-import TripLogChart from './Logs';
+
 
 const Dutychart = () => {
   const { tid } = useParams()

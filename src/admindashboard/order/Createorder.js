@@ -101,7 +101,7 @@ const Createorder = () => {
   const [ocrResult, setOcrResult] = useState(null);
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [isEditingOcr, setIsEditingOcr] = useState(false);
-  const [ocrCustomerName, setOcrCustomerName] = useState("");
+  const [, setOcrCustomerName] = useState("");
   const [ocrBrokerInfo, setOcrBrokerInfo] = useState(null);
   const [ocrCarrierInfo, setOcrCarrierInfo] = useState(null);
   const [ocrVerification, setOcrVerification] = useState({});
@@ -739,6 +739,9 @@ Return ONLY valid JSON:
             id="order-review"
             title="Order Review"
             sourceFile={ocrFile}
+            normalized={ocrResult?.normalized}
+            rawText={ocrResult?.document_ai?.raw_text || ocrResult?.data?.raw_text || ''}
+            warnings={ocrResult?.warnings || []}
             companySection={{
               title: "IFM Company (Authenticated Tenant)",
               status: formData.company ? "Authenticated" : "Needs Selection",
@@ -876,7 +879,7 @@ Return ONLY valid JSON:
                 </div>
               </div>
               {/* /.box-header */}
-              {!!getdataid&&<ShipmentDocuments orderId={getdataid} initialFile={ocrFile}/>}
+              {!!getdataid&&<ShipmentDocuments orderId={getdataid} initialFile={ocrFile} initialOcr={ocrResult}/>}
       <form
                 role="form"
                 action=""

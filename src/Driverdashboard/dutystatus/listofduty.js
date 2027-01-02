@@ -26,7 +26,7 @@ const Dutylist = () => {
   });
 
   const sigRef = useRef(null);
-  const [signatureData, setSignatureData] = useState("");
+  const [, setSignatureData] = useState("");
   const handleImageChange = (e) => {
     const files = Array.from(e.target.files);
     setFormData((prev) => ({ ...prev, images: files }));

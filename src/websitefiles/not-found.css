@@ -1,0 +1,48 @@
+.ifm-not-found {
+  display: flex;
+  min-height: 68vh;
+  max-width: 760px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 14px;
+  margin: auto;
+  padding: 48px 24px;
+  color: #475467;
+  text-align: center;
+}
+
+.ifm-not-found__code {
+  color: #ead8e3;
+  font-size: clamp(80px, 15vw, 150px);
+  font-weight: 900;
+  letter-spacing: -.05em;
+  line-height: .8;
+}
+
+.ifm-not-found h1 {
+  max-width: 650px;
+  margin: 10px 0 0;
+  color: #344054;
+  font-size: clamp(28px, 5vw, 44px);
+}
+
+.ifm-not-found p {
+  max-width: 630px;
+  margin: 0;
+  line-height: 1.7;
+}
+
+.ifm-not-found__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ifm-not-found small {
+  max-width: 600px;
+  color: #667085;
+  line-height: 1.5;
+}

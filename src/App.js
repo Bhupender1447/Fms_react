@@ -1,4 +1,6 @@
 import { lazy, Suspense } from "react";
+import AppExperience from "./components/AppExperience";
+import NotFound from "./websitefiles/NotFound";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -11,6 +13,7 @@ import Footeradmin from "./admindashboard/Footer";
 import { DriverRecorderProvider } from "./Driverdashboard/eld/DriverRecorderContext";
 
 const Home = lazy(() => import('./websitefiles/Home'));
+const ShipmentTracking = lazy(() => import('./websitefiles/ShipmentTracking'));
 const Adminheader = lazy(() => import('./admindashboard/Adminheader'));
 const Agentheader = lazy(() => import('./Agentdashboard/Agentheader'));
 const Driverheader = lazy(() => import('./Driverdashboard/Driverheader'));
@@ -138,6 +141,7 @@ const Safety = lazy(() => import("./admindashboard/sis/Safety"));
 const DriverOnboarding = lazy(() => import("./admindashboard/sis/DriverOnboarding"));
 const Connections = lazy(() => import("./admindashboard/sis/Connections"));
 const EvidenceReview = lazy(() => import("./admindashboard/sis/EvidenceReview"));
+const SisSupervisor = lazy(() => import("./admindashboard/sis/Supervisor"));
 const NativeEldPrototype = lazy(() => import("./admindashboard/eld/NativeEldPrototype.jsx"));
 const TripViewer = lazy(() => import("./admindashboard/trips/TripViewer"));
 const SplitRoutes = lazy(() => import("./admindashboard/trips/Splitetrip"));
@@ -238,12 +242,14 @@ function App() {
   return (
     <>
       <ToastContainer />
-      <DriverRecorderProvider><Suspense fallback={<div style={{ padding: 24, textAlign: 'center', color: '#475569' }}>Loading workspace...</div>}><Routes>
+      <AppExperience />
+      <DriverRecorderProvider><Suspense fallback={<div className="ifm-route-loading" role="status" aria-live="polite"><span className="ifm-route-loading__mark" aria-hidden="true" /><strong>Loading Isovia workspace</strong><small>Preparing your current work area…</small></div>}><Routes>
 
         {/* website */}
         <Route path="/" element={<><WebsiteLayout />
           <Header /><Home /><Footer />
         </>} />
+        <Route path="/tracking/:token" element={<ShipmentTracking />} />
         <Route path="/aboutus" element={<><WebsiteLayout /><Header /><About /><Footer /></>} />
         <Route path="/partner" element={<><WebsiteLayout /><Header /><Partners /><Footer /></>} />
         <Route path="/freightmanagement" element={<><WebsiteLayout /><Header /><IsoviaFreightManagementSystem /><Footer /></>} />
@@ -362,6 +368,7 @@ function App() {
         <Route path="/sis/driver-onboarding" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><DriverOnboarding /><Footeradmin /></div>} />
         <Route path="/sis/connections" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Connections /><Footeradmin /></div>} />
         <Route path="/sis/review" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><EvidenceReview /><Footeradmin /></div>} />
+        <Route path="/sis/supervisor" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><SisSupervisor /><Footeradmin /></div>} />
         <Route path="/sis/native-eld" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><NativeEldPrototype /><Footeradmin /></div>} />
         <Route path="/triplist" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Triplist /><Footeradmin /></div>} />
         <Route path="/trips/update/:id" element={<div className="skin-blue sidebar-mini"><AdminLayout /><Adminheader /><Updatetrip /><Footeradmin /></div>} />
@@ -515,6 +522,7 @@ function App() {
 
         {/*end driver */}
 
+        <Route path="*" element={<><WebsiteLayout /><Header /><NotFound /><Footer /></>} />
       </Routes></Suspense></DriverRecorderProvider>
 
 

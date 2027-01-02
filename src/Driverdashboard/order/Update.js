@@ -36,7 +36,7 @@ const Update = () => {
             </div>
             {/* /.box-header */}
             <form
-              role="form"
+              
               action=""
               method="post"
               encType="multipart/form-data"

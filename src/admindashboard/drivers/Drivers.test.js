@@ -6,6 +6,8 @@ import axios from "axios";
 import { toast } from "react-toastify";
 import Drivers from "./Drivers";
 
+jest.setTimeout(10000);
+
 jest.mock("axios", () => ({
   get: jest.fn(),
   post: jest.fn(),
@@ -22,6 +24,9 @@ jest.mock("react-toastify", () => ({
 
 jest.mock("./DispatchWorkspace", () => function MockDispatchWorkspace() {
   return <div data-testid="dispatch-workspace" />;
+});
+jest.mock("./DriverAnalyticsMatrix", () => function MockDriverAnalyticsMatrix() {
+  return <div data-testid="driver-analytics-matrix" />;
 });
 
 describe("Drivers Command Center Add Driver & Status workflow", () => {

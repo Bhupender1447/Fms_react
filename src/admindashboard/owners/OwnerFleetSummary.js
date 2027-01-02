@@ -53,13 +53,7 @@ const OwnerFleetSummary = () => {
     return <span className="text-success"><i className="fa fa-check-circle"></i> Valid</span>;
   };
 
-  const renderValue = (value) => {
-    if (value === null || value === undefined || value === "") return "-";
-    if (typeof value === "object") {
-      return JSON.stringify(value);
-    }
-    return value;
-  };
+  
 
   return (
     <div className="content-wrapper" style={{ minHeight: 440 }}>

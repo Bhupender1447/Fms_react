@@ -13,6 +13,7 @@ const Footer = () => (
       <nav className="iso-public-footer-column" aria-label="Workspace access"><h2>Workspace</h2><Link to="/admin-login">Admin access</Link><Link to="/agents-login">Agent access</Link><Link to="/driver-login">Driver access</Link></nav>
       <div className="iso-public-footer-column"><h2>Contact</h2><a href="mailto:Isoviafreightmanagement@gmail.com">Isoviafreightmanagement@gmail.com</a><a href="tel:+16472415999">+1 647 241 5999</a><small>Brampton, Ontario, Canada</small></div>
     </div>
+    <div className="iso-public-footer-trust" aria-label="Website service principles"><span>Human-reviewed operational decisions</span><span>Account-scoped workspace access</span><span>Provider and compliance claims shown separately</span></div>
     <div className="iso-public-footer-bottom"><span>© {new Date().getFullYear()} Isovia Technology Solutions Inc.</span><span>Freight management · Fleet operations · Driver workflows</span></div>
   </footer>
 );

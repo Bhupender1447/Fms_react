@@ -109,7 +109,7 @@
 .ocr-review__persistence-notice { padding: 12px 14px; border-left: 4px solid #b7791f; background: #fff7e7; color: #563800; }
 .ocr-review__saved { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px; border: 1px solid #9bc6a6; border-radius: 8px; background: #f2fbf4; color: #245b31; }
 .ocr-review__saved a { color: #164d28; font-weight: 700; }
-.ocr-review__actionbar { position: sticky; bottom: 0; z-index: 5; display: flex; justify-content: flex-end; gap: 10px; padding: 12px; border: 1px solid var(--iso-border, #e2e6ed); border-radius: 10px; background: rgba(255,255,255,.97); box-shadow: 0 -4px 16px rgba(38,50,70,.08); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.ocr-review__actionbar { position: sticky; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding: 12px; border: 1px solid var(--iso-border, #e2e6ed); border-radius: 10px; background: rgba(255,255,255,.97); box-shadow: 0 -4px 16px rgba(38,50,70,.08); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 .ocr-review__actionbar .btn { min-height: 44px; }
 
 @media (max-width: 767px) {

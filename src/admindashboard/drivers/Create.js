@@ -14,6 +14,7 @@ import {
   isApiSuccess,
 } from "../../design-system/formConstants";
 import { mergeEntityOcrFields, scanEntityDocument } from "../../services/entityOcrHelper";
+import { postProtected } from "../maintenance/maintenanceApi";
 
 const Createdrivers = () => {
   const navigate = useNavigate();
@@ -145,9 +146,7 @@ const Createdrivers = () => {
         }
       });
 
-      const res = await axios.post(`${BASE_URL}api/createdrivers`, payload, {
-        withCredentials: true,
-      });
+      const res = await postProtected("api/createdrivers", payload);
 
       if (isApiSuccess(res.data)) {
         toast.success(res.data?.message || "Driver created successfully.");

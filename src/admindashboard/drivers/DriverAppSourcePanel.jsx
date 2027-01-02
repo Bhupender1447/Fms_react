@@ -25,7 +25,7 @@ export default function DriverAppSourcePanel({ driver, period, initialSource, on
       const { data } = await axios.get(`${BASE_URL}api/driver-command/driver/${encodeURIComponent(driver.id)}/performance/app-source`, { params: { account_id: driver.account_id, from: period.from, to: period.to }, withCredentials: true, signal: controller.signal, timeout: 20000 });
       if (!active || controller.signal.aborted) return;
       const source = data?.source;
-      if (data?.status !== 'success' || data.contract !== 'driver-app-source-envelope.v1' || String(data.account_id) !== String(driver.account_id) || String(data.driver_id) !== String(driver.id) || !verifiedSource(source, driver)) throw new Error('Driver App source could not be verified.');
+      if (data?.status !== 'success' || data.contract !== 'driver-app-source-envelope.v1' || String(data.account_id) !== String(driver.account_id) || String(data.driver_id) !== String(driver.id) || !verifiedSource(source, { account_id: driver.account_id, id: driver.id })) throw new Error('Driver App source could not be verified.');
       setRequest({ scope, source, error: '', checkedAt: Date.now() }); setClock(Date.now());
     } catch (error) { if (active && !controller.signal.aborted) setRequest({ scope, source: null, error: error.response?.status === 401 ? 'Sign in again to view live Driver App data.' : error.response?.data?.message || error.message }); }
     finally { inFlight = false; if (active && !controller.signal.aborted) setRefreshing(false); } };

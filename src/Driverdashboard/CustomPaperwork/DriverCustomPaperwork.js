@@ -215,7 +215,7 @@ const DriverCustomPaperwork = () => {
         </thead>
         <tbody>
           {(() => {
-            const filteredDocs = paperworkList.filter(doc => doc.user_id == userId);
+            const filteredDocs = paperworkList.filter(doc => String(doc.user_id) === String(userId));
 
             if (filteredDocs.length === 0) {
               return (

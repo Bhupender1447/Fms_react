@@ -47,8 +47,8 @@ const getStatusTotals = (blocks) => {
 
 const TripLogChart = () => {
   const [logs, setLogs] = useState([]);
-  const [todayBlocks, setTodayBlocks] = useState([]);
-  const [statusTotals, setStatusTotals] = useState({});
+  const [, setTodayBlocks] = useState([]);
+  const [, setStatusTotals] = useState({});
   const navigate = useNavigate();
   const { id } = JSON.parse(localStorage.getItem("logindetail"));
   console.log(id)
@@ -64,7 +64,7 @@ const TripLogChart = () => {
           setStatusTotals(getStatusTotals(todayBlocks));
         }
       });
-  }, []);
+  }, [id]);
 
   const buildBlocksForDate = (data, date) => {
     const trips = data.filter(
@@ -132,8 +132,8 @@ const TripLogChart = () => {
 
   // Format current time
   const now = new Date();
-  const currentTime = `${now.getHours() % 12 || 12}.${now.getMinutes()} ${now.getHours() >= 12 ? 'PM' : 'AM'}`;
-  const currentDay = now.toLocaleString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  
+  now.toLocaleString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 
   return (
     <div className="container-fluid dashboard">

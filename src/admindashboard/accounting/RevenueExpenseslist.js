@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import axios from 'axios';
 import { BASE_URL } from '../../config';
 import React, { useEffect, useRef, useState } from 'react';
@@ -9,7 +10,7 @@ const RevenueExpensesList = () => {
   const [transactions, setTransactions] = useState([]);
   const [selectedPeriod, setSelectedPeriod] = useState(null);
   const [currentPage, setCurrentPage] = useState(0);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [itemsPerPage] = useState(10);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [needsSignIn, setNeedsSignIn] = useState(false);
@@ -22,13 +23,7 @@ const RevenueExpensesList = () => {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
-  useEffect(() => {
-    fetchSummary();
-    return () => { summaryRequest.current?.abort(); detailsRequest.current?.abort(); };
-  }, [filterType, fromDate, toDate]);
-
-  // Fetch filtered summary
-  const fetchSummary = async () => {
+  const fetchSummary = useCallback(async () => {
     summaryRequest.current?.abort();
     detailsRequest.current?.abort();
     const controller = new AbortController();
@@ -72,7 +67,14 @@ const RevenueExpensesList = () => {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  };
+  }, [filterType, fromDate, toDate]);
+  useEffect(() => {
+    fetchSummary();
+    return () => { summaryRequest.current?.abort(); detailsRequest.current?.abort(); };
+  }, [fetchSummary, filterType, fromDate, toDate]);
+
+  // Fetch filtered summary
+  
 
   // Fetch transactions for a specific period
   const fetchTransactions = async (period, currency) => {

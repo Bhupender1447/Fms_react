@@ -6,11 +6,15 @@ import EntryFormGuide from "../EntryFormGuide";
 import React, { useEffect, useRef, useState } from "react";
 import Distancepopup from "../Distancepopup";
 import TripProfitabilityCalculator from "./TripProfitabilityCalculator";
+import TripSaveSummary from "./TripSaveSummary";
+import TripWeatherPanel from "./TripWeatherPanel";
+import './trip-save-review.css';
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
 import { getOcrErrorMessage, getOcrResponseErrorMessage } from "../../services/ocrErrors";
 import OcrDocumentIntake from "../../components/OcrDocumentIntake";
+import ShipmentDocuments from '../order/ShipmentDocuments';
 import OcrExtractionReview, { flattenOcrFields } from "../../components/OcrExtractionReview";
 import {
   getCustomerDisplayName,
@@ -413,6 +417,26 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
 
   const [, setmessage] = useState();
   const [popup, setpopup] = useState(false);
+  const tripSaveDialogRef = useRef(null);
+  useEffect(() => {
+    if (!popup) return undefined;
+    const dialog = tripSaveDialogRef.current, previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    dialog?.focus();
+    const handleKey = event => {
+      if (event.defaultPrevented) return;
+      if (event.key === 'Escape') { event.preventDefault(); setpopup(false); return; }
+      if (event.key !== 'Tab') return;
+      const controls = [...dialog.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex="0"]')].filter(node => node.getClientRects().length);
+      const first = controls[0], last = controls[controls.length - 1];
+      if (!first) { event.preventDefault(); return; }
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || document.activeElement === dialog)) { event.preventDefault(); first.focus(); }
+    };
+    dialog?.addEventListener('keydown', handleKey);
+    return () => { document.body.style.overflow = previousOverflow; dialog?.removeEventListener('keydown', handleKey); if (previousFocus?.isConnected) previousFocus.focus(); };
+  }, [popup]);
   const [saveError, setSaveError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [popup1, setpopup1] = useState(false);
@@ -658,40 +682,13 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
       net_amount: netAmount.toFixed(2),
     }));
   };
-  const handleInputChange2 = (e, index, field) => {
-    const { value } = e.target;
-    setManualFields((previous) => new Set(previous).add(field));
-
-    setFormData((prevState) => {
-      const updatedFormData = { ...prevState };
-
-      // Ensure the array exists in the state
-      if (!updatedFormData[field]) {
-        updatedFormData[field] = [];
-      }
-
-      // Update the value at the specified index
-      updatedFormData[field][index] = value;
-
-      return updatedFormData;
-    });
-  };
+  
 
 
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const [, setRows] = useState([]); // Correctly placed
-  const handleAddRow = () => {
-    // This function originally added JSX rows to state, which is an anti-pattern.
-    // However, given the existing codebase, I will fix the ReferenceError first.
-    // Ideally, this should rely on formData length, similar to Createorder.js.
-    // For now, to stop the crash:
-    setRows((prevRows) => [
-      ...prevRows,
-      // Placeholder to maintain count, actual rendering should be map-based
-      prevRows.length + 1
-    ]);
-  };
+   // Correctly placed
+  
 
   useEffect(() => {
     axios
@@ -880,9 +877,7 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
   // eslint-disable-next-line react-hooks/exhaustive-deps
 
 
-  const handleRemoveRow = (index) => {
-    setRows((prevRows) => prevRows.filter((row, i) => i !== index - 1));
-  };
+  
 
   const selectedCompanyRecord = (data.company_data || []).find(
     (company) => company.company_name === formData.company
@@ -1087,10 +1082,14 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
           onEnterManually={() => { setShowManualEntry(true); setIsEditingOcr(false); }}
         />
         {ocrResult && !isEditingOcr && (
+          <>
           <OcrExtractionReview
             id="trip-review"
             title="Trip Review"
             sourceFile={ocrFile}
+            normalized={ocrResult?.normalized}
+            rawText={ocrResult?.document_ai?.raw_text || ocrResult?.data?.raw_text || ''}
+            warnings={ocrResult?.warnings || []}
             companySection={{
               title: "IFM Company (Authenticated Tenant)",
               status: formData.company ? "Authenticated" : "Needs Selection",
@@ -1194,6 +1193,8 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
             isSaving={isSubmitting}
             headingRef={reviewHeadingRef}
           />
+          {savedRecordId && <ShipmentDocuments orderId={savedRecordId} initialFile={ocrFile} initialOcr={ocrResult} />}
+          </>
         )}
         {isEditingOcr && (
           <div className="ocr-review__actionbar">
@@ -2972,24 +2973,25 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
 
       {popup && (
         <div
-          className="modal show"
+          className="modal show trip-save-review"
+          ref={tripSaveDialogRef}
           style={{ display: "block" }}
           tabIndex={-1}
           role="dialog"
           aria-labelledby="trip-save-title"
+          aria-modal="true"
         >
           <div
-            className="modal-dialog custom-modal"
+            className="modal-dialog trip-save-dialog"
             role="document"
-            style={{
-              width: "100%", // Adjust width
-              height: "700px", // Adjust height
-              maxWidth: "100%", // Ensure responsiveness
-            }}
           >
             <div className="modal-content">
               <div className="modal-header">
-                <h5 className="modal-title" id="trip-save-title">Review route and save trip</h5>
+                <div className="trip-save-heading">
+                  <p className="trip-save-eyebrow">TRIP REVIEW · FINAL CHECK</p>
+                  <h2 className="modal-title" id="trip-save-title">Review route and save trip</h2>
+                  <p className="trip-save-subtitle">Verify the appointment, route, cost and margin before saving.</p>
+                </div>
                 <button
                   type="button"
                   className="close"
@@ -3001,38 +3003,17 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                 </button>
               </div>
               <div className="modal-body">
-                <div className="well well-sm" aria-label="Trip save summary" style={{ marginBottom: 12 }}>
-                  <strong>Summary before saving</strong>
-                  <dl className="row" style={{ margin: "6px 0 0" }}>
-                    <dt className="col-sm-3">IFM Company</dt>
-                    <dd className="col-sm-9">{formData.company || "Not selected"}</dd>
-                    <dt className="col-sm-3">Load #</dt>
-                    <dd className="col-sm-9">{formData.loadno || "Not specified"}</dd>
-                    <dt className="col-sm-3">Broker</dt>
-                    <dd className="col-sm-9">{resolvedBrokerDisplay || "Not specified"}</dd>
-                    <dt className="col-sm-3">Carrier</dt>
-                    <dd className="col-sm-9">{resolvedCarrierDisplay || "Not specified"}</dd>
-                    <dt className="col-sm-3">Pickup</dt>
-                    <dd className="col-sm-9">
-                      {[resolvedPickupFacility, formData.pickup_address].filter(Boolean).join(" — ") || "Not specified"}
-                      {(formData.pickupdate || formData.pickuptime) ? ` (${[formData.pickupdate, formData.pickuptime].filter(Boolean).join(" ")})` : ""}
-                    </dd>
-                    <dt className="col-sm-3">Delivery</dt>
-                    <dd className="col-sm-9">
-                      {[resolvedDeliveryFacility, formData.delivery_address].filter(Boolean).join(" — ") || "Not specified"}
-                      {(formData.deliverydate || formData.deliverytime) ? ` (${[formData.deliverydate, formData.deliverytime].filter(Boolean).join(" ")})` : ""}
-                    </dd>
-                    <dt className="col-sm-3">Equipment</dt>
-                    <dd className="col-sm-9">{formData.trailortype || shipments?.[0]?.trailortype || "Not specified"}</dd>
-                    <dt className="col-sm-3">Rate / Total</dt>
-                    <dd className="col-sm-9">
-                      {(formData.rate || formData.gross_amount || formData.net_amount)
-                        ? `${formData.rate || formData.gross_amount || formData.net_amount} ${resolvedCurrencyDisplay || formData.currency || ""}`.trim()
-                        : "Not specified"}
-                    </dd>
-                  </dl>
-                </div>
+                <nav className="trip-save-progress" aria-label="Trip save review stages">
+                  <span className="is-complete"><b>1</b>Trip summary</span>
+                  <span className="is-active"><b>2</b>Route &amp; costs</span>
+                  <span><b>3</b>Save or dispatch</span>
+                </nav>
+                <TripSaveSummary formData={formData} broker={resolvedBrokerDisplay} carrier={resolvedCarrierDisplay} pickupFacility={resolvedPickupFacility} deliveryFacility={resolvedDeliveryFacility} equipment={formData.trailortype || shipments?.[0]?.trailortype} currency={resolvedCurrencyDisplay || formData.currency}/>
+                <div className="trip-save-workspace">
+                <section className="trip-save-route" aria-label="Route planning and expenses">
+                <header className="trip-save-panel-header"><div><span>ROUTE REVIEW</span><h3>Distance, tolls &amp; expenses</h3></div><span className="trip-save-panel-badge">MileMaker / Google</span></header>
                 <Distancepopup
+                  compact
                   key={`${formData.pickup_address}|${formData.delivery_address}|${stops.length}`}
                   closePopup={() => setpopup(false)}
                   places1={formData.pickup_address}
@@ -3040,12 +3021,23 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                   places3={stops}
                   onRouteCalculated={(info) =>
                     setRouteCalcMetrics({
+                      origin: info?.origin || null,
+                      destination: info?.destination || null,
+                      routePath: Array.isArray(info?.routePath) ? info.routePath : [],
                       distanceMiles: info?.distanceMiles ? String(info.distanceMiles) : "",
                       tolls: info?.cost !== undefined && info?.cost !== null ? String(info.cost) : "0",
                       source: info?.distanceUnit ? `Route (${info.distanceUnit})` : "MileMaker / Google",
                     })
                   }
                 />
+                </section>
+                <TripWeatherPanel
+                  route={routeCalcMetrics}
+                  pickupDate={formData.pickupdate}
+                  deliveryDate={formData.deliverydate}
+                />
+                <section className="trip-save-profit" aria-label="Trip profitability estimate">
+                <header className="trip-save-panel-header"><div><span>FINANCIAL REVIEW</span><h3>Profitability estimate</h3></div><span className="trip-save-panel-badge">Planning only</span></header>
                 <TripProfitabilityCalculator
                   initialRevenue={formData.rate || formData.gross_amount || formData.net_amount || ""}
                   initialLoadedMiles={routeCalcMetrics.distanceMiles}
@@ -3056,34 +3048,38 @@ Return ONLY valid JSON and do not include markdown formatting or extra text.`;
                     estimateSnapshotRef.current = draft;
                   }}
                 />
+                </section>
+                </div>
               </div>
               <div className="modal-footer">
-                {saveError && <Alert tone="danger" title="Trip save failed">{saveError}</Alert>}
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={handleonSubmit}
-                  disabled={isSubmitting || Boolean(ocrResult && savedRecordId)}
-                >
-                  {isSubmitting ? "Saving..." : "Save Trip"}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-success"
-                  onClick={handleSaveAndAssign}
-                  disabled={isSubmitting}
-                >
-                  Save &amp; Assign Dispatch
-                </button>
-
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  data-dismiss="modal"
-                  onClick={() => setpopup(false)}
-                >
-                  Close
-                </button>
+                {saveError && <div className="trip-save-error"><Alert tone="danger" title="Trip save failed">{saveError}</Alert></div>}
+                <p className="trip-save-footer-hint"><strong>Final check:</strong> route, rate, expenses and documents have been reviewed.</p>
+                <div className="trip-save-footer-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    data-dismiss="modal"
+                    onClick={() => setpopup(false)}
+                  >
+                    Back to review
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={handleonSubmit}
+                    disabled={isSubmitting || Boolean(ocrResult && savedRecordId)}
+                  >
+                    {isSubmitting ? "Saving..." : "Save Trip"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-success"
+                    onClick={handleSaveAndAssign}
+                    disabled={isSubmitting}
+                  >
+                    Save &amp; Assign Dispatch
+                  </button>
+                </div>
               </div>
             </div>
           </div>

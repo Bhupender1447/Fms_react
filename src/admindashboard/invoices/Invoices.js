@@ -20,7 +20,7 @@ function CurrencyAmounts({ currencies, field }) {
 }
 
 // Only persisted invoice projections are accepted; order/trip arrays are not invoices.
-export function InvoiceDashboard({ records = null, shipments = null, accountId = null, loading = false, error = '', onRefresh, capabilities = null, readyOrders = [], readyError = '', recordedPayments = null, asOf = todayDate() }) {
+export function InvoiceDashboard({ records = null, shipments = null, accountId = null, loading = false, error = '', onRefresh, capabilities = null, readyOrders = [], readyError = '', recordedPayments = null, averageDaysToPayment = null, asOf = todayDate() }) {
   const [params, setParams] = useSearchParams();
   const requestedView = params.get('status') || 'all';
   const knownView = invoiceFilters.some(([value]) => value === requestedView);
@@ -81,7 +81,7 @@ export function InvoiceDashboard({ records = null, shipments = null, accountId =
         ['Pending Invoices', hasData ? String(summary.pending) : 'Unavailable', 'Issued invoices with an outstanding balance'],
         ['Recorded Payments This Month', recordedPayments === null ? 'Unavailable' : Object.keys(recordedPayments).length ? Object.entries(recordedPayments).map(([currency, total]) => <span key={currency}>{formatMoney(total, currency)}</span>) : 'No recorded payments', 'Dated IFM payment entries; legacy opening balances excluded'],
         ['Draft Invoices', hasData ? String(summary.drafts) : 'Unavailable', 'Prepared, not issued'],
-        ['Average Days to Payment', 'Not measurable', 'Complete issue and settlement history required'],
+        ['Average Days to Payment', averageDaysToPayment === null ? 'Not measurable' : `${averageDaysToPayment} days`, averageDaysToPayment === null ? 'Complete issue and payment dates required' : 'Average of fully paid invoices in the loaded ledger'],
       ].map(([label, value, help]) => <div className="billing-stat" key={label} aria-label={label}><span>{label}</span><strong>{value}</strong><small>{help}</small></div>)}
     </section>
     {hasData && capabilities && <InvoiceWorkflowPanel records={rows} capabilities={capabilities} readyOrders={readyOrders} readyError={readyError} initialOrderId={requestedOrderId} initialTripKey={requestedTripKey} selectedId={selectedId} onSelect={setSelectedId} onRefresh={onRefresh} />}
@@ -130,7 +130,7 @@ export default function Invoices() {
         validateInvoices(data.invoices);
         const capabilities = data.capabilities && ['canDraft','canIssue','canRecordPayment','canVoid','canDownloadPdf'].every(key => typeof data.capabilities[key] === 'boolean') ? data.capabilities : null;
         if (controller.signal.aborted) return;
-        setState({ loading: false, error: '', records: data.invoices, capabilities, recordedPayments: data.recordedPaymentsThisMonth || null, readyOrders: [], readyError: '' });
+        setState({ loading: false, error: '', records: data.invoices, capabilities, recordedPayments: data.recordedPaymentsThisMonth || null, averageDaysToPayment: Number.isInteger(data.averageDaysToPayment) ? data.averageDaysToPayment : null, readyOrders: [], readyError: '' });
         if (capabilities?.canDraft) {
           try {
             const ready = await axios.get(`${BASE_URL}api/invoices/ready-orders`, { withCredentials: true, signal: controller.signal });

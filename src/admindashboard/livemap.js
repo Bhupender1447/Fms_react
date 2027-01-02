@@ -109,7 +109,8 @@ const TripMap = () => {
     const background = [];
     let current = shell;
     while (current.parentElement) {
-      Array.from(current.parentElement.children).filter(node => node !== current).forEach(node => {
+      const activeBranch = current;
+      Array.from(current.parentElement.children).filter(node => node !== activeBranch).forEach(node => {
         background.push([node, node.getAttribute('inert')]); node.setAttribute('inert', '');
       });
       current = current.parentElement;

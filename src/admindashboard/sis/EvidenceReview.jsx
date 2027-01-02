@@ -60,12 +60,26 @@ export default function EvidenceReview() {
   // A full source page may have more records; no global total is claimed.
   const nextPossible = current && ['order', 'trip'].some(type => current.entities.filter(entity => entity.entity_type === type).length >= 50);
   const changeAccount = event => { setResult(null); setError(''); setOffset(0); setSearch(''); setPriority('all'); setAccountId(event.target.value); };
+  const proposalState = finding => {
+    const type = String(finding.entity_key || '').split(':')[1]?.toUpperCase();
+    const sourceId = finding.source?.record_id;
+    return {
+      sisProposal: {
+        title: `Review ${finding.title}`,
+        entity_type: ['ORDER', 'TRIP', 'DRIVER', 'TRUCK', 'TRAILER', 'DOCUMENT'].includes(type) ? type : 'TRIP',
+        entity_id: sourceId || '',
+        proposed_action: `Ask an authorized human reviewer to ${String(finding.next_step || 'inspect the recorded evidence and document the outcome.').replace(/^Ask .*? to /, '')}`,
+        evidence_reference: `${finding.code || 'SIS_FINDING'}:${finding.finding_id}:${review.snapshot_digest}`,
+        priority: finding.priority === 'review' ? 'HIGH' : 'NORMAL',
+      },
+    };
+  };
 
   return <main className="iso-ui sis-review-page" data-iso-theme="light">
     <PageHeader eyebrow="SIS / EVIDENCE REVIEW" title="Review the context" actions={<Link className="iso-button iso-button--secondary" to="/sis/world-model">Open World Model</Link>}>
       See what the operational evidence can tell you, and what still needs verification.
     </PageHeader>
-    <Alert tone="info" title="Informational review · no operational actions">Findings describe this account page only. This view excludes LOG-mode orders and uses bounded source pages. Findings are not HOS assessments, dispatch clearance or a saved decision history.</Alert>
+    <Alert tone="info" title="Snapshot-bound review · no operational actions">Findings are deterministically bound to the displayed account page and digest. This view excludes LOG-mode orders and uses bounded source pages. Findings are not HOS assessments, dispatch clearance or a persisted decision.</Alert>
     <div className="sis-review-account"><Select label="Authorized account" help="Operating account only. Trip customer: the broker for the carrier. Order/route customer: a customer or company." value={accountId} disabled={accountsLoading || !!accountError || !accounts.length} onChange={changeAccount}>
       <option value="">{accountsLoading ? 'Loading authorized accounts…' : 'Select an authorized account'}</option>{accounts.map(account => <option key={account.account_id} value={account.account_id}>{account.name}</option>)}
     </Select><Button disabled={!accountId || loading} onClick={() => { setResult(null); setRefresh(value => value + 1); }}>Refresh evidence</Button></div>
@@ -80,7 +94,7 @@ export default function EvidenceReview() {
       <Card className="sis-review-evidence"><div><h2>Evidence in view</h2><p>Snapshot {new Date(review.generated_at).toLocaleString()} · page {offset / 50 + 1} · up to 50 records per source</p></div><details><summary>Inspect snapshot reference</summary><code>{review.snapshot_digest}</code><p>A reference to this snapshot, not a signature or a saved decision.</p></details></Card>
       <div className="sis-review-filters"><Input label="Search findings" value={search} onChange={event => setSearch(event.target.value)} /><Select label="Finding type" value={priority} onChange={event => setPriority(event.target.value)}><option value="all">All findings</option><option value="review">Record review</option><option value="information">Page context</option></Select><span role="status">{findings.length} of {review.finding_count} findings on this page</span></div>
       <section className="sis-review-findings" aria-label="Evidence findings">{findings.map(finding => <Card as="article" key={finding.finding_id}>
-        <div className="sis-review-finding-heading"><Badge tone={finding.priority === 'review' ? 'warning' : 'info'}>{finding.priority === 'review' ? 'Record review' : 'Page context'}</Badge>{finding.entity_key && <code>{finding.entity_key}</code>}</div><h2>{finding.title}</h2><p>{finding.detail}</p><div className="sis-review-next"><strong>Suggested next step</strong><p>{finding.next_step}</p></div>
+        <div className="sis-review-finding-heading"><Badge tone={finding.priority === 'review' ? 'warning' : 'info'}>{finding.priority === 'review' ? 'Record review' : 'Page context'}</Badge>{finding.entity_key && <code>{finding.entity_key}</code>}</div><h2>{finding.title}</h2><p>{finding.detail}</p><div className="sis-review-next"><strong>Suggested next step</strong><p>{finding.next_step}</p></div>{finding.source?.record_id && finding.entity_key && <Link className="iso-button iso-button--secondary" to="/sis/supervisor" state={proposalState(finding)}>Create SIS decision for review</Link>}
       </Card>)}</section>
       {!findings.length && <EmptyState title={review.finding_count ? 'No findings match these filters' : 'No additional findings on this page'}>This is not a safety or compliance clearance. Coverage remains bounded.</EmptyState>}
       <nav className="sis-review-pagination" aria-label="Evidence page navigation"><Button variant="secondary" disabled={offset === 0} onClick={() => { setResult(null); setOffset(value => Math.max(0, value - 50)); }}>Previous page</Button><span>Page {offset / 50 + 1} · no account-wide total</span><Button variant="secondary" disabled={!nextPossible || offset >= 100000} onClick={() => { setResult(null); setOffset(value => value + 50); }}>Next page</Button></nav>

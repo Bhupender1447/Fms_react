@@ -5,6 +5,7 @@ import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
 import { MaintenanceSubNav, formatAssetLabel } from "./MaintenanceNav";
 import RecordInsights from '../../design-system/RecordInsights';
+import { postMaintenance } from "./maintenanceApi";
 
 const EMPTY_RECORD = {
   id: "",
@@ -119,7 +120,7 @@ export default function MaintenanceRecords() {
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await axios.post(`${BASE_URL}api/maintenance/records/save`, form, { withCredentials: true });
+      const res = await postMaintenance("records/save", form);
       if (res.data?.status) {
         toast.success(res.data.message || "Maintenance work order saved.");
         setModalOpen(false);

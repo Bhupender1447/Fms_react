@@ -3,6 +3,7 @@ import axios from "axios";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import { BASE_URL } from "../../config";
+import { postProtected } from "../maintenance/maintenanceApi";
 
 const EMPTY_FORM = {
   id: "",
@@ -208,15 +209,9 @@ const OcrExpensesTable = ({ embedded = false }) => {
     try {
       let res;
       if (editForm.id) {
-        res = await axios.post(`${BASE_URL}api/expense-ocr/verify`, editForm, {
-          withCredentials: true,
-        });
+        res = await postProtected("api/expense-ocr/verify", editForm);
       } else {
-        res = await axios.post(
-          `${BASE_URL}api/expense-ocr/create`,
-          { ...editForm, verify_immediately: true },
-          { withCredentials: true }
-        );
+        res = await postProtected("api/expense-ocr/create", { ...editForm, verify_immediately: true });
       }
       if (res.data?.status) {
         toast.success(res.data.message || "Invoice verified and modules updated.");

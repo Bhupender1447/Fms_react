@@ -11,6 +11,7 @@ import DispatchWorkspace from './DispatchWorkspace';
 import DriverProfile from './DriverProfile';
 import { dateAttention, driverName, validateNewDriver } from './driverCommandData';
 import './driver-command-center.css';
+import DriverAnalyticsMatrix from './DriverAnalyticsMatrix';
 
 const EMPTY_NEW_DRIVER = {
   fname: '', lname: '', employeecode: '', phone: '', email: '', password: '',
@@ -283,6 +284,7 @@ export function DriverCommandCenter({ drivers = null, loading = false, error = '
     )}
     <div className="dcc-boundary"><FiLock aria-hidden="true" /><div><strong>Verified data only</strong><p>Only records authorized for your account are shown. Contact editing requires verified account permission. HOS is not assessed. SIS recommendations and automated dispatch are disabled.</p></div></div>
     <RecordInsights title="Driver roster analytics" rows={filtered} loading={loading} unavailable={!hasData} categoryLabel="Recorded profile status" getCategory={row=>row.status} secondaryLabel="Recorded pay type" getSecondary={row=>row.paytype} scope="Filtered authorized driver profiles only. Profile status and pay type do not establish availability, HOS clearance or performance."/>
+    {hasData && <DriverAnalyticsMatrix drivers={filtered} />}
     <section className="dcc-summary" aria-label="Fleet summary">
       {[
         ['Total drivers', hasData ? String(fleet.length) : 'Unavailable', 'Authorized roster only'],

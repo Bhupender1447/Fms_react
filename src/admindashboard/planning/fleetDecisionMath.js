@@ -1,7 +1,7 @@
 export function minimumRate(cost, miles, margin) {
   if([cost,miles,margin].some(value=>value===''||value===null||value===undefined))return null;
   const values=[cost,miles,margin].map(Number);
-  if(values.some((value,index)=>!Number.isFinite(value)||(index<2&&value<=0)||index===2&&(value<0||value>=100)))return null;
+  if(values.some((value,index)=>!Number.isFinite(value)||((index<2&&value<=0))||(index===2&&((value<0||value>=100)))))return null;
   const [tripCost, loadedMiles, targetMargin]=values;
   const revenue=tripCost/(1-targetMargin/100);
   return {revenue,rate:revenue/loadedMiles,profit:revenue-tripCost};

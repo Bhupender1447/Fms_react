@@ -3,38 +3,13 @@ import { Link, useLocation } from "react-router-dom";
 import "../App.css";
 import 'bootstrap/dist/css/bootstrap.css';
 const Header = () => {
-  const [currentPageUrl, setCurrentPageUrl] = useState("");
+  const [, setCurrentPageUrl] = useState("");
   let location = useLocation();
   useEffect(() => {
     setCurrentPageUrl(location.pathname);
   }, [location]);
 
-  const carouselItems = [
-    {
-      title: "ISOVIA INC. cloud based Freight Management System",
-      buttonText1: "Read More",
-      buttonText2: "Get A Quote",
-      imgSrc: "images/firstimage.gif",
-    },
-    {
-      title: "Unbeatable trucking & Transport Services",
-      buttonText1: "Read More",
-      buttonText2: "Get A Quote",
-      imgSrc: "images/truck.png",
-    },
-    {
-      title: "Unbeatable trucking & Transport Services",
-      buttonText1: "Read More",
-      buttonText2: "Get A Quote",
-      imgSrc: "images/truck.png",
-    },
-    {
-      title: "Unbeatable trucking & Transport Services",
-      buttonText1: "Read More",
-      buttonText2: "Get A Quote",
-      imgSrc: "images/truck.png",
-    },
-  ];
+  
 
   return (<>
   <header className="position-relative">
@@ -127,7 +102,7 @@ const Header = () => {
     <nav className="navbar navbar-expand-lg navbar-light bg-light">
       <div className="container">
         <Link className="navbar-brand" to={'/'}>
-          <img src="../img/logo2.png" />
+          <img alt="ISOVIA freight management" src="../img/logo2.png" />
         </Link>
         <button
           className="navbar-toggler"

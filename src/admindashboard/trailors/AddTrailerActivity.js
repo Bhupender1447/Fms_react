@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import React, { useEffect, useState } from 'react';
 import axios from "axios";
 import { BASE_URL } from "../../config";
@@ -17,7 +18,9 @@ const AddTrailerActivity = () => {
   // ---------------------------
   // Fetch Driver List
   // ---------------------------
-  const fetchDrivers = async () => {
+  
+
+  const fetchDrivers = useCallback(async () => {
     try {
       const res = await axios.get(`${baseURL}/fetchdriversProductData`, {
         withCredentials: true,
@@ -27,11 +30,10 @@ const AddTrailerActivity = () => {
     } catch (err) {
       console.error("Driver Fetch Error:", err);
     }
-  };
-
+  }, [baseURL]);
   useEffect(() => {
     fetchDrivers();
-  }, []);
+  }, [fetchDrivers]);
 
   // ---------------------------
   // Handle Input Change

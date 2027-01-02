@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import axios from "axios";
 import { BASE_URL } from "../../config";
 import React, { useEffect, useState } from "react";
@@ -14,11 +15,7 @@ const LocationIncomeList = () => {
   const [currentPage, setCurrentPage] = useState(0);
   const itemsPerPage = 10;
 
-  useEffect(() => {
-    fetchLocationIncome();
-  }, [filterType, fromDate, toDate]);
-
-  const fetchLocationIncome = async () => {
+  const fetchLocationIncome = useCallback(async () => {
     setLoading(true);
     try {
       let url = `${BASE_URL}api/getLocationIncomelist?type=${filterType}`;
@@ -36,7 +33,12 @@ const LocationIncomeList = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filterType, fromDate, toDate]);
+  useEffect(() => {
+    fetchLocationIncome();
+  }, [fetchLocationIncome, filterType, fromDate, toDate]);
+
+  
 
   const handlePageClick = (event) => setCurrentPage(event.selected);
   const offset = currentPage * itemsPerPage;

@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { BASE_URL } from '../../config';
@@ -13,15 +14,7 @@ const FinanceManager = () => {
 
   const baseURL = `${BASE_URL}finance`;
 
-  const fetchEntries = async () => {
-    try {
-      const res = await axios.get(`${baseURL}/get`);
-      console.log(res.data.status)
-      if (res.data.status) setEntries(res.data.data);
-    } catch (err) {
-      console.error(err);
-    }
-  };
+  
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -62,9 +55,18 @@ const FinanceManager = () => {
     }
   };
 
+  const fetchEntries = useCallback(async () => {
+    try {
+      const res = await axios.get(`${baseURL}/get`);
+      console.log(res.data.status)
+      if (res.data.status) setEntries(res.data.data);
+    } catch (err) {
+      console.error(err);
+    }
+  }, [baseURL]);
   useEffect(() => {
     fetchEntries();
-  }, []);
+  }, [fetchEntries]);
 
   return (
     <div className="content-wrapper" style={{ minHeight: 440 }}>

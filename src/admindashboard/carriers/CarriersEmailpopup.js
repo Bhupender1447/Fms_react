@@ -21,7 +21,7 @@ const CarriersEmailpopup = ({ pdfLink, carrierId, onClose }) => {
 
     try {
 
-      const response = await axios.post(`${BASE_URL}api/sendcarriermail`, formData);
+      await axios.post(`${BASE_URL}api/sendcarriermail`, formData);
 
       //   navigate('/carriers')
     } catch (error) {

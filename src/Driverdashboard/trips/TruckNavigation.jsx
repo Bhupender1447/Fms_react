@@ -5,6 +5,7 @@ import { GoogleMap, MarkerF, PolylineF, useJsApiLoader } from '@react-google-map
 import { BASE_URL } from '../../config';
 import { GOOGLE_MAPS_API_KEY, GOOGLE_MAPS_LIBRARIES } from '../../mapConfig';
 import { decodeTruckPolyline, distanceFromTruckRoute, truckNavigationContextChanged } from './truckRouteGeometry';
+import { canReplaceTruckRoute, replacementRouteDelta, truckRouteRequest } from './truckReroutePolicy';
 import './trip-workflow.css';
 import './truck-navigation.css';
 
@@ -45,7 +46,7 @@ export default function TruckNavigation() {
 
 function TruckNavigationContent({tripId}) {
   const [parameters]=useSearchParams();const initial=parameters.get('target')||'pickup';
-  const [data,setData]=useState(null),[target,setTarget]=useState(initial),[position,setPosition]=useState(null),[route,setRoute]=useState(null),[error,setError]=useState(''),[gpsError,setGpsError]=useState(''),[busy,setBusy]=useState(false),[follow,setFollow]=useState(true),[voice,setVoice]=useState(false),[step,setStep]=useState(0),[clock,setClock]=useState(Date.now()),[gpsRevision,setGpsRevision]=useState(0),[online,setOnline]=useState(navigator.onLine!==false),[reload,setReload]=useState(0),[pageVisible,setPageVisible]=useState(document.visibilityState!=='hidden');
+  const [data,setData]=useState(null),[target,setTarget]=useState(initial),[position,setPosition]=useState(null),[route,setRoute]=useState(null),[error,setError]=useState(''),[gpsError,setGpsError]=useState(''),[busy,setBusy]=useState(false),[follow,setFollow]=useState(true),[voice,setVoice]=useState(false),[step,setStep]=useState(0),[clock,setClock]=useState(Date.now()),[gpsRevision,setGpsRevision]=useState(0),[online,setOnline]=useState(navigator.onLine!==false),[reload,setReload]=useState(0),[pageVisible,setPageVisible]=useState(document.visibilityState!=='hidden'),[lastRerouteAt,setLastRerouteAt]=useState(0),[offRouteSince,setOffRouteSince]=useState(0),[safeStopped,setSafeStopped]=useState(false),[routeDelta,setRouteDelta]=useState(null);
   const gate=useRef(false),request=useRef(null),mounted=useRef(true),initialRoute=useRef(false),latestPosition=useRef(null),hiddenAt=useRef(null);
   const path=useMemo(()=>decodeTruckPolyline(route?.encoded_polyline),[route]);
   const stale=!position||clock-position.timestamp*1000>120000||position.accuracy>100;
@@ -54,7 +55,7 @@ function TruckNavigationContent({tripId}) {
   const safetyHeld=!!data?.workflow?.safety_blocked||!!data?.workflow?.safety_holds?.length;
   const guidanceActive=pageVisible&&online&&data?.trip_status==='IN_PROGRESS'&&!safetyHeld;
   const canCalculate=pageVisible&&online&&!gpsError&&!safetyHeld&&!!profile&&data?.workflow?.truck_routing?.configured&&['ACTIVE','IN_PROGRESS','PAUSED'].includes(data?.trip_status)&&!stale&&!busy;
-  const clearRoute=()=>{request.current?.abort();gate.current=false;setBusy(false);setRoute(null);setStep(0);window.speechSynthesis?.cancel();};
+  const clearRoute=()=>{request.current?.abort();gate.current=false;setBusy(false);setRoute(null);setStep(0);setOffRouteSince(0);setSafeStopped(false);setRouteDelta(null);window.speechSynthesis?.cancel();};
 
   useEffect(()=>{
     mounted.current=true;const controller=new AbortController();setData(null);setRoute(null);setPosition(null);latestPosition.current=null;setGpsError('');setError('');initialRoute.current=false;
@@ -83,17 +84,18 @@ function TruckNavigationContent({tripId}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[data,tripId,profile?.version,target]);
 
-  const calculate=useCallback(async()=>{
+  const calculate=useCallback(async(reason='INITIAL')=>{
     if(gate.current||!canCalculate||!profile||!latestPosition.current)return;
+    const previousRoute=route;
     gate.current=true;setBusy(true);setError('');setRoute(null);setStep(0);window.speechSynthesis?.cancel();
     const controller=new AbortController();request.current=controller;
-    try{const response=await axios.post(`${BASE_URL}api/maps/trip/truck-route`,{tmsTripId:tripId,target,origin:latestPosition.current},{withCredentials:true,signal:controller.signal});
+    try{const response=await axios.post(`${BASE_URL}api/maps/trip/truck-route`,truckRouteRequest(data,tripId,target,latestPosition.current,reason),{withCredentials:true,signal:controller.signal});
       if(response.data.status!==true)throw new Error(response.data.message||'Truck route unavailable');
       if(!decodeTruckPolyline(response.data.encoded_polyline).length)throw new Error('Truck route geometry is invalid. Guidance is unavailable.');
-      if(!controller.signal.aborted&&mounted.current)setRoute(response.data);
+      if(!controller.signal.aborted&&mounted.current){setRoute(response.data);setRouteDelta(reason==='MISSED_TURN'?replacementRouteDelta(previousRoute,response.data):null);if(reason==='MISSED_TURN'){setLastRerouteAt(Date.now());setSafeStopped(false);setOffRouteSince(0);}}
     }catch(failure){if(!controller.signal.aborted&&mounted.current)setError(failure.response?.data?.message||failure.message);}
     finally{if(!controller.signal.aborted&&mounted.current){gate.current=false;setBusy(false);}}
-  },[tripId,target,profile,canCalculate]);
+  },[tripId,target,profile,canCalculate,data,route]);
   useEffect(()=>{
     const offline=()=>{setOnline(false);request.current?.abort();gate.current=false;setBusy(false);window.speechSynthesis?.cancel();};
     const reconnect=()=>{setOnline(true);clearRoute();setReload(value=>value+1);};
@@ -112,10 +114,13 @@ function TruckNavigationContent({tripId}) {
   },[position,route,step,stale,offRoute,gpsError,guidanceActive]);
   const instruction=route?.steps?.[step]?.instruction;
   useEffect(()=>{if(guidanceActive&&voice&&instruction&&route?.usable&&!stale&&!offRoute&&!gpsError&&window.speechSynthesis&&window.SpeechSynthesisUtterance){window.speechSynthesis.cancel();window.speechSynthesis.speak(new window.SpeechSynthesisUtterance(instruction));}else window.speechSynthesis?.cancel();},[voice,instruction,route?.usable,stale,offRoute,gpsError,guidanceActive]);
+  useEffect(()=>{if(offRoute){setOffRouteSince(value=>value||Date.now());}else{setOffRouteSince(0);setSafeStopped(false);}},[offRoute]);
 
   const state = !online ? ['Offline · guidance paused','warning'] : !pageVisible ? ['Guidance paused while page is hidden','warning'] : safetyHeld ? ['Equipment safety hold','blocked'] : gpsError ? ['GPS unavailable','warning'] : busy ? ['Calculating truck route','info'] : !profile ? ['Confirm vehicle dimensions','warning'] : !position ? ['Waiting for GPS','info'] : stale ? ['Fresh GPS fix required','warning'] : route?.restriction_warning ? ['Route requires company review','blocked'] : offRoute ? ['Off route · guidance paused','warning'] : route && !guidanceActive ? ['Route preview','info'] : route ? ['GPS guidance active','ready'] : ['Ready to calculate','ready'];
   const routeAge = route?.created_at ? Math.max(0,Math.floor((clock-new Date(route.created_at).getTime())/60000)) : null;
-  const controls = <div className="workflow-actions"><button className="driver-button driver-button-primary" disabled={!canCalculate} onClick={calculate}>{busy?'Calculating truck route…':route?'Recalculate truck route':'Calculate truck route'}</button><label className="workflow-checkbox"><input type="checkbox" disabled={!online||stale||!!gpsError} checked={follow} onChange={event=>setFollow(event.target.checked)}/>Follow my location</label><label className="workflow-checkbox"><input type="checkbox" checked={voice} disabled={!guidanceActive||!route?.usable||!window.speechSynthesis} onChange={event=>setVoice(event.target.checked)}/>Read maneuver instructions</label></div>;
+  const replacementAllowed=canReplaceTruckRoute({offRoute,offRouteSince,guidanceActive,busy,lastRerouteAt,now:clock,usable:route?.usable,safeStopped});
+  useEffect(()=>{if(replacementAllowed&&!gate.current)calculate('MISSED_TURN');},[replacementAllowed,calculate]);
+  const controls = <div className="workflow-actions"><button className="driver-button driver-button-primary" disabled={!canCalculate||(offRoute&&!replacementAllowed)} onClick={()=>calculate(offRoute?'MISSED_TURN':'MANUAL')}>{busy?'Calculating truck route…':offRoute?'Calculate replacement truck route':route?'Recalculate truck route':'Calculate truck route'}</button><label className="workflow-checkbox"><input type="checkbox" disabled={!online||stale||!!gpsError} checked={follow} onChange={event=>setFollow(event.target.checked)}/>Follow my location</label><label className="workflow-checkbox"><input type="checkbox" checked={voice} disabled={!guidanceActive||!route?.usable||!window.speechSynthesis} onChange={event=>setVoice(event.target.checked)}/>Read maneuver instructions</label></div>;
   const settings = data && <details className="truck-route-settings" open={!route}><summary>Trip & vehicle settings{profile ? ' · '+profile.measurements.trailer_length_ft+' ft trailer' : ''}</summary><section className="workflow-card"><h2>{data.reference||tripId}</h2><p>{data.pickup_address} → {data.delivery_address}</p>
       <div className={`workflow-alert${data.workflow?.truck_routing?.configured?'':' is-warning'}`}>{data.workflow?.truck_routing?.providers?.milemaker_truck?'North American commercial truck routes use MileMaker Guide 20 (Canada, US, Mexico).':data.workflow?.truck_routing?.configured?'Google truck routes are enabled for supported contiguous-US locations. MileMaker Guide 20 is not connected.':'MileMaker truck routing is not enabled. A standard Google Maps key does not provide commercial truck routes.'}</div>
       {safetyHeld&&<p className="workflow-alert is-error" role="alert">This equipment has an unresolved safety hold. Truck guidance is blocked.</p>}
@@ -133,7 +138,8 @@ function TruckNavigationContent({tripId}) {
       {route.restriction_warning&&<div className="workflow-alert is-error" role="alert">The provider could not meet every vehicle restriction. Guidance is blocked. Ask dispatch for an alternative route.</div>}
       {!guidanceActive&&<div className="workflow-alert is-warning">Route preview only. Live guidance is available after this trip starts and is not paused.</div>}
       {(stale||gpsError)&&<div className="workflow-alert is-error" role="alert">Live guidance is paused until a fresh GPS fix is available.</div>}
-      {offRoute&&<div className="workflow-alert is-error" role="alert">You are away from the calculated truck route. Guidance is paused. Stop safely and recalculate before following another road.</div>}
+      {offRoute&&<div className="workflow-alert is-error" role="alert">You are away from the calculated truck route. Guidance is paused. Stop safely. A replacement truck route will be calculated only after sustained off-route evidence and your confirmation.<label className="workflow-checkbox"><input type="checkbox" checked={safeStopped} disabled={busy} onChange={event=>setSafeStopped(event.target.checked)}/>I have stopped safely and want IFM to apply the same truck restrictions.</label>{safeStopped&&!replacementAllowed&&<span> Verifying sustained off-route position and cooldown…</span>}</div>}
+      {routeDelta&&routeDelta.same_profile&&<p className="workflow-alert is-success" role="status">Replacement truck route applied with the same profile. Distance {routeDelta.distance_delta_m===0?'unchanged':`${routeDelta.distance_delta_m>0?'+':''}${Math.round(routeDelta.distance_delta_m/1609.344*10)/10} mi`} · estimated time {routeDelta.duration_delta_s===0?'unchanged':`${routeDelta.duration_delta_s>0?'+':''}${Math.round(routeDelta.duration_delta_s/60)} min`}.</p>}
       {!!route.border_crossings?.length&&<div className="truck-border-notice"><h3>International border ahead</h3>{route.border_crossings.map((border,index)=><p key={index}>{border.from} → {border.to} · customs status unverified</p>)}<p>Follow the dispatched border instructions. A calculated crossing does not confirm customs release.</p></div>}
       {(route.warnings||[]).map((warning,index)=><p key={index} className="workflow-alert">{warning}</p>)}
       {controls}

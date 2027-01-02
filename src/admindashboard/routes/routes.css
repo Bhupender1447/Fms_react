@@ -40,7 +40,7 @@
 .route-toggle-row { display: flex; flex-wrap: wrap; gap: 22px; padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--route-border); font-size: 13px; }
 .route-toggle-row label { display: flex; align-items: center; gap: 8px; margin: 0; }
 .route-module input[type=checkbox] { accent-color: var(--route-accent); width: 16px; height: 16px; }
-.route-manual-add { align-self: end; justify-self: start; }
+.route-manual-add { align-self: flex-end; justify-self: start; }
 .route-file-control { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; background: #faf8f9; border: 2px dashed #cfb4bd; border-radius: 10px; padding: 24px; margin: 0; cursor: pointer; }
 .route-file-icon { font-size: 28px; color: var(--route-accent); }
 .route-file-control small { display: block; color: var(--route-muted); margin-top: 5px; }

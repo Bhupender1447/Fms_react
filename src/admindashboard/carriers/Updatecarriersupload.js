@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import axios from "axios";
 import { BASE_URL } from "../../config";
 import React, { useEffect, useState } from "react";
@@ -8,7 +9,7 @@ const Updatecarriersupload = () => {
 
   /* ================= STATE ================= */
 
-  const [formData, setFormData] = useState({
+  const [, setFormData] = useState({
     name: "",
   });
 
@@ -22,12 +23,7 @@ const Updatecarriersupload = () => {
 
   /* ================= FETCH DATA ================= */
 
-  useEffect(() => {
-    fetchCarrier();
-    fetchCarriersDropdown();
-  }, [id]);
-
-  const fetchCarrier = async () => {
+  const fetchCarrier = useCallback(async () => {
     try {
       const res = await axios.get(
         `${BASE_URL}api/updatecarriers/${id}`,
@@ -37,7 +33,13 @@ const Updatecarriersupload = () => {
     } catch (err) {
       console.error("Carrier fetch error", err);
     }
-  };
+  }, [id]);
+  useEffect(() => {
+    fetchCarrier();
+    fetchCarriersDropdown();
+  }, [fetchCarrier, id]);
+
+  
 
   const fetchCarriersDropdown = async () => {
     try {
@@ -53,9 +55,7 @@ const Updatecarriersupload = () => {
 
   /* ================= HANDLERS ================= */
 
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
+  
 
   const handleCarrierDocUpload = async (e) => {
     e.preventDefault();

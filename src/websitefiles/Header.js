@@ -31,6 +31,7 @@ const Header = () => {
           <a href="/#ifm-workflow">How it works</a>
           <NavLink to="/freightmanagement">IFM platform</NavLink>
           <a href="/#sis-foundations">SIS</a>
+          <a href="/#articles">Articles</a>
           <NavLink to="/partner">Partners</NavLink>
           <NavLink to="/news">News</NavLink>
         </div>

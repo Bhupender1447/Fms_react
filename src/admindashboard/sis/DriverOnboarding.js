@@ -93,6 +93,14 @@ export default function DriverOnboarding() {
   const [driverId, setDriverId] = useState('');
   const [ownershipReference, setOwnershipReference] = useState('');
   const [reviewReferences, setReviewReferences] = useState({});
+  const refreshCsrf = async () => {
+    const response = await fetch(`${BASE_URL}api/security/csrf-token`, {
+      credentials: 'include', headers: { Accept: 'application/json' },
+    });
+    const nextToken = readCsrfToken(await readJson(response));
+    setToken(nextToken);
+    return nextToken;
+  };
 
   const loadRecords = useCallback(async (selectedAccount, signal, selectedStatus, cursor) => {
     if (!selectedAccount) {
@@ -129,7 +137,7 @@ export default function DriverOnboarding() {
           fetch(`${BASE_URL}api/sis/driver-onboarding/accounts`, {
             credentials: 'include', signal: controller.signal, headers: { Accept: 'application/json' },
           }),
-          fetch(`${BASE_URL}api/sis/csrf-token`, {
+          fetch(`${BASE_URL}api/security/csrf-token`, {
             credentials: 'include', signal: controller.signal, headers: { Accept: 'application/json' },
           }),
         ]);
@@ -179,7 +187,7 @@ export default function DriverOnboarding() {
       const response = await fetch(`${BASE_URL}api/sis/driver-onboarding/request`, {
         method: 'POST',
         credentials: 'include',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-SIS-CSRF': token },
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-IFM-CSRF': token },
         body: JSON.stringify({
           account_id: accountId,
           driver_id: driverId,
@@ -187,6 +195,7 @@ export default function DriverOnboarding() {
         }),
       });
       await readJson(response);
+      await refreshCsrf();
       setDriverId('');
       setOwnershipReference('');
       setMessage('Request submitted for a separate authorized review.');
@@ -210,7 +219,7 @@ export default function DriverOnboarding() {
       const response = await fetch(`${BASE_URL}api/sis/driver-onboarding/${encodeURIComponent(record.onboarding_id)}/review`, {
         method: 'POST',
         credentials: 'include',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-SIS-CSRF': token },
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-IFM-CSRF': token },
         body: JSON.stringify({
           account_id: accountId,
           decision,
@@ -218,6 +227,7 @@ export default function DriverOnboarding() {
         }),
       });
       await readJson(response);
+      await refreshCsrf();
       setReviewReferences((references) => ({
         ...references,
         [record.onboarding_id]: '',
@@ -262,7 +272,7 @@ export default function DriverOnboarding() {
         {accountId && <>
           <Card className="sis-onboarding-form-card">
             <h2>Request manual association</h2>
-            <p>Enter the claimed internal driver ID and a reference that lets the reviewer verify its ownership. SIS does not look up or validate the legacy driver record. Do not enter document contents, credentials, or personal details here.</p>
+            <p>Enter the internal driver ID and an evidence reference. The server verifies that the record and login belong to this company; it never imports or exposes document contents. Do not enter credentials, medical details, or personal data here.</p>
             <form onSubmit={submitRequest}>
               <Input label="Internal driver ID" type="number" min="1" step="1" required value={driverId} onChange={(event) => setDriverId(event.target.value)} />
               <Input label="Ownership evidence reference" maxLength={160} required value={ownershipReference} onChange={(event) => setOwnershipReference(event.target.value)} />
@@ -296,9 +306,9 @@ export default function DriverOnboarding() {
             </div>
             {records.length === 0 ? <EmptyState title="No onboarding requests">New requests remain pending until a different authorized person reviews them.</EmptyState> : <div className="sis-onboarding-table-wrap">
               <table>
-                <thead><tr><th>Driver ID</th><th>Status</th><th>Evidence reference</th><th>Request audit (UTC)</th><th>Review audit (UTC)</th><th>Review action</th></tr></thead>
+                <thead><tr><th>Driver</th><th>Status</th><th>Evidence reference</th><th>Request audit (UTC)</th><th>Review audit (UTC)</th><th>Review action</th></tr></thead>
                 <tbody>{records.map((record) => <tr key={record.onboarding_id}>
-                  <td>{record.driver_id}</td>
+                  <td><strong>{record.driver_name || `Driver ${record.driver_id}`}</strong><small> / HR {record.driver_id}</small>{record.driver_active === false && <p className="sis-onboarding-audit">Driver record inactive</p>}</td>
                   <td>{record.status === 'VERIFIED_UNLINKED' ? 'Verified · unlinked' : record.status.replace(/_/g, ' ')}</td>
                   <td>{record.ownership_evidence_reference}</td>
                   <td><div className="sis-onboarding-audit">

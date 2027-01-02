@@ -19,7 +19,7 @@ const Aboutus = () => {
     <div className="container">
       <div className="row">
         <div className="col-md-6 col-xs-6 about_banner_image">
-          <img src="img/a-truck.jpeg" />
+          <img alt="About Us" src="img/a-truck.jpeg" />
         </div>
         <div className="col-md-6 col-xs-6 about_banner_text">
           <h2 className="drop-in">
@@ -65,7 +65,7 @@ const Aboutus = () => {
           </p>
         </div>
         <div className="col-md-6 col-sm-12 about_us_image">
-          <img src="img/firstimage.gif" />
+          <img alt="Who We Are" src="img/firstimage.gif" />
         </div>
       </div>
     </div>
@@ -83,7 +83,7 @@ const Aboutus = () => {
           </p>
         </div>
         <div className="col-md-6 col-sm-12 our_shop_image drop-right">
-          <img src="img/2image.jpg" />
+          <img alt="Everything You Need" src="img/2image.jpg" />
         </div>
       </div>
     </div>
@@ -91,7 +91,7 @@ const Aboutus = () => {
   <section className="bottom_map">
     <div className="col-md-12 col-xs-12">
       <div className="contact_info">
-        <iframe
+        <iframe title="ISOVIA location map"
           src="https://www.google.com/maps/embed?pb=!1m14!1m8!1m3!1d4558.805351256277!2d-79.828052!3d43.71078!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x882b1407a332ea77%3A0x2c6bf2883e944c9a!2s33%20Sir%20Jacobs%20Crescent%2C%20Brampton%2C%20ON%20L7A%203V2%2C%20Canada!5e1!3m2!1sen!2sin!4v1736830459334!5m2!1sen!2sin"
           width="100%"
           height={450}
